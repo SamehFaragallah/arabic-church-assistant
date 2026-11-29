@@ -6,9 +6,13 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // A word put into a text box where its cursor is, with a space before and after it where one is needed (and after it at
   // the end, ready for the next word); the cursor goes on after it.
+  // (added to what is there, never in place of it: words that are selected stay, and the word goes after them; with the
+  // box not in use, at the end. 29 Nov: "+ كلمه ولحن" took away what was typed.)
   function insertAtCursor(box, word) {
-    const v = box.value, a = box.selectionStart == null ? v.length : box.selectionStart, b = box.selectionEnd == null ? a : box.selectionEnd;
-    const before = v.slice(0, a), after = v.slice(b);
+    const v = box.value, inUse = document.activeElement === box && box.selectionEnd != null;
+    if (v.includes(word)) { box.focus(); return; }          // (there already)
+    const a = inUse ? box.selectionEnd : v.length;
+    const before = v.slice(0, a), after = v.slice(a);
     const text = (before && !/\s$/.test(before) ? ' ' : '') + word + (/^\s/.test(after) ? '' : ' ');
     box.value = before + text + after;
     box.focus();
@@ -333,7 +337,7 @@
   }
 
   // ================================================================ YouTube videos
-  let videoLib = { playlists: [] }, videoMatcher = null, videosById = new Map(), playingId = null;
+  let videoLib = { playlists: [] }, videoMatcher = null, mineIndex = null, videosById = new Map(), playingId = null;
   const mentioned = new Map();
   // when each video was last started or stopped: a hymn announced again plays again, but not one that is playing, and
   // not within 20 s of its start or stop (the same announcement heard twice, or the hymn's own first line)
@@ -349,6 +353,7 @@
     for (const p of videoLib.playlists) for (const v of p.videos || []) if (!videosById.has(v.id)) videosById.set(v.id, Object.assign({ playlist: p.title }, v));
     const all = [...videosById.values()];
     videoMatcher = all.length ? new VE.VideoMatcher(all) : null;
+    mineIndex = all.length ? new VE.SongIndex(all) : null;          // (a song's video looked for by its title: songVideo)
     $('#videoCount').textContent = all.length ? String(all.length) : '';
     renderPlaylists();
     renderVideoList();
@@ -360,13 +365,22 @@
     // A hymn announced or named that is not in these playlists: what the video database has by that name, as a card to
     // pick from (it never plays by itself). Nothing in the database either, and it was clearly announced: the card
     // offers to look on YouTube.
-    const said = songIndex ? songIndex.process(text) : null;
+    const said = songIndex.process(text);
+    // The song it is, when what follows «ترنيمة» is a song's title or a line of it (Tasbe7na's songs): its words go on the
+    // card, and the video database is asked for its title too (29 Nov: «حبيبي سباني بحبه سباني», a line of «أدنو إليك»;
+    // «تكفيني نعمتك», which the video database did not have)
+    const song = said && songLines && !found.some(m => m.cued) ? songLines.named(said.words, said.strong) : null;
+    const s = song && lyrics ? lyrics.songs[song.song] : null;
+    if (s && (!said.matches.length || said.close)) {
+      const byTitle = songIndex.lookup(VE.normalize(s.title).split(' ').filter(Boolean), 12);
+      if (byTitle.length) { said.matches = byTitle; said.close = false; }
+    }
     // (a near title too when «ترنيمة» came right before the words: «ترنيمة باركي يا نفس الراب»)
-    const saidShown = !!(said && !found.some(m => m.cued) && (said.close ? said.kind === 'invite' || said.titled : said.matches.length || said.named));
+    const saidShown = !!(said && !found.some(m => m.cued) && (s || (said.close ? said.kind === 'invite' || said.titled : said.matches.length || said.named)));
     if (saidShown) {
-      addSongsCard(said);
+      addSongsCard(said, s ? { song: s, slide: song.slide } : null);
       api.post('/api/hymn', { heard: said.heard, how: said.kind === 'invite' ? 'announced' : 'named', found: said.matches.length, title: said.matches.length ? said.matches[0].video.title : '',
-        songs: said.matches.slice(0, 6).map(m => ({ id: m.video.id, title: m.video.title })) }).catch(() => {});   // (the phone lists them too)
+        song: s ? s.title : undefined, songs: said.matches.slice(0, 6).map(m => ({ id: m.video.id, title: m.video.title })) }).catch(() => {});   // (the phone lists them too)
     }
     for (const m of found) {
       mentioned.set(m.video.id, Date.now());
@@ -392,13 +406,15 @@
     return { found, named: found.some(m => m.cued) || (saidShown && said.matches.length > 0) };
   }
   // ---- the video database (data\songs.json): every title of whole playlists and channels
-  let songIndex = null, songSources = [];
+  // (empty, the database still notices a hymn announced: its name is looked for among the songs' words and on YouTube)
+  let songIndex = new VE.SongIndex([]), songSources = [], songDbIds = new Set();
   async function loadSongs() {
     try {
       const r = await api.get('/api/songs');
       songSources = r.sources || [];
       const vids = (r.videos || []).map(([id, title, si]) => ({ id, title, playlist: (songSources[si] || {}).title || '' }));
-      songIndex = vids.length ? new VE.SongIndex(vids) : null;
+      songIndex = new VE.SongIndex(vids);
+      songDbIds = new Set(vids.map(v => v.id));
     } catch { /* the lists stay as they were */ }
     renderSongSources();
     renderVideoList();
@@ -439,8 +455,13 @@
     row.insertBefore(add, row.querySelector('.btn-primary'));
     return row;
   }
-  function addSongsCard(a) {
-    const key = a.matches.length ? a.matches[0].video.id : a.heard;
+  // A hymn announced or named that is not in our playlists. On its card: the song's words when it is one of Tasbe7na's
+  // (PowerPoint), what the video database has by its name (every key and version, «طبقة 1», «طبقة 2» …, with their whole
+  // titles to tell them apart), and when the database has nothing, YouTube's videos with the words and music for it.
+  // sg: { song, slide } (SongLines.named), or null. The song may come a sentence later (the name went on: hymnPending).
+  let hymnPending = null;
+  function addSongsCard(a, sg) {
+    const key = a.matches.length ? a.matches[0].video.id : sg ? 'song:' + sg.song.id : a.heard;
     const old = a.repeat && [...cardsEl.querySelectorAll('.songs-card')].find(x => x.dataset.key === key);
     if (old) {
       cardsEl.prepend(old);
@@ -453,22 +474,73 @@
     el.dataset.key = key;
     el.querySelector('.time').textContent = timeStr();
     el.querySelector('.badge').textContent = a.kind === 'invite' ? 'Hymn announced' : 'Hymn mentioned';
-    const n = a.matches.length;
-    el.querySelector('.card-note').textContent = `Heard: “${a.heard}”. It is not in your playlists. ` +
-      (!n ? 'The video database has nothing that begins like that.'
-        : a.close ? 'Nothing in the video database begins exactly like that. The nearest: press Play if it is the one.'
-        : (n === 1 ? 'The video database has it' : `The video database has ${n} that begin like that`) + ': press Play on the one you want.');
+    const card = { el, t: Date.now(), heard: a.heard, song: null, matches: a.matches.length };
+    hymnNote(card, a.close);
     const list = el.querySelector('.sc-list');
-    for (const m of a.matches) {
-      const row = outsideRow(m.video);
-      row.querySelector('.btn-primary').addEventListener('click', () => el.classList.add('shown'));
-      list.appendChild(row);
-    }
-    el.querySelector('.sc-yt').onclick = () => openHymnSearch(a.heard);
+    for (const m of a.matches) list.appendChild(hymnRow(el, m.video));
+    el.querySelector('.sc-yt').onclick = () => openHymnSearch((card.song ? card.song.title : a.heard) + ' ' + KALIMA);
     el.querySelector('.x').onclick = () => el.remove();
     cardsEl.prepend(el);
     el.classList.add('fresh');
     el._fresh = setTimeout(() => el.classList.remove('fresh'), 6000);
+    hymnPending = card;
+    if (sg) songToHymnCard(card, sg.song, sg.slide);
+    else if (!a.matches.length) setTimeout(() => { if (!card.song && !card.matches) hymnYoutube(card, a.heard); }, 1500);   // (unless its song comes next)
+  }
+  function hymnNote(card, close) {
+    const n = card.matches;
+    card.el.querySelector('.card-note').textContent = `Heard: “${card.heard}”. It is not in your playlists. ` +
+      (card.song ? `It is the song «${card.song.title}». ` : '') +
+      (!n ? (songIndex.size ? 'The video database has nothing by that name.' : '')
+        : close ? 'Nothing in the video database begins exactly like that. The nearest: press Play if it is the one.'
+        : (n === 1 ? 'The video database has it' : `The video database has ${n} by that name`) + ': press Play on the one you want.');
+  }
+  // a video on a hymn card: its picture, its whole title, and Play, + Our playlists, the plan
+  function hymnRow(el, v) {
+    const row = outsideRow(v);
+    row.querySelector('.d').remove();
+    row.querySelector('.btn-primary').addEventListener('click', () => el.classList.add('shown'));
+    return row;
+  }
+  // The song of a hymn card: its words (PowerPoint), and its videos by its title when the card has none
+  function songToHymnCard(card, s, src) {
+    card.song = s;
+    lyCarded.set(s.id, Date.now());              // (its words sung next make no second card)
+    const opt = card.el.querySelector('.sc-song');
+    opt.hidden = false;
+    fillSongOpt(opt, s, src, () => card.el.classList.add('shown'));
+    const lyr = card.el.querySelector('.sc-lyrics');
+    lyr.hidden = false;
+    lyr.onclick = () => { selectView('lyrics'); chooseSong(s); };
+    if (!card.matches) {
+      const byTitle = songIndex.lookup(VE.normalize(s.title).split(' ').filter(Boolean), 12);
+      card.matches = byTitle.length;
+      const list = card.el.querySelector('.sc-list');
+      for (const m of byTitle) list.appendChild(hymnRow(card.el, m.video));
+      if (byTitle.length) card.el.querySelector('.sc-ytlist').hidden = true;
+      else hymnYoutube(card, s.title);
+    }
+    hymnNote(card, false);
+  }
+  // YouTube's videos with the words and music for a hymn, on its card (when the video database has nothing for it)
+  async function hymnYoutube(card, name) {
+    const box = card.el.querySelector('.sc-ytlist'), seq = card.ytSeq = (card.ytSeq || 0) + 1;
+    box.hidden = false;
+    box.innerHTML = '<p class="sc-wait">Looking on YouTube…</p>';
+    try {
+      const vids = await lyricsVideos(name);
+      if (seq !== card.ytSeq) return;
+      box.innerHTML = '';
+      if (!vids.length) { box.innerHTML = '<p class="sc-wait"></p>'; box.firstChild.textContent = `YouTube has no video with the words and music for «${name}».`; return; }
+      const h = document.createElement('p'); h.className = 'sc-wait'; h.textContent = `On YouTube, with the words and music («${name} ${KALIMA}»):`; box.appendChild(h);
+      for (const v of vids.slice(0, 4)) box.appendChild(hymnRow(card.el, v));
+    } catch { if (seq === card.ytSeq) box.innerHTML = '<p class="sc-wait">YouTube could not be searched.</p>'; }
+  }
+  // YouTube's videos with the words and music: for the name and «كلمه ولحن», then for the name alone
+  async function lyricsVideos(name) {
+    const get = async q => ((await api.get('/api/youtube/search?q=' + encodeURIComponent(q))).videos || []).filter(isLyricsVideo);
+    const v = await get(name + ' ' + KALIMA);
+    return v.length ? v : get(name);
   }
   function addVideoCard(m) {
     const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
@@ -566,10 +638,23 @@
     const box = $('#ytResults');
     box.innerHTML = '';
     if (!ytLast) { box.innerHTML = '<p class="empty">Search YouTube for a hymn: the results fill this space. <b>+ ترنيمه</b> and <b>+ كلمه ولحن</b> add those words to the search.</p>'; return; }
-    tileHead(box, `${ytLast.videos.length} results for “${ytLast.q}”`);
+    // the videos with the words and the music first; a singer's own recordings only when asked for
+    const lyr = ytLast.videos.filter(isLyricsVideo), other = ytLast.videos.filter(v => !isLyricsVideo(v));
+    const head = tileHead(box, `${lyr.length} with the words and music for “${ytLast.corrected || ytLast.q}”`);
+    if (ytLast.corrected) head.textContent += ` (YouTube had nothing for “${ytLast.q}” and searched this instead)`;
     if (!ytLast.videos.length) { box.insertAdjacentHTML('beforeend', '<p class="empty">Nothing found.</p>'); return; }
+    if (!lyr.length) box.insertAdjacentHTML('beforeend', '<p class="empty">None of what YouTube found has the words and music (كلمة ولحن, موسيقى, كلمات…). Add <b>كلمه ولحن</b> to the search, or look at the other videos below.</p>');
     const g = tileGrid(box);
-    for (const v of ytLast.videos) g.appendChild(videoTile(v, { outside: !videosById.has(v.id) }));
+    for (const v of lyr) g.appendChild(videoTile(v, { outside: !videosById.has(v.id) }));
+    if (!other.length) return;
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'btn btn-small btn-ghost yt-others';
+    more.textContent = ytLast.others ? `Hide the ${other.length} other videos` : `Show ${other.length} other ${other.length === 1 ? 'video' : 'videos'} (singers' recordings: not words and music)`;
+    more.onclick = () => { ytLast.others = !ytLast.others; renderYt(); };
+    box.appendChild(more);
+    if (!ytLast.others) return;
+    const g2 = tileGrid(box);
+    for (const v of other) g2.appendChild(videoTile(v, { outside: !videosById.has(v.id) }));
   }
   // a video as a tile: its picture (click: play it on screen), its title, and buttons
   function videoTile(v, o) {
@@ -625,10 +710,13 @@
     box.innerHTML = '<p class="empty">Searching YouTube…</p>';
     try {
       const r = await api.get('/api/youtube/search?q=' + encodeURIComponent(q));
-      ytLast = { q, videos: r.videos || [] };
+      ytLast = { q, videos: r.videos || [], corrected: r.corrected || null, others: false };
       renderYt();
     } catch (e) { box.innerHTML = `<p class="empty">YouTube search didn't work: ${esc(e.message)}</p>`; }
   }
+  // a video with the words and the music to sing with (the server tells by its title and channel), or one of ours (our
+  // playlists and the video database hold only such videos)
+  const isLyricsVideo = v => !!(v.lyrics || videosById.has(v.id) || songDbIds.has(v.id));
   function setPauseButton(paused) {
     const b = $('#vidPause');
     b.dataset.paused = paused ? '1' : '0';
@@ -1539,7 +1627,7 @@
   // Found by a song's name or words, shown a slide at a time in the order they are sung (the chorus after each verse), and
   // listened for: a song whose words are heard gets a card in Live, with its words and its video (YouTube: its name and
   // «كلمه ولحن»); while its words are up, the screen follows the slide being sung.
-  let lyrics = null, lyIndex = null, lySel = null, lyOnScreen = null;
+  let lyrics = null, lyIndex = null, songLines = null, lySel = null, lyOnScreen = null;
   const lyCarded = new Map();                 // song id -> when it last got a card (one card in ten minutes)
   const arDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   const noRep = l => l.replace(/ ×\d+$/, '');
@@ -1555,7 +1643,7 @@
     else if (!st.have) $('#lyImportNote').textContent = st.error ? 'The song database could not be read: ' + st.error : '';
     $('#lySearchBox').hidden = !st.have;
     $('#lyReplace').hidden = !st.have;
-    if (!st.have) { lyrics = null; lyIndex = null; $('#lyCount').textContent = ''; renderLyrics(); return; }
+    if (!st.have) { lyrics = null; lyIndex = null; songLines = null; $('#lyCount').textContent = ''; renderLyrics(); return; }
     try {
       const j = await (await fetch('/api/lyrics', { cache: 'no-store' })).json();
       const songs = (j.songs || []).map(([id, title, author, verses]) => ({ id, title, author, verses, key: VE.normalize(title) }));
@@ -1570,6 +1658,7 @@
     const fi = new VE.FuzzyQuoteIndex();
     await fi.buildFrom(list, 4000);
     lyIndex = fi;
+    songLines = new VE.SongLines(fi, lyrics.songs.map(s => s.title));
   }
   // A song's slides in the order they are sung, by the rule of Tasbe7na's own app (its main.dart.js, 29 November 2026):
   // the chorus again after each verse; a newer chorus takes the older one's place; after a bridge or an "other" part (an
@@ -1680,66 +1769,83 @@
     const i = Math.max(0, Math.min(slides.length - 1, lyOnScreen.slide + d));
     if (i !== lyOnScreen.slide) showSlide(Object.assign({}, s, { slides }), i, 'arrows');
   }
-  // the words of a slide heard in what was just said (five of its words, four of them in one stretch)
+  // A song's words heard (VE.SongLines: the sentences of the last 20 seconds together, as a line is often sung or said in
+  // pieces, with pauses between them): its card, with its words and its video. While its words are up, the screen follows
+  // the slide being sung.
   // seg, found: the sentence's number and the verse cards made at its end (see handleFinal)
   function lyricsHeard(text, seg, found) {
-    if (!lyIndex || !lyIndex.ready || !lyrics) return;
-    const words = VE.qtokens(text);
-    if (words.length < 4) return;
-    const q = lyIndex.query(words, 0);
-    if (!q || q.hits < 5 || (q.block || 0) < 4) return;
-    const s = lyrics.songs[q.book];
+    if (!songLines || !lyrics) return;
+    // The verse rules found a verse (or a set prayer) in the same sentence: the Bible was what was said, and a song made of
+    // those words is not offered. (29 November: John 3:16 quoted also brought «لأنه هكذا أحب الله العالم» as a song, with its
+    // YouTube video; John 1:1, a creed sung in a song.) Of 3,000 verses quoted, 134 made song cards and all of them
+    // are stopped; of 3,000 song slides sung, about 7% are scripture enough to make a verse card, and wait for the next one.
+    // (Its words are let go, with the sentences before them; while a song's words are up, they still move its slides.)
+    const verse = !!((found && found.length) || (seg != null && verseSegs.includes(Math.floor(seg))));
+    const hit = songLines.heard(text, Date.now(), verse && !lyOnScreen);
+    const s = hit && lyrics.songs[hit.song];
     if (!s) return;
     if (lyOnScreen && lyOnScreen.id === s.id) {          // its words are up: on to the slide being sung
       if (director) director.songHeard();                // (it is still being sung: verses stay cards meanwhile)
       if (hold) return;
       const slides = songSlides(s), cur = lyOnScreen.slide;
-      if (slides[cur] && slides[cur].src === q.chapter) return;
-      const after = slides.findIndex((sl, i) => i > cur && sl.src === q.chapter);
-      const to = after >= 0 ? after : slides.findIndex(sl => sl.src === q.chapter);
+      if (slides[cur] && slides[cur].src === hit.slide) return;
+      const after = slides.findIndex((sl, i) => i > cur && sl.src === hit.slide);
+      const to = after >= 0 ? after : slides.findIndex(sl => sl.src === hit.slide);
       if (to >= 0) showSlide(Object.assign({}, s, { slides }), to, 'sung');
       return;
     }
-    // The verse rules found a verse (or a set prayer) in the same sentence: the Bible was what was said, and a song made of
-    // those words is not offered. (29 November: John 3:16 quoted also brought «لأنه هكذا أحب الله العالم» as a song, with its
-    // YouTube video; John 1:1, a creed sung in a song.) Of 3,000 verses quoted, 134 made song cards and all of them
-    // are stopped; of 3,000 song slides sung, about 7% are scripture enough to make a verse card, and wait for the next one.
-    if ((found && found.length) || (seg != null && verseSegs.includes(Math.floor(seg)))) return;
+    if (verse) return;
     if (Date.now() - (lyCarded.get(s.id) || 0) < 10 * 60 * 1000) return;
     lyCarded.set(s.id, Date.now());
-    addSongCard(s, q.chapter, text);
+    // a hymn announced a moment ago whose card has no song yet: this is it (its name went on in this sentence, or it is
+    // being sung now)
+    const p = hymnPending;
+    if (p && !p.song && Date.now() - p.t < 20000 && p.el.isConnected) { songToHymnCard(p, s, hit.slide); return; }
+    addSongCard(s, hit.slide, text);
+  }
+  // a song's words as a choice on a card: the slide heard, small, the song's name, and PowerPoint (its words on the
+  // screen, a slide at a time, from that slide)
+  function fillSongOpt(opt, s, src, shown) {
+    const slides = songSlides(s), at = Math.max(0, slides.findIndex(sl => sl.src === src)), sl = slides[at] || { lines: [] };
+    const mini = opt.querySelector('.so-mini');
+    mini.innerHTML = '';
+    for (const l of sl.lines) { const d = document.createElement('span'); d.textContent = noRep(l); mini.appendChild(d); }
+    opt.querySelector('.so-name').textContent = s.title;
+    opt.querySelector('.so-sub').textContent = `From ${sl.chorus ? 'the chorus' : 'slide ' + (at + 1)} · ${slides.length} slides`;
+    opt.querySelector('.so-show').onclick = () => { showSlide(Object.assign({}, s, { slides }), at, 'card'); if (shown) shown(); };
+    return sl;
   }
   function addSongCard(s, src, heard) {
     const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
     const el = $('#songCardTpl').content.firstElementChild.cloneNode(true);
-    const slides = songSlides(s), at = Math.max(0, slides.findIndex(sl => sl.src === src)), sl = slides[at] || { lines: [] };
     el.querySelector('.time').textContent = timeStr();
     el.querySelector('.so-title').textContent = s.title;
     el.querySelector('.so-meta').textContent = [s.author, 'Song lyrics'].filter(Boolean).join(' · ');
+    const sl = fillSongOpt(el.querySelector('.so-opt'), s, src, () => el.classList.add('shown'));
     el.querySelector('.so-heard').textContent = `Heard: “${heard.length > 90 ? heard.slice(0, 90) + '…' : heard}”` + (sl.chorus ? ', the chorus' : '');
-    const mini = el.querySelector('.so-mini');
-    for (const l of sl.lines) { const d = document.createElement('span'); d.textContent = noRep(l); mini.appendChild(d); }
-    el.querySelector('.so-sub').textContent = `From ${sl.chorus ? 'the chorus' : 'slide ' + (at + 1)} · ${slides.length} slides`;
-    el.querySelector('.so-show').onclick = () => { showSlide(Object.assign({}, s, { slides }), at, 'card'); el.classList.add('shown'); };
     el.querySelector('.so-open').onclick = () => { selectView('lyrics'); chooseSong(s); };
-    const q = s.title + ' كلمه ولحن';
-    el.querySelector('.so-more').onclick = () => openHymnSearch(q);
+    el.querySelector('.so-more').onclick = () => openHymnSearch(s.title + ' ' + KALIMA);
     el.querySelector('.x').onclick = () => el.remove();
     cardsEl.prepend(el);
     el.classList.add('fresh');
     setTimeout(() => el.classList.remove('fresh'), 6000);
     api.post('/api/card', { label: s.title, labelEn: 'Song: ' + s.title, source: 'lyrics' }).catch(() => {});   // (the log: for checking afterwards)
-    // its video: YouTube's first answer for its name and «كلمه ولحن» (YouTube sometimes answers with nothing: then once
-    // more, for its name alone)
-    const first = qq => api.get('/api/youtube/search?q=' + encodeURIComponent(qq)).then(r => (r.videos || [])[0]);
-    first(q).then(v => v || first(s.title)).then(v => {
-      if (!v) { el.querySelector('.so-vt').textContent = 'Nothing found on YouTube'; return; }
+    songVideo(s.title).then(v => {
+      if (!v) { el.querySelector('.so-vt').textContent = 'No video with the words and music found'; return; }
       el.querySelector('.so-thumb img').src = ytThumb(v.id);
       el.querySelector('.so-vt').textContent = v.title;
       const play = el.querySelector('.so-play');
       play.disabled = false;
       play.onclick = () => { playVideo(v); el.classList.add('shown'); };
     }).catch(() => { el.querySelector('.so-vt').textContent = 'YouTube could not be searched'; });
+  }
+  // A song's video: ours first (our playlists, then the video database, by its title: they have the words and music),
+  // else YouTube's first with the words and music for its name and «كلمه ولحن»
+  async function songVideo(title) {
+    const w = VE.normalize(title).split(' ').filter(Boolean);
+    const ours = (mineIndex && mineIndex.lookup(w, 3)[0]) || songIndex.lookup(w, 3)[0];
+    if (ours) return ours.video;
+    return (await lyricsVideos(title))[0] || null;
   }
   async function importLyrics(file) {
     const note = $('#lyImportNote');
@@ -1881,7 +1987,7 @@
     const more = f.length >= 2 && songIndex ? songIndex.search(q, 8).filter(v => !ids.has(v.id) && ids.add(v.id)) : [];
     const ours = mine.concat(more).slice(0, 4);
     if (ours.length) {
-      gsSection(right, 'OUR VIDEOS', 'var(--coral)', `our playlists${songIndex ? ' and ' + songIndex.size.toLocaleString() + ' saved titles' : ''}`);
+      gsSection(right, 'OUR VIDEOS', 'var(--coral)', `our playlists${songIndex.size ? ' and ' + songIndex.size.toLocaleString() + ' saved titles' : ''}`);
       for (const v of ours) gsRow(right, { main: v.title, sub: videosById.has(v.id) ? (v.playlist || 'Our playlists') : 'Video database', thumb: ytThumb(v.id), strong: true }, 'Play', () => playVideo(v));
       counts.push(ours.length + ' of our videos');
     }
@@ -1898,8 +2004,10 @@
           const r = await api.get('/api/youtube/search?q=' + encodeURIComponent(yq));
           if (seq !== gsSeq) return;
           wait.remove();
-          const vids = (r.videos || []).filter(v => !ids.has(v.id)).slice(0, 4);
-          if (!vids.length) { wait.textContent = 'Nothing found on YouTube.'; right.appendChild(wait); }
+          // (the videos with the words and music only: a singer's own recordings are in the Videos view, asked for)
+          const vids = (r.videos || []).filter(v => !ids.has(v.id) && isLyricsVideo(v)).slice(0, 4);
+          if (r.corrected) n.textContent = `searched as «${r.corrected}» (YouTube had nothing for «${yq}»)`;
+          if (!vids.length) { wait.textContent = 'No video with the words and music on YouTube.'; right.appendChild(wait); }
           for (const v of vids) gsRow(right, { main: v.title, sub: [v.channel, v.duration].filter(Boolean).join(' · '), thumb: ytThumb(v.id), strong: true }, 'Play', () => playVideo(v));
           gsRow(right, { main: 'More on YouTube', sub: `All the results for «${yq}», in the Videos view` }, 'Open', () => openHymnSearch(yq));
         } catch (e) { if (seq === gsSeq) wait.textContent = 'YouTube could not be searched: ' + e.message; }
@@ -2132,6 +2240,8 @@
     es.addEventListener('level', e => { level = JSON.parse(e.data); });
     es.addEventListener('file', e => onFile(JSON.parse(e.data)));
     es.addEventListener('speech-warn', e => banner(esc(JSON.parse(e.data).message), 'info', 'warn', 10000));
+    // (listening stopped when the PC went to sleep: said until it is turned on again)
+    es.addEventListener('notice', e => { const n = JSON.parse(e.data); if (n.clear) clearBanner(n.key); else banner(esc(n.message), 'info', n.key); });
     es.addEventListener('transcript', e => {
       const d = JSON.parse(e.data);
       if (d.final) { if (d.ms != null) lastLatency = d.ms; handleFinal(d.text, d.lang, !!d.late, d.seg); updateStatusLine(); } else handleInterim(d.text, d.seg);

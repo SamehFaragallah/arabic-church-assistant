@@ -175,6 +175,7 @@
   .ytwords button { min-height: 42px; padding: 6px 16px; border: 1px solid var(--line2); border-radius: 999px; background: var(--panel2); color: var(--gold2);
     font: 17px/1.3 "Noto Naskh Arabic", "Segoe UI", system-ui, sans-serif; cursor: pointer; }
   .ytwords button:active { border-color: var(--gold); transform: scale(.97); }
+  .ytothers { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel2); color: var(--text); font: inherit; cursor: pointer; }
 
   /* video lists */
   .list { display: flex; flex-direction: column; gap: 12px; }
@@ -652,14 +653,28 @@
     ytX();
     if (!ytResults) return;
     const box = $('#ytList'); box.innerHTML = '';
-    for (const v of ytResults) box.appendChild(itemRow(v, { canSave: true }));
-    if (!box.children.length) box.innerHTML = '<div class="empty">Nothing found.</div>';
+    // the videos with the words and music first; a singer's own recordings when asked for
+    const ours = v => v.lyrics || library.some(x => x.id === v.id);
+    const lyr = ytResults.filter(ours), other = ytResults.filter(v => !ours(v));
+    if (ytCorrected) { const n = document.createElement('div'); n.className = 'empty'; n.textContent = `YouTube had nothing for that: these are for «${ytCorrected}».`; box.appendChild(n); }
+    for (const v of lyr) box.appendChild(itemRow(v, { canSave: true }));
+    if (other.length) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ytothers';
+      b.textContent = ytOthers ? `Hide the ${other.length} other videos` : `Show ${other.length} other videos (not words and music)`;
+      b.onclick = () => { ytOthers = !ytOthers; renderYt(); };
+      box.appendChild(b);
+      if (ytOthers) for (const v of other) box.appendChild(itemRow(v, { canSave: true }));
+    }
+    if (!ytResults.length) box.innerHTML = '<div class="empty">Nothing found.</div>';
   }
+  let ytCorrected = null, ytOthers = false;
   const ytSearch = async () => {
     const q = $('#yt').value.trim(); if (!q) return;
     $('#ytList').innerHTML = '<div class="empty">Searching YouTube…</div>';
     const j = await act('youtube', { q });
     ytResults = (j && j.videos) || [];
+    ytCorrected = (j && j.corrected) || null; ytOthers = false;
     renderYt();
   };
   $('#ytGo').onclick = ytSearch;
@@ -674,8 +689,10 @@
     words.addEventListener('click', e => {
       const b = e.target.closest('button[data-w]');
       if (!b) return;
-      const v = box.value, a = box.selectionStart == null ? v.length : box.selectionStart, z = box.selectionEnd == null ? a : box.selectionEnd;
-      const before = v.slice(0, a), after = v.slice(z);
+      // (added to what is there, never in place of it: with the box not in use, at the end)
+      const v = box.value, a = document.activeElement === box && box.selectionEnd != null ? box.selectionEnd : v.length;
+      if (v.includes(b.dataset.w)) { box.focus(); return; }          // (there already)
+      const before = v.slice(0, a), after = v.slice(a);
       const text = (before && !/\s$/.test(before) ? ' ' : '') + b.dataset.w + (/^\s/.test(after) ? '' : ' ');
       box.value = before + text + after;
       box.focus();

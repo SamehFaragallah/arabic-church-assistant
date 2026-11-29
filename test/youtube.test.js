@@ -45,6 +45,26 @@ global.fetch = async (url, opts) => {
   const f = await fetchPlaylist('FEEDONLY');
   eq('feed fallback', [f.title, f.videos.map(v => v.title), f.partial], ['Feed title & more', ['موسيقى ترنيمة سبحوه', 'Hallelujah & هللويا'], true]);
   try { await fetchPlaylist('MISSING'); eq('missing playlist throws', false, true); } catch (e) { eq('missing playlist message', /Public or Unlisted/.test(e.message), true); }
+
+  // ---- search: YouTube's "Did you mean" is followed when it found nothing (29 Nov: «حبيبي سباني بحبك سباني», misheard)
+  eval([pick('youtubeSearch'), pick('youtubeSearchOnce'), 'var LYRICS_MUSIC = ' + src.match(/const LYRICS_MUSIC = ([^\n]+);/)[1], 'var arFold = ' + src.match(/const arFold = ([^\n]+)/)[1],
+    'var isLyricsMusic = ' + src.match(/const isLyricsMusic = ([^\n]+)/)[1]].join('\n'));
+  const vr = (id, t, ch) => ({ videoRenderer: { videoId: id, title: { runs: [{ text: t }] }, lengthText: { simpleText: '4:10' }, ownerText: { runs: [{ text: ch }] } } });
+  const pageOf = o => `<script>var ytInitialData = ${JSON.stringify(o)};</script>`;
+  const asked = [];
+  global.fetch = async url => {
+    const q = decodeURIComponent(new URL(url).searchParams.get('search_query'));
+    asked.push(q);
+    if (q === 'حبيبي سباني بحبك سباني') return { ok: true, text: async () => pageOf({ contents: { didYouMeanRenderer: { correctedQuery: { runs: [{ text: 'حبيبي سباني بحبه سباني' }] },
+      correctedQueryEndpoint: { searchEndpoint: { query: 'حبيبي سباني بحبه سباني' } } } } }) };
+    return { ok: true, text: async () => pageOf({ contents: [vr('DDDDDDDDDD1', 'أدنو اليك أرتاح- موسيقى وكلمات', 'Word & Melody ترانيم كلمة ولحن'), vr('DDDDDDDDDD2', 'ادنو اليك ارتاح - المرنم فلان', 'المرنم فلان')] }) };
+  };
+  const r = await youtubeSearch('حبيبي سباني بحبك سباني');
+  eq('search: nothing, "Did you mean": the corrected words are searched', [asked, r.corrected, r.videos.map(v => v.id)],
+    [['حبيبي سباني بحبك سباني', 'حبيبي سباني بحبه سباني'], 'حبيبي سباني بحبه سباني', ['DDDDDDDDDD1', 'DDDDDDDDDD2']]);
+  eq('search: words and music told from a singer\'s own recording', r.videos.map(v => v.lyrics), [true, false]);
+  eq('words and music: «طبقة 1 | توزيع», «كلمات», lyrics', ['موسيقى ترنيمة تكفينى نعمتك | طبقة1 | توزيع بولس باسيلى', 'ترنيمة بالكلمات', 'Hymn (Lyrics)', 'ترنيمة تكفيني نعمتك - صموئيل فاروق']
+    .map(t => isLyricsMusic({ title: t, channel: '' })), [true, true, true, false]);
   console.log(`${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;
 })().catch(e => { console.log('FAIL: the test stopped: ' + (e && e.stack || e)); process.exitCode = 1; });

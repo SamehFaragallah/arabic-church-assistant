@@ -741,6 +741,19 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     lap.say('البدء بين الكلمه وكلمه كانت عند الله وكلمه كانت الله');
     eq('John 1:1 as Google wrote it on the laptop goes up', lap.labels(), ['John 1:1']);
   }
+  // ---- short verses said whole (29 Nov: "it does not work for the short ones"): two to four words, here or across a pause
+  {
+    const w = desk(); w.say('بكى يسوع');
+    eq('«بكى يسوع» goes up: John 11:35', w.labels(), ['John 11:35']);
+    const p = desk(); p.say('وبولس بيقول صلوا'); p.say('بلا انقطاع', 2);
+    eq('«صلوا» … «بلا انقطاع», a pause between: 1 Thessalonians 5:17 goes up', p.labels(), ['1 Thessalonians 5:17']);
+    const b = desk(); b.say('طوبى للحزانى لأنهم يتعزون');
+    eq('a beatitude of four words goes up: Matthew 5:4', b.labels(), ['Matthew 5:4']);
+    const k = desk(); k.say('لا تقتل');
+    eq('«لا تقتل» (Exodus and Deuteronomy): a card, not up', [k.cards.map(c => c.label), k.shows.length, k.held], [['Exodus 20:13'], 0, ['other verses have the same words']]);
+    const t = desk(); t.say('انا كنت عايز اقول لكم حاجة مهمة النهارده');
+    eq('talk: no card', t.cards.length, 0);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;

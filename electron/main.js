@@ -262,7 +262,12 @@ app.whenReady().then(async () => {
     updateTray();
   });
   server.hub.on('display', action => { if (action === 'close') closeDisplay(); else openDisplay(); });
-  powerMonitor.on('suspend', () => note(MAC ? 'The Mac is going to sleep.' : 'Windows is going to sleep.'));
+  // going to sleep (the lid closed, Sleep chosen): listening stops, and does not start again by itself on waking, so a
+  // paid speech service is not used with nobody there (the console says so until Listen is pressed)
+  powerMonitor.on('suspend', () => {
+    note(MAC ? 'The Mac is going to sleep.' : 'Windows is going to sleep.');
+    try { server.listenOffForSleep(`Listening stopped when the ${MAC ? 'Mac' : 'PC'} went to sleep. Press Listen to start again.`); } catch { /* not this time */ }
+  });
   powerMonitor.on('resume', () => note(MAC ? 'The Mac woke up.' : 'Windows woke up.'));
   server.hub.on('settings', (s, before) => { if (before && s.displayId !== before.displayId) placeDisplay(); });
 });

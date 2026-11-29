@@ -1071,8 +1071,10 @@
     }
     idf(t) { const p = this.post.get(t); return p ? Math.log(this.N / p.length) : Math.log(this.N); }
     // words: qtokens of what was just said. Returns the best verse or null.
-    query(words, newFrom, prefer) {
-      if (!this.ready || words.length < 4) return null;
+    // o: { minWords, minFresh } in place of the index's own (the song lines ask with less: SongLines)
+    query(words, newFrom, prefer, o) {
+      const minWords = (o && o.minWords) || this.minWords, minFresh = o && o.minFresh != null ? o.minFresh : this.minFresh;
+      if (!this.ready || words.length < minWords) return null;
       const w = words.map(soft);
       newFrom = newFrom || 0;
       const score = new Map(), seen = new Set();
@@ -1090,7 +1092,7 @@
       for (const [id] of cands) {
         const v = this.toks[id];
         const a = alignWords(w, v, weight, newFrom, quoteEq);
-        if (a.n < this.minWords || a.fresh < 3) continue;       // most of it must come from what was just said
+        if (a.n < minWords || a.fresh < minFresh) continue;       // most of it must come from what was just said
         const dense = a.n / (a.w1 - a.w0 + 1);              // the spoken words that matched are close together
         const vdense = a.n / (a.v1 - a.v0 + 1);             // ... and so are the verse words they matched
         const cover = a.n / v.length;                       // how much of the verse was said
@@ -1098,7 +1100,7 @@
         if (dense < this.minDense || vdense < 0.5 || !strong) continue;
         const [cb, cc] = this.ids[id];
         const bonus = prefer && prefer.book === cb ? (prefer.chapter === cc ? 1.25 : 1.1) : 1;   // the chapter being preached
-        found.push({ id, score: a.score * bonus, n: a.n, cover, fresh: a.fresh, block: a.block, blockW: a.blockW });
+        found.push({ id, score: a.score * bonus, n: a.n, cover, fresh: a.fresh, block: a.block, blockW: a.blockW, w0: a.w0 });
       }
       if (!found.length) return null;
       found.sort((x, y) => y.score - x.score);
@@ -1107,11 +1109,12 @@
       const alsoIn = found.slice(1).filter(r => r.score > best.score * 0.92).slice(0, 3)
         .map(r => ({ book: this.ids[r.id][0], chapter: this.ids[r.id][1], verse: this.ids[r.id][2] }));
       const [b, c, v] = this.ids[best.id];
-      return { book: b, chapter: c, verse: v, hits: best.n, fresh: best.fresh, weight: best.score, coverage: best.cover, block: best.block, blockW: best.blockW, fuzzy: true, alsoIn, ambiguous: alsoIn.length > 0 };
+      return { book: b, chapter: c, verse: v, hits: best.n, fresh: best.fresh, weight: best.score, coverage: best.cover, block: best.block, blockW: best.blockW, w0: best.w0, fuzzy: true, alsoIn, ambiguous: alsoIn.length > 0 };
     }
   }
   FuzzyQuoteIndex.prototype.minCand = 9;
   FuzzyQuoteIndex.prototype.minWords = 4;
+  FuzzyQuoteIndex.prototype.minFresh = 3;       // words of the match from what was just said (newFrom on): song lines take 1
   FuzzyQuoteIndex.prototype.minDense = 0.5;
   FuzzyQuoteIndex.prototype.minScore = 15;
   // How much of a verse's text was just said (used to follow the reader into the next verse).
@@ -1413,14 +1416,46 @@
       const index = english ? this.enQuoteIndex : this.quoteIndex;
       const fuzzy = !english && this.fuzzyIndex && this.fuzzyIndex.ready ? this.fuzzyIndex : null;
       const prefer = this.context && now - this.context.time < this.opts.contextMs ? this.context : null;
-      const q = index.query(words, newFrom, prefer) || (fuzzy && fuzzy.query(words, newFrom, prefer)) || null;
+      let q = index.query(words, newFrom, prefer) || (fuzzy && fuzzy.query(words, newFrom, prefer)) || null;
       // A few words in a row are a verse's, word for word: more of that same verse may have been said with a word or
       // two different («الرب راعي فلا يعوزني شيئا»: «شيء»). That fuller match is kept beside the first one (match.more).
       if (q && !q.fuzzy && q.hits < 4 && fuzzy) {
         const f = fuzzy.query(words, newFrom, prefer);
         if (f && f.book === q.book && f.chapter === q.chapter && f.verse === q.verse && f.hits >= 5) q.more = { hits: f.hits, coverage: f.coverage, fresh: f.fresh, block: f.block, blockW: f.blockW, one: !(f.alsoIn && f.alsoIn.length) };
       }
+      // A short verse said whole, word for word, here or across a pause («بكى يسوع», «صلوا بلا انقطاع», «طوبى للحزانى
+      // لأنهم يتعزون»): two to four words are too few for the rules above, which count runs of three (29 Nov: "it does
+      // not work for the short ones"). whole: it may go up by itself (Director._clear), when no other verse has the words.
+      if (!english) {
+        const s = this._shortVerse(words, newFrom);
+        if (s && q && q.book === s.book && q.chapter === s.chapter && q.verse === s.verse) { q.whole = true; if (!q.alsoIn || !q.alsoIn.length) q.alsoIn = s.alsoIn; }
+        else if (s && !q) q = s;
+      }
       return q;
+    }
+    // The short verse (two to four words) that these words end with, or have just said all of -> a match, or null
+    _shortVerse(words, newFrom) {
+      if (!this._short) {
+        this._short = new Map();
+        this.bible.books.forEach((chs, bi) => chs.forEach((vs, ci) => vs.forEach((t, vi) => {
+          const w = qtokens(t);
+          if (w.length < 2 || w.length > 4) return;
+          const k = w.map(soft).join(' ');
+          if (!this._short.has(k)) this._short.set(k, []);
+          this._short.get(k).push({ book: bi + 1, chapter: ci + 1, verse: vi + 1 });
+        })));
+      }
+      const w = words.map(soft);
+      for (let n = 4; n >= 2; n--) {
+        for (let i = w.length - n; i >= 0 && i + n > newFrom; i--) {
+          const refs = this._short.get(w.slice(i, i + n).join(' '));
+          if (!refs || refs.length > 6) continue;           // («وكلم الرب موسى قائلا», forty times: no verse in particular)
+          const r = refs[0];
+          return { book: r.book, chapter: r.chapter, verse: r.verse, hits: n, weight: n, coverage: 1, fresh: Math.min(n, i + n - newFrom), block: n,
+            blockW: n, whole: true, alsoIn: refs.slice(1, 4), ambiguous: refs.length > 1 };
+        }
+      }
+      return null;
     }
     // … and its card. (grown: the rest of a verse whose first words were found a moment ago.)
     _take(q, now, grown) {
@@ -1434,7 +1469,7 @@
       if (!c) return again ? SEEN : null;
       if (again) c.again = true;
       if (again && grown) c.grown = true;
-      c.match = { hits: q.hits, coverage: q.coverage, fuzzy: !!q.fuzzy, fresh: q.fresh, weight: q.weight, block: q.block, blockW: q.blockW };
+      c.match = { hits: q.hits, coverage: q.coverage, fuzzy: !!q.fuzzy, fresh: q.fresh, weight: q.weight, block: q.block, blockW: q.blockW, whole: !!q.whole };
       if (q.more) c.match.more = q.more;
       this.context = ctx;                      // quoted words do not decide what a later «عدد ٩» means: the last reference, or the verse on screen, does
       c.alsoIn = (q.alsoIn || []).map(r => Object.assign({}, r, { label: refLabel(r), labelEn: refLabel(r, { lang: 'en' }) }));
@@ -1947,7 +1982,8 @@
         if (weak && !isMisheardHymn(words[c])) continue;
         if (this.done.has(this.base + c)) break;
         let q0 = c + 1;
-        while (q0 < words.length && (isAfterCue(words[q0]) || isWeSing(words[q0]) || isHymnNoun(words[q0]) || isMisheardHymn(words[q0]) || WE_OTHER.has(bare(words[q0])))) {
+        while (q0 < words.length && (isAfterCue(words[q0]) || isWeSing(words[q0]) || isHymnNoun(words[q0]) || isMisheardHymn(words[q0]) || WE_OTHER.has(bare(words[q0])) ||
+               /^(ا{2,}|ا+م+|ام+|ه+م+)$/.test(words[q0]))) {          // («ترنيمة آآ تكفيني نعمتك»: the «آآ» said while thinking)
           // «مع» before anything but «بعض» / «كل»: who leads it, not what it is (28 Nov: «وهنرنم ترنيمة مع حبيبي أسامة»
           // was looked for as a hymn called «حبيبي أسامة»)
           if ((words[q0] === 'مع' || words[q0] === 'ومع') && !/^(بعض|بعضنا|بعضينا|كل|كلنا|الكل)$/.test(words[q0 + 1] || '')) { q0 = -1; break; }
@@ -1975,7 +2011,9 @@
         const key = matches.length ? matches[0].video.id : heard;
         const last = this.recent.get(key);
         this.recent.set(key, now);
-        res = { kind, heard, matches, close, named, titled, repeat: !!(last && now - last < 5 * 60 * 1000) };
+        // strong: announced, or called «ترنيمة» right before its name (not «تسبيح», which is also Tasbe7na, said by name)
+        const strong = kind === 'invite' || (titled && (skel(k) === HYMN_SKEL || ['ترنيمه', 'ترنيمتنا', 'اغنيه', 'song', 'hymn'].includes(k)));
+        res = { kind, heard, matches, close, named, titled, strong, repeat: !!(last && now - last < 5 * 60 * 1000), words: q };   // (words: all that followed)
       }
       const keep = 24, drop = Math.max(0, words.length - keep);
       this.tail = words.slice(drop);
@@ -1984,6 +2022,87 @@
       return res;
     }
     reset() { this.tail = []; this.base = 0; this.done.clear(); this.recent.clear(); }
+  }
+
+  // ------------------------------------------------------------------
+  // The words of a song heard (Tasbe7na's songs: an index of every slide, as [song, slide, 0, words], that the console
+  // builds). A line is often sung or said in pieces, with pauses between them («تكفيني نعمتك.» «لأن قوتك.» «بتكمن في
+  // ضعفي.», 29 Nov), and a whole line may be four words («حبيبي سباني بحبه سباني»): so the sentences of the last 20
+  // seconds are looked at together with each new one. A song is found by four of a slide's words or more said in their
+  // order that are not everyday words (blockW: what they weigh, from how few slides have them), or, in one sentence,
+  // five of them with four in order (the rule before 3.4.7). Seven services and tests replayed: the songs sung or named
+  // in them are found; talk is not («أنا عارف إنك …», four everyday words, is not «عايز أشوف النور»).
+  // A hymn announced («يلا نرنم ترنيمة …») by its title or a line of it, misheard a little («حبيبي سباني بحبك سباني» for
+  // «… بحبه …»): named() finds the song with less (the title, or three words of a line in order).
+  // ------------------------------------------------------------------
+  class SongLines {
+    // index: the FuzzyQuoteIndex of the slides; titles: each song's title, by its number in the index
+    constructor(index, titles, opts) {
+      this.index = index;
+      this.opts = Object.assign({ windowMs: 20000, windowWords: 16 }, opts || {});
+      this.win = [];
+      this.titles = new Map();          // a title's first word (soft) -> [song, its words (soft)]
+      (titles || []).forEach((t, si) => {
+        const w = qtokens(t || '');
+        // (two words or more, and not only words every prayer is full of: «يا رب» names a hundred songs)
+        if (w.length < 2 || w.join('').length < 6 || w.every(x => TITLE_COMMON.has(x) || TITLE_COMMON.has(stripAl(x)))) return;
+        const s = w.map(soft), k = s[0];
+        if (!this.titles.has(k)) this.titles.set(k, []);
+        this.titles.get(k).push([si, s]);
+      });
+    }
+    // A finished sentence. used: its words were a verse's (a verse card came from them): no song from them, and the
+    // sentences before are let go too. -> { song, slide, hits, block, blockW, window: found with the sentences before }
+    heard(text, now, used) {
+      if (used) { this.win = []; return null; }
+      const cur = qtokens(text || '');
+      if (!cur.length) return null;
+      this.win = this.win.filter(x => now - x.t <= this.opts.windowMs);
+      const words = this.win.flatMap(x => x.words).concat(cur).slice(-this.opts.windowWords);
+      this.win.push({ t: now, words: cur });
+      const a = cur.length >= 4 ? this.index.query(cur, 0, null, { minWords: 4, minFresh: 3 }) : null;
+      if (a && ((a.hits >= 5 && a.block >= 4 && a.blockW >= 12) || (a.block >= 4 && a.blockW >= 15))) return SongLines._hit(a, false);
+      if (words.length <= cur.length) return null;
+      const w = this.index.query(words, words.length - cur.length, null, { minWords: 3, minFresh: 1 });
+      return w && w.block >= 4 && w.blockW >= 15 ? SongLines._hit(w, true) : null;
+    }
+    static _hit(q, window) { return { song: q.book, slide: q.chapter, hits: q.hits, block: q.block, blockW: q.blockW, window }; }
+    // the words of a song's first slide (soft)
+    _opening(si) {
+      if (!this.firstIds) { this.firstIds = new Map(); this.index.ids.forEach(([b, c], id) => { if (c === 0) this.firstIds.set(b, id); }); }
+      const id = this.firstIds.get(si);
+      return id == null ? [] : this.index.toks[id];
+    }
+    // A hymn announced or named: the words that follow («ترنيمة …»). The song whose title they begin with (the longest; a
+    // word of a long title may be heard differently), or one with a line they begin with: three words of it or more in
+    // order when it was announced or called «ترنيمة» (strong), four as for a line sung otherwise («موقع تسبيح. طب أجيب لك
+    // حاجة…» is talk). -> { song, slide, how: 'title' | 'line' } or null
+    named(words, strong) {
+      let w = (words || []).map(x => normalize(x)).filter(Boolean);
+      while (w.length && /^(ا+|ا+م+|ام+|اه+|اها|ه+م+|يعني)$/.test(w[0])) w = w.slice(1);     // («آآ تكفيني نعمتك»)
+      w = w.slice(0, 10);
+      const s = w.map(soft);
+      if (s.length < 2) return null;
+      let best = null;
+      for (const [si, t] of this.titles.get(s[0]) || []) {
+        if (t.length > s.length) continue;
+        let m = 0;
+        for (let i = 0; i < t.length; i++) if (quoteEq(s[i], t[i])) m++;
+        if (m < t.length - (t.length >= 4 ? 1 : 0)) continue;
+        // two more words of the name said after the title, neither of them how its first line goes on: another song that
+        // begins alike («أنا أكتر واحد» is not «أنا أكتر واحد محتاج لك», «قدوس قدوس» not «قدوس قدوس قدوس ها صوت
+        // الملائكة»). (Not words of what is said next: «… وبعدها نصلي».)
+        const after = [];
+        for (const x of w.slice(t.length, t.length + 2)) { if (/^و/.test(x) || isConnect(x) || isAfterCue(x)) break; after.push(soft(x)); }
+        if (after.length === 2) { const next = this._opening(si).slice(t.length, t.length + 3); if (!after.some(x => next.some(y => quoteEq(x, y)))) continue; }
+        if (!best || m > best.m) best = { song: si, m };
+      }
+      if (best) return { song: best.song, slide: 0, how: 'title' };
+      const q = this.index.query(w, 0, null, { minWords: 3, minFresh: 1 });
+      if (!q || q.w0 > 0) return null;
+      return (strong ? q.block >= 3 && q.blockW >= 13 : q.block >= 4 && q.blockW >= 15) ? { song: q.book, slide: q.chapter, how: 'line' } : null;
+    }
+    reset() { this.win = []; }
   }
 
   // Manual search box: "يوحنا 3 16", "John 3:16", "1 cor 13 4-7"
@@ -2495,8 +2614,9 @@
       // ابنه الوحيد» and «البادي كانت كلمه كلمه كانت عند الله» only made cards, at five words of a long verse; the
       // sermon's chance likenesses that made cards (2 Chronicles 7:8, Titus 3:14, Mark 14:18) have two or three in a row.)
       const stretch = x => (x.block || 0) >= 5 && (x.blockW || 0) >= 14 && (x.fresh || 0) >= 4;
+      // … or a short verse said whole, word for word («بكى يسوع», «صلوا بلا انقطاع»), that no other verse has
       return !!m && (m.fuzzy ? (loose(m) || stretch(m)) && one
-        : m.hits >= 4 || (one && ((m.hits === 3 && (m.weight || 0) >= 2.4) || !!(m.more && m.more.one && (loose(m.more) || stretch(m.more))))));
+        : m.hits >= 4 || (one && (!!m.whole || (m.hits === 3 && (m.weight || 0) >= 2.4) || !!(m.more && m.more.one && (loose(m.more) || stretch(m.more))))));
     }
     // Do the words of the sentence being worked on begin this verse?
     _opens(r) {
@@ -2765,6 +2885,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, splitTitle, BOOKS, version: '3.4.6',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.7',
   };
 });

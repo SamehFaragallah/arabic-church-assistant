@@ -261,8 +261,14 @@ body.console { height: 100vh; overflow: hidden; }
 .vc-thumb { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r); background: #000; color: transparent; cursor: pointer; }
 .vc-title { font: 600 16px/1.5 var(--uiar); }
 .vc-title mark { background: rgba(224, 137, 107, .3); color: inherit; border-radius: 2px; padding: 0 2px; }
-.sc-list { display: flex; flex-direction: column; gap: 4px; max-height: 264px; overflow-y: auto; }
+.sc-list { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; }
 .sc-list:empty { display: none; }
+.sc-ytlist { display: flex; flex-direction: column; gap: 4px; }
+.sc-wait { font-size: 12px; color: var(--muted); margin: 2px 4px; }
+/* a hymn card's videos: the whole title («… طبقة 1», «… طبقة 2» tell the keys apart), no line under it */
+.songs-card .video-row .t { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.songs-card .sc-song { margin: 2px 0 6px; }
+.yt-others { margin: 10px 0 4px; }
 /* a video in a card's list (a hymn announced that is not in our playlists) */
 .video-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; padding: 5px; border-radius: var(--r); border: 1px solid transparent; }
 .video-row:hover { background: var(--panel-2); }
@@ -478,6 +484,8 @@ body.holding .live-pill::after { content: 'Hold'; margin-left: 4px; padding: 0 5
 .so-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; color: transparent; }
 .so-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .so-text b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.so-text b.so-name { font: 600 15px/1.4 var(--uiar); }
+.so-text b.so-vt { white-space: normal; overflow: visible; }      /* the video's whole title */
 .so-text small { font-size: 12px; color: var(--muted); }
 .so-vt { font: 500 14px var(--uiar); }
 

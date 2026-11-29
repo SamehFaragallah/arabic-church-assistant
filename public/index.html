@@ -440,12 +440,12 @@
     <div class="card-note so-heard"></div>
     <div class="so-opt">
       <div class="so-mini" dir="rtl" lang="ar"></div>
-      <div class="so-text"><b>The words, a slide at a time</b><small class="so-sub"></small></div>
-      <button class="btn btn-small btn-primary so-show">Show the words</button>
+      <div class="so-text"><b class="so-name" dir="rtl" lang="ar"></b><small class="so-sub"></small></div>
+      <button class="btn btn-small btn-primary so-show" title="Its words on the screen, a slide at a time">PowerPoint</button>
     </div>
-    <div class="so-opt">
+    <div class="so-opt so-video">
       <div class="so-thumb"><img alt="" loading="lazy"></div>
-      <div class="so-text"><b class="so-vt" dir="auto">Looking on YouTube…</b><small>YouTube: its name and «كلمه ولحن»</small></div>
+      <div class="so-text"><b class="so-vt" dir="auto">Looking for its video…</b></div>
       <button class="btn btn-small btn-strong so-play" disabled>Play</button>
     </div>
     <div class="card-actions">
@@ -463,9 +463,16 @@
       <button class="x" title="Dismiss" aria-label="Dismiss"><svg class="ic sm" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="card-note"></div>
+    <div class="so-opt sc-song" hidden>
+      <div class="so-mini" dir="rtl" lang="ar"></div>
+      <div class="so-text"><b class="so-name" dir="rtl" lang="ar"></b><small class="so-sub"></small></div>
+      <button class="btn btn-small btn-primary so-show" title="Its words on the screen, a slide at a time">PowerPoint</button>
+    </div>
     <div class="sc-list"></div>
+    <div class="sc-ytlist" hidden></div>
     <div class="card-actions">
-      <button class="btn btn-small btn-ghost sc-yt" title="Look for it on YouTube (Hymns)">Search YouTube for it</button>
+      <button class="btn btn-small btn-ghost sc-yt" title="Look for it on YouTube, with «كلمه ولحن» (Videos)">Search YouTube for it</button>
+      <button class="btn btn-small btn-ghost sc-lyrics" hidden>Open in Lyrics</button>
     </div>
   </article>
 </template>

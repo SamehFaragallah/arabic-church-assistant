@@ -448,6 +448,43 @@ if (fs.existsSync(real)) {
   });
 } else { console.log('(skipping real-Bible quote tests: data/ar_svd.json not present)'); done(); }
 
+// ---- song lines (VE.SongLines) with Tasbe7na's songs, when data/lyrics.json is there (the app makes it at first start)
+const lyPath = path.join(__dirname, '..', 'data', 'lyrics.json');
+if (fs.existsSync(lyPath)) {
+  pendingTests.push((async () => {
+    const L = JSON.parse(fs.readFileSync(lyPath, 'utf8'));
+    const list = [];
+    L.songs.forEach(([, , , verses], si) => { let k = 0; for (const v of verses) for (const sl of v[1]) list.push([si, k++, 0, sl.map(l => l.replace(/ ×\d+$/, '')).join(' ')]); });
+    const fi = new VE.FuzzyQuoteIndex(); await fi.buildFrom(list, 1e9);
+    const titles = L.songs.map(s => s[1]);
+    const lines = () => new VE.SongLines(fi, titles);
+    const title = h => h ? titles[h.song] : null;
+    // 29 Nov, the family's test: a line of «أدنو إليك», four words; «تكفيني نعمتك» sung in three pieces
+    let sl = lines();
+    eq('a four-word line: «حبيبي سباني بحبه سباني» is «أدنو إليك»', title(sl.heard('حبيبي سباني بحبه سباني', 1000)), 'أدنو إليك');
+    sl = lines();
+    const a = sl.heard('تكفيني نعمتك.', 1000), b = sl.heard('لأن قوتك.', 3000);
+    eq('a line in pieces, a pause between: found with the second', [a, title(b), b && b.window], [null, 'تكفيني نعمتك', true]);
+    sl = lines();
+    sl.heard('تكفيني نعمتك.', 1000);
+    eq('… not when the pieces are more than 20 s apart', sl.heard('لأن قوتك.', 30000), null);
+    sl = lines();
+    sl.heard('تكفيني نعمتك.', 1000, true);
+    eq('… nor after a verse was found in the first (its words are let go)', sl.heard('لأن قوتك.', 3000), null);
+    sl = lines();
+    eq('talk: four everyday words of a line are not a song', [sl.heard('كان قبل كده الشهد فوق هنا', 1000), sl.heard('خليته في السطر هنا فكده', 3000), sl.heard('يبقى مكانه أكبر', 5000)], [null, null, null]);
+    // a hymn announced by its title or a line of it
+    sl = lines();
+    const nm = (t, strong) => { const h = sl.named(VE.normalize(t).split(' '), strong); return h ? titles[h.song] : null; };
+    eq('named by a line, misheard (Soniox: «بحبك»)', nm('حبيبي سباني بحبك سباني', true), 'أدنو إليك');
+    eq('named by its title, a word more', nm('ادنو اليك ارتاح', true), 'أدنو إليك');
+    eq('named: «تكفيني نعمتك» after «آآ»', nm('اا تكفيني نعمتك', true), 'تكفيني نعمتك');
+    eq('named: the longer title, not «أنا أكتر واحد»', nm('انا اكتر واحد محتاج لك', true), 'انا اكتر واحد محتاجلك');
+    eq('talk after «موقع تسبيح»: no song', nm('طب اجيب لك حاجه قديمه شويه', false), null);
+    eq('not a song that only begins alike («قدوس قدوس»)', nm('قدوس قدوس قدوس حصوت الملايكه', true) === 'قدوس قدوس', false);
+  })());
+} else console.log('(skipping song-line tests: data/lyrics.json not present)');
+
 function done() {
   if (pendingTests.length) { const p = pendingTests.splice(0); return Promise.all(p).then(done); }
   console.log(`\n${pass} passed, ${fail} failed`);

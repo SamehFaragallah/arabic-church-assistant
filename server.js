@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.6';
+const VERSION = '3.4.7';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -451,6 +451,25 @@ let videoStatus = null;   // the display's last report on the video: { id, playi
 const videoAudio = { volume: 100, muted: false };
 function send(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
 function broadcast(event, data) { for (const c of clients) { try { send(c, event, data); } catch { /* closed */ } } }
+// The PC going to sleep (the desktop app tells): listening stops, as with Stop, and does not start again by itself when
+// the PC wakes: a paid speech service would go on counting with nobody there (29 Nov). The consoles say so until
+// listening is turned on again, and a console that comes back after the sleep is told too.
+let sleepNotice = null;
+function listenOffForSleep(message) {
+  if (!speech.listening) return false;
+  speech.setListening(false);
+  history('listen-off', { by: 'sleep' });
+  logLine('speech', 'Listening off (the PC went to sleep)');
+  hub.emit('listening', false);
+  sleepNotice = { key: 'sleep', message: String(message || 'Listening stopped when the PC went to sleep. Press Listen to start again.') };
+  broadcast('notice', sleepNotice);
+  return true;
+}
+function clearSleepNotice() {
+  if (!sleepNotice) return;
+  sleepNotice = null;
+  broadcast('notice', { key: 'sleep', clear: true });
+}
 setInterval(() => { for (const c of clients) { try { c.write(': ping\n\n'); } catch { /* closed */ } } }, 20000).unref();
 
 // =====================================================================================
@@ -812,6 +831,7 @@ speech.on('billed', b => {
 });
 let lastSpeechLine = '';
 speech.on('status', st => {
+  if (st && st.listening) clearSleepNotice();          // (listening again, however it was turned on)
   broadcast('speech', st); hub.emit('speech', st);
   const line = `${st.state}${st.message ? ': ' + st.message : ''}${st.inputState && st.inputState.name ? `  [${st.inputState.kind}: ${st.inputState.name}${st.inputState.ok === false ? ' NOT OPEN' : ''}]` : ''}`;
   if (line !== lastSpeechLine) { lastSpeechLine = line; logLine('speech', line); }
@@ -1025,13 +1045,24 @@ async function fetchVideoTitle(videoId) {
   const j = await res.json();
   return { id: videoId, title: j.title || videoId, duration: '' };
 }
-// Searches YouTube the way its own page does (no API key): the results are in the page's data.
-// (YouTube sometimes answers with a page that has no results in it: then it is asked once more)
+// A video with the words on the screen and the music to sing with, the kind a church plays to sing along, told by its
+// title or its channel: «كلمة ولحن», «كلمات», «موسيقى», «توزيع», lyrics, karaoke… A singer's own recording says none of
+// them. (29 Nov: "I only want to see things that are lyrics and music.") The consoles show these first.
+const LYRICS_MUSIC = /كلمه ولحن|لحن وكلمه|كلمات|موسيق|توزيع|كاريوكي|lyric|karaoke|instrumental|\bmusic\b|word ?& ?melody/;
+const arFold = s => String(s || '').replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+const isLyricsMusic = v => LYRICS_MUSIC.test(arFold(v.title)) || LYRICS_MUSIC.test(arFold(v.channel));
+// Searches YouTube the way its own page does (no API key): the results are in the page's data. -> { videos, corrected }
+// (YouTube sometimes answers with a page that has no results in it: then it is asked once more. When it has nothing for
+// the words but knows better words, it is asked for those, and corrected says which: 29 Nov, «حبيبي سباني بحبك سباني»,
+// misheard, had nothing, and YouTube asked "Did you mean «حبيبي سباني بحبه سباني»?")
 async function youtubeSearch(q) {
-  const first = await youtubeSearchOnce(q);
-  if (first.length) return first;
-  await new Promise(r => setTimeout(r, 400));
-  return youtubeSearchOnce(q);
+  let r = await youtubeSearchOnce(q);
+  if (!r.videos.length && !r.corrected) { await new Promise(ok => setTimeout(ok, 400)); r = await youtubeSearchOnce(q); }
+  if (!r.videos.length && r.corrected && r.corrected !== q) {
+    const c = await youtubeSearchOnce(r.corrected);
+    return { videos: c.videos, corrected: r.corrected };
+  }
+  return { videos: r.videos, corrected: r.shown ? r.corrected : null };
 }
 async function youtubeSearchOnce(q) {
   const headers = { 'User-Agent': UA, 'Accept-Language': 'ar,en;q=0.8', Cookie: 'CONSENT=YES+1; SOCS=CAI' };
@@ -1039,18 +1070,27 @@ async function youtubeSearchOnce(q) {
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const data = jsonAfter(await res.text(), 'var ytInitialData = ') || {};
   const out = [], seen = new Set();
+  let corrected = null, shown = false;          // "Did you mean …" (no results), or "Showing results for …" (results for it)
   const visit = n => {
-    if (!n || typeof n !== 'object' || out.length >= 25) return;
+    if (!n || typeof n !== 'object') return;
     if (Array.isArray(n)) { n.forEach(visit); return; }
+    const fix = n.didYouMeanRenderer || n.showingResultsForRenderer;
+    if (fix && !corrected) {
+      const e = fix.correctedQueryEndpoint && fix.correctedQueryEndpoint.searchEndpoint;
+      corrected = String((e && e.query) || ytText(fix.correctedQuery) || '').trim() || null;
+      shown = !!n.showingResultsForRenderer;
+    }
     const r = n.videoRenderer;
-    if (r && r.videoId && !seen.has(r.videoId)) {
+    if (r && r.videoId && !seen.has(r.videoId) && out.length < 25) {
       seen.add(r.videoId);
-      out.push({ id: r.videoId, title: ytText(r.title), duration: ytText(r.lengthText) || '', channel: ytText(r.ownerText || r.longBylineText) || '' });
+      const v = { id: r.videoId, title: ytText(r.title), duration: ytText(r.lengthText) || '', channel: ytText(r.ownerText || r.longBylineText) || '' };
+      v.lyrics = isLyricsMusic(v);
+      out.push(v);
     }
     for (const k in n) if (k !== 'videoRenderer') visit(n[k]);
   };
   visit(data);
-  return out.filter(v => v.title);
+  return { videos: out.filter(v => v.title), corrected, shown };
 }
 function publicLibrary() {
   return {
@@ -1497,6 +1537,7 @@ const routes = {
     send(res, 'videos', publicLibrary());
     send(res, 'plan', plan);
     if (speech.file) send(res, 'file', speech.file);
+    if (sleepNotice) send(res, 'notice', sleepNotice);
     clients.add(res);
     req.on('close', () => clients.delete(res));
   },
@@ -1514,11 +1555,12 @@ const routes = {
   'POST /api/hymn': async (req, res) => {
     const b = await readBody(req);
     const t = String(b.title || '').slice(0, 120), heard = String(b.heard || '').slice(0, 80), how = String(b.how || '').slice(0, 12);
-    history('hymn', { id: b.id ? String(b.id).slice(0, 20) : undefined, title: t, heard, how, played: !!b.played, mine: !!b.mine, found: b.mine ? undefined : +b.found || 0 });
+    const song = b.song ? String(b.song).slice(0, 120) : undefined;      // the song (Tasbe7na's) whose title or line the name is
+    history('hymn', { id: b.id ? String(b.id).slice(0, 20) : undefined, title: t, heard, how, played: !!b.played, mine: !!b.mine, found: b.mine ? undefined : +b.found || 0, song });
     if (b.mine && b.id) addFound({ k: 'song', key: 's:' + String(b.id).slice(0, 20), id: String(b.id).slice(0, 20), title: t, played: !!b.played });
     else if (!b.mine && cleanSongs(b.songs).length) addFound({ k: 'songs', key: 'h:' + heard, heard, how, songs: cleanSongs(b.songs) });
     logLine('hymn', b.mine ? `${t}  (heard “${heard}”; ${how}; ${b.played ? 'played by itself' : 'card only'})`
-      : `“${heard}”  (${how}; not in the playlists; video database: ${+b.found ? (+b.found) + ' found, first: ' + t : 'nothing'})`);
+      : `“${heard}”  (${how}; not in the playlists; ${song ? `the song «${song}»; ` : ''}video database: ${+b.found ? (+b.found) + ' found, first: ' + t : 'nothing'})`);
     json(res, 200, { ok: true });
   },
   'POST /api/card': async (req, res) => {
@@ -1675,6 +1717,7 @@ const routes = {
   'GET /api/speech': (req, res) => json(res, 200, Object.assign(speech.status(), { log: speech.log.slice(-200), devices: speech.devices, usage: usageNow(), hardware: hardwareInfo() })),
   'POST /api/listening': async (req, res) => {
     const b = await readBody(req);
+    if (b.on) clearSleepNotice();
     speech.setListening(!!b.on);
     history(b.on ? 'listen-on' : 'listen-off', {});
     logLine('speech', b.on ? 'Listening on (operator)' : 'Listening off (operator)');
@@ -1767,7 +1810,8 @@ const routes = {
     } else if (action === 'video') videoAction(Object.assign({}, b.video || {}, { why: 'phone' }));
     else if (action === 'videos') extra.videos = publicLibrary().playlists.flatMap(p => (p.videos || []).map(v => ({ id: v.id, title: v.title, duration: v.duration || '' })));
     else if (action === 'youtube') {
-      try { extra.videos = await youtubeSearch(String(b.q || '').slice(0, 200)); } catch (e) { return json(res, 502, { error: 'YouTube search failed: ' + e.message }); }
+      try { const r = await youtubeSearch(String(b.q || '').slice(0, 200)); extra.videos = r.videos; extra.corrected = r.corrected; }
+      catch (e) { return json(res, 502, { error: 'YouTube search failed: ' + e.message }); }
     } else if (action === 'add-video') {
       try { await addToLibrary('https://www.youtube.com/watch?v=' + String(b.id || '')); saveVideoLib(); syncPlaylistSetting(); broadcast('videos', publicLibrary()); }
       catch (e) { return json(res, 400, { error: e.message }); }
@@ -1905,7 +1949,7 @@ const routes = {
   'GET /api/youtube/search': async (req, res, url) => {
     const q = String(url.searchParams.get('q') || '').trim().slice(0, 200);
     if (!q) return json(res, 400, { error: 'Type something to search for.' });
-    try { json(res, 200, { videos: await youtubeSearch(q) }); }
+    try { json(res, 200, await youtubeSearch(q)); }
     catch (e) { json(res, 502, { error: 'YouTube could not be searched (' + e.message + '). Is this PC online?' }); }
   },
   'POST /api/video': async (req, res) => {
@@ -2209,7 +2253,7 @@ function start() {
 function shutdown() { try { speech.stop(); } catch { /* ignore */ } stopModelInstall(); }
 process.on('exit', () => { if (speech.child) killTree(speech.child); if (modelJob.proc) killTree(modelJob.proc); });
 
-module.exports = { start, shutdown, hub, speech, getSettings: () => settings, getScreen: () => screen, VERSION, lanAddresses, ROOT, DATA, logLine };
+module.exports = { start, shutdown, hub, speech, getSettings: () => settings, getScreen: () => screen, VERSION, lanAddresses, ROOT, DATA, logLine, listenOffForSleep };
 
 // On its own (without the desktop app): node server.js
 if (require.main === module) {
