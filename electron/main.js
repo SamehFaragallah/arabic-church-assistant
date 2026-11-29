@@ -17,13 +17,15 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 // The Mac app can't write inside itself (Arabic Church Assistant.app): its settings, history, logs and recordings are in
-// ~/Library/Application Support/Arabic Church Assistant/data, which gets the Bibles, fonts and song list it comes with.
+// ~/Library/Application Support/Arabic Church Assistant/data, which gets the Bibles, fonts and song list it comes with
+// (not Tasbe7na's songs.db nor the channels every video database gets: those are read where they are, in the app).
 if (MAC && app.isPackaged && !process.env.VF_DATA_DIR) {
   const dir = path.join(app.getPath('userData'), 'data');
   const seed = (from, to) => {
     fs.mkdirSync(to, { recursive: true });
     for (const e of fs.readdirSync(from, { withFileTypes: true })) {
       const s = path.join(from, e.name), d = path.join(to, e.name);
+      if (e.name === 'songs.db' || e.name === 'songs-given.json') continue;
       if (e.isDirectory()) seed(s, d); else if (!fs.existsSync(d)) fs.copyFileSync(s, d);
     }
   };

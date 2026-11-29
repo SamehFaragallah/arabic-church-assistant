@@ -364,10 +364,19 @@ body.console { height: 100vh; overflow: hidden; }
 .drop u { color: var(--gold); }
 .drop.over, .images-lib.over .drop { border-color: var(--gold); background: var(--gold-soft); }
 .img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.img-tile { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid transparent; border-radius: var(--radius); background: transparent;
-            color: var(--text); text-align: left; cursor: pointer; min-width: 0; }
+.img-tile { position: relative; min-width: 0; border: 1px solid transparent; border-radius: var(--radius); }
+.img-tile .pick { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; padding: 6px; border: 0; border-radius: inherit; background: transparent;
+                  color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .img-tile:hover { background: #17181c; }
 .img-tile.on { border-color: var(--gold); background: rgba(217, 178, 106, .06); }
+.img-tile.fresh { animation: img-fresh 4s ease-out; }
+.img-tile.fresh .st { color: var(--gold); }
+@keyframes img-fresh { from { border-color: var(--gold); background: var(--gold-soft); } }
+/* delete: in the thumbnail's corner, on every picture (it asks first) */
+.img-tile .del { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+                 border: 1px solid #2a2c31; border-radius: 6px; background: rgba(15, 16, 18, .82); color: var(--soft); cursor: pointer; opacity: .8; }
+.img-tile:hover .del, .img-tile .del:focus-visible { opacity: 1; }
+.img-tile .del:hover { border-color: var(--red-line); background: #2a1719; color: var(--red-text); }
 .img-tile .th { display: block; height: 140px; border-radius: var(--r); background: #0f1012; overflow: hidden; }
 .img-tile img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .img-tile .nm { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

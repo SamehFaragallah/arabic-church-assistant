@@ -1465,32 +1465,44 @@
     if (imgSel && !images.some(i => i.name === imgSel)) selectImage(null);
     renderImages();
   }
+  let imgFresh = null;                                  // a part just cropped: marked in the list for a moment
   function renderImages() {
     $('#imgCount').textContent = images.length ? String(images.length) : '';
     const box = $('#imgList');
     if (!box) return;
     box.innerHTML = '';
     for (const it of images) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'img-tile' + (it.name === imgSel ? ' on' : '');
-      b.innerHTML = '<span class="th"><img alt="" loading="lazy"></span><span class="nm" dir="auto"></span><span class="st"></span>';
-      b.querySelector('img').src = imgUrl(it.name);
-      b.querySelector('.nm').textContent = it.name;
+      const t = document.createElement('div');
+      t.className = 'img-tile' + (it.name === imgSel ? ' on' : '') + (it.name === imgFresh ? ' fresh' : '');
+      t.innerHTML = '<button type="button" class="pick" title="Show it on the screen"><span class="th"><img alt="" loading="lazy"></span><span class="nm" dir="auto"></span><span class="st"></span></button>' +
+        '<button type="button" class="del" title="Delete this picture" aria-label="Delete this picture"><svg class="ic sm" aria-hidden="true"><use href="#i-trash"/></svg></button>';
+      t.querySelector('img').src = imgUrl(it.name);
+      t.querySelector('.nm').textContent = it.name;
       const up = imgOnScreen && imgOnScreen.name === it.name;
-      b.querySelector('.st').textContent = up ? (imgOnScreen.zoom > 1.001 ? 'On screen, zoomed in' : 'On screen') : '';
-      b.title = 'Choose it (double-click: show it whole)';
-      b.onclick = () => selectImage(it.name);
-      b.ondblclick = () => { selectImage(it.name); Object.assign(img, { zoom: 1, x: 0.5, y: 0.5 }); drawFrame(); showImage(); };
-      box.appendChild(b);
+      t.querySelector('.st').textContent = up ? (imgOnScreen.zoom > 1.001 ? 'On screen, zoomed in' : 'On screen') : it.name === imgFresh ? 'Just cropped' : '';
+      t.querySelector('.pick').onclick = () => pickImage(it.name);
+      t.querySelector('.del').onclick = () => deleteImage(it.name);
+      box.appendChild(t);
     }
+  }
+  // a picture pressed in the list goes on the screen at once: as it is framed when it is the one chosen already (or up
+  // already), else whole
+  function pickImage(name) {
+    if (name !== imgSel) selectImage(name);
+    sendImage(name, img);
+  }
+  // taken out of the pictures on this PC without showing it, once the operator says yes (off the screen too if it is up)
+  async function deleteImage(name) {
+    const up = imgOnScreen && imgOnScreen.name === name;
+    if (!confirm(`Delete “${name}” from the pictures on this PC?` + (up ? '\n\nIt is on the screen now and will be taken off.' : ''))) return;
+    try { await api.post('/api/images/remove', { name }); } catch (e) { banner(esc(e.message), 'error', 'image', 5000); }
   }
   function selectImage(name) {
     imgSel = name;
     const up = name && imgOnScreen && imgOnScreen.name === name;
     Object.assign(img, up ? { zoom: imgOnScreen.zoom, x: imgOnScreen.x, y: imgOnScreen.y } : { zoom: 1, x: 0.5, y: 0.5 });
     $('#imgName').textContent = name || 'No picture chosen';
-    $('#imgRemove').hidden = !name;
+    $('#imgCrop').disabled = true;                     // (until the picture is in and a part of it is chosen)
     $('#imgShow').disabled = !name;
     $('#imgEmpty').hidden = !!name;
     $('#imgHolder').hidden = !name;
@@ -1529,6 +1541,36 @@
     $('#imgZoomN').textContent = Math.round(img.zoom * 100) + '%';
     $('#imgWhole').classList.toggle('on', whole);
     $('#imgPart').classList.toggle('on', !whole);
+    $('#imgCrop').disabled = whole;
+  }
+  // Crop: the part in the frame, saved as a picture of its own in its own pixels (the picture itself stays as it is). It
+  // comes first in the list, marked for a moment; the chosen picture stays chosen, for another part of it.
+  async function cropImage() {
+    const v = $('#imgView'), from = imgSel;
+    if (!from || img.zoom <= 1.001 || !v.naturalWidth) return;
+    const iw = v.naturalWidth, ih = v.naturalHeight, { vw, vh } = imgRegion(img.zoom, iw, ih);
+    const sx = Math.max(0, Math.round(img.x * iw - vw / 2)), sy = Math.max(0, Math.round(img.y * ih - vh / 2));
+    const sw = Math.max(1, Math.min(iw - sx, Math.round(vw))), sh = Math.max(1, Math.min(ih - sy, Math.round(vh)));
+    const c = document.createElement('canvas');
+    c.width = sw; c.height = sh;
+    c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, sw, sh);
+    const jpg = /\.jpe?g$/i.test(from), type = jpg ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise(r => c.toBlob(r, type, 0.92));
+    const name = from.replace(/\.[^.]+$/, '').replace(/ \(crop\)( \(\d+\))?$/, '') + ' (crop)' + (jpg ? '.jpg' : '.png');
+    $('#imgCrop').disabled = true;
+    try {
+      if (!blob) throw new Error('the picture could not be made');
+      const r = await fetch('/api/images', { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(name), 'Content-Type': type }, body: blob });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'it could not be saved');
+      imgFresh = j.name;
+      await loadImages();
+      const t = [...$('#imgList').children].find(x => x.querySelector('.nm').textContent === j.name);
+      if (t) t.scrollIntoView({ block: 'nearest' });
+      banner(`The part is saved as a new picture: “${esc(j.name)}”`, 'info', 'image', 4000);
+      setTimeout(() => { if (imgFresh === j.name) { imgFresh = null; renderImages(); } }, 4000);
+    } catch (e) { banner(`Could not crop “${esc(from)}”: ${esc(e.message)}`, 'error', 'image', 7000); }
+    drawFrame();
   }
   function sendImage(name, f) { return api.post('/api/image', { name, zoom: f.zoom, x: f.x, y: f.y }).catch(e => banner(esc(e.message), 'error', 'image', 5000)); }
   function showImage() { if (imgSel) sendImage(imgSel, img); }
@@ -1595,10 +1637,7 @@
     $('#imgWhole').onclick = () => { Object.assign(img, { zoom: 1, x: 0.5, y: 0.5 }); drawFrame(); liveImage(true); };
     $('#imgPart').onclick = () => { if (img.zoom <= 1.001) img.zoom = 2; drawFrame(); liveImage(true); };
     $('#imgShow').onclick = showImage;
-    $('#imgRemove').onclick = async () => {
-      if (!imgSel || !confirm(`Take “${imgSel}” out of the pictures on this PC?`)) return;
-      try { await api.post('/api/images/remove', { name: imgSel }); } catch (e) { banner(esc(e.message), 'error', 'image', 5000); }
-    };
+    $('#imgCrop').onclick = cropImage;
     $('#imgStage').addEventListener('wheel', e => {
       if (!imgSel) return;
       e.preventDefault();
