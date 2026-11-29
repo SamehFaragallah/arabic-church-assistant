@@ -4,7 +4,7 @@
 # copied to another PC and run there.
 #   -Light   Google speech or a paid service only (about 230 MB): no PyTorch and no speech model
 #   (none)   also the speech model that runs on this PC (PyTorch and the model: 4.5 to 8.5 GB)
-#   -Cpu     install the processor-only version even when there is an NVIDIA card
+#   -Cpu     install the processor-only version even when there is an NVIDIA card or Intel Arc graphics
 #   -Repair  install the Python and its packages again
 #   -App     run by the app: no questions; exits with 3 when the model needs a Hugging Face token (HF_TOKEN)
 param([switch]$Cpu, [switch]$Repair, [switch]$Light, [switch]$App)
@@ -135,11 +135,20 @@ if ($Light) {
   exit 0
 }
 
-# ---- 2. PyTorch: the graphics-card build for NVIDIA cards, otherwise the processor build
+# ---- 2. PyTorch: the graphics-card build for NVIDIA cards, the Intel graphics build for Intel Arc (the graphics of
+# Core Ultra laptops, and Arc cards), otherwise the processor build
 $nvidia = $false
 if (-not $Cpu) { try { $null = & nvidia-smi -L 2>$null; if ($LASTEXITCODE -eq 0) { $nvidia = $true } } catch { } }
-$haveTorch = $false
-try { $t = & $py -c "import torch; print(torch.cuda.is_available())" 2>$null; if ($LASTEXITCODE -eq 0) { $haveTorch = (-not $nvidia) -or ($t -eq 'True') } } catch { }
+$intel = $false
+if (-not $Cpu -and -not $nvidia) {
+  try { $intel = [bool](Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.Name -match 'Intel' -and $_.Name -match '\bArc\b' }) } catch { }
+}
+$gpuCheck = "import torch; print('cuda' if torch.cuda.is_available() else 'xpu' if hasattr(torch, 'xpu') and torch.xpu.is_available() else 'cpu')"
+$haveTorch = $false; $torchThere = $false
+try {
+  $t = & $py -c $gpuCheck 2>$null
+  if ($LASTEXITCODE -eq 0) { $torchThere = $true; $haveTorch = ($nvidia -and $t -eq 'cuda') -or ($intel -and $t -eq 'xpu') -or (-not $nvidia -and -not $intel) }
+} catch { }
 function Install-Torch($index, $force) {
   $extra = @(); if ($force) { $extra = @('--force-reinstall') }
   foreach ($spec in @("torch==$TorchVersion", 'torch')) {
@@ -162,7 +171,16 @@ if (-not $haveTorch -or $Repair) {
     }
     if (-not $ok) { Say "The graphics-card version did not work; installing the processor version." Yellow; $nvidia = $false }
   }
-  if (-not $nvidia) {
+  if ($intel) {
+    Say "Intel Arc graphics found: installing the Intel graphics version of PyTorch (about 2 GB, one time only)..." Cyan
+    $ok = $false
+    if (Install-Torch 'xpu' ($torchThere -or $Repair)) {
+      $t = & $py -c $gpuCheck 2>$null
+      if ($t -eq 'xpu') { $ok = $true; Say "PyTorch (xpu) can use the Intel graphics." Green }
+    }
+    if (-not $ok) { Say "The Intel graphics version did not work (an older graphics driver? Windows Update or intel.com/arc has a newer one); installing the processor version." Yellow; $intel = $false }
+  }
+  if (-not $nvidia -and -not $intel) {
     Say "Installing PyTorch for the processor (about 200 MB)..." Cyan
     if (-not (Install-Torch 'cpu' ($haveTorch -or $Repair))) { Fail "Could not install PyTorch. Check the internet connection and run Setup again." }
   }
@@ -225,7 +243,7 @@ print("ok")
 }
 
 # ---- 5. check
-$check = & $py -c "import torch, transformers, onnxruntime, av, soundcard, sounddevice, websockets; print('cuda' if torch.cuda.is_available() else 'cpu', torch.__version__, transformers.__version__)" 2>&1
+$check = & $py -c "import torch, transformers, onnxruntime, av, soundcard, sounddevice, websockets; print('cuda' if torch.cuda.is_available() else 'xpu' if hasattr(torch, 'xpu') and torch.xpu.is_available() else 'cpu', torch.__version__, transformers.__version__)" 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Host $check; Fail "The speech engine is not working yet. Run Setup again." }
 Ready $check
 Say ("Speech engine ready: " + $check) Green

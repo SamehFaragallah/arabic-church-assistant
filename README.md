@@ -6,10 +6,10 @@ Arabic Church Assistant listens to the pastor preaching in Arabic or English. Wh
 
 ## Download
 
-The [latest release](https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest) has two downloads under **Assets**. Both are the finished app, ready to run: nothing else has to be installed.
+There are two downloads. Both are the finished app, ready to run: nothing else has to be installed.
 
-- **`Arabic-Church-Assistant-…-Windows.zip`** (about 240 MB): listens with Google (needs internet). The model that runs on the PC itself is downloaded later, only if **On this PC** is chosen in Settings.
-- **The offline edition** (about 7 GB, in parts, because GitHub takes files of up to 2 GB): everything, the speech model included, for a church without internet. Download every `…-Windows-Offline.zip.001`, `.002`, … part and the `…-Offline-Join.bat` into one folder, then double-click the `.bat`: it puts the parts together and unpacks the folder. It listens **On this PC** from the start: with an NVIDIA graphics card (6 GB or more) it keeps up with the pastor; without one it works, more slowly.
+- **`Arabic-Church-Assistant-…-Windows.zip`** (about 240 MB), under **Assets** in the [latest release](https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest): listens with Google (needs internet). The model that runs on the PC itself is downloaded later, only if **On this PC** is chosen in Settings.
+- **The offline edition** (about 7 GB, in parts, because GitHub takes files of up to 2 GB), under **Assets** in the [3.4.1 release](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1): everything, the speech model included, for a church without internet. Download every `…-Windows-Offline.zip.001`, `.002`, … part and the `…-Offline-Join.bat` into one folder, then double-click the `.bat`: it puts the parts together and unpacks the folder. It listens **On this PC** from the start: with an NVIDIA graphics card (6 GB or more) it keeps up with the pastor; without one it works, more slowly.
 
 1. Right-click the zip, choose **Extract All**, and put the folder where it can stay (for example in Documents). (The offline edition's `.bat` does this for you.)
 2. In the folder, double-click **Arabic Church Assistant** (the shortcut at the top of the folder). To also have its icon on the desktop and in the Start menu, double-click **`Setup.bat`** once.
@@ -17,7 +17,9 @@ The [latest release](https://github.com/SamehFaragallah/arabic-church-assistant/
 
 It needs Windows 10 or 11, and **Google Chrome** for Google speech (the offline edition doesn't need it). The app, its speech engine and the Bibles are all inside the folder.
 
-**On a Mac:** the Mac version is a release of its own, with only the Mac's files in it: **[Arabic Church Assistant 3.4.1 for Mac](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1-mac)** (macOS 14 or newer on an Apple chip, 13.4 or newer on an Intel Mac). Google or a paid service listens; **On this PC** is for Windows PCs with an NVIDIA card. How it is built and signed: [macos/README.md](macos/README.md).
+**A folder that already has 3.4.1** can be brought up to date with the small `…-Update.zip` in the latest release: extract it into the folder (the one with `Setup.bat`) and replace the files. Settings, keys, playlists, history and the speech model stay as they are. On a PC with Intel Arc graphics, then double-click `Setup.bat` once.
+
+**On a Mac:** the Mac version is a release of its own, with only the Mac's files in it: **[Arabic Church Assistant 3.4.1 for Mac](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1-mac)** (macOS 14 or newer on an Apple chip, 13.4 or newer on an Intel Mac). Google or a paid service listens; **On this PC** is for Windows PCs with an NVIDIA card or Intel Arc graphics. How it is built and signed: [macos/README.md](macos/README.md).
 
 The English under the Arabic is the NKJV, from API.Bible, with the key that comes with the app (the ESV and many more can be chosen); without internet the KJV that is inside the app is shown instead. A church can use its own keys in **Settings → English on screen**.
 
@@ -32,7 +34,7 @@ Speech is turned into text by **Google** (free, online, through a hidden Chrome)
 | **The offline edition** (On this PC from the start) | about 7 GB, in parts | about 9.3 GB | free, no internet at all |
 | **Soniox** / **ElevenLabs** / **Deepgram** | nothing more | nothing more | paid, with the church's own key |
 
-The model for **On this PC** is downloaded only when that choice is picked; Google listens until it is ready, and Settings shows how far the download is. It needs an NVIDIA graphics card with 6 GB (or a fast processor). Its download page on Hugging Face asks for a sign-in. The download zip comes with a read-only key for it, so nobody has to sign in; without a working key (for example in a copy made from this code), Settings shows the three steps to use your own.
+The model for **On this PC** is downloaded only when that choice is picked; Google listens until it is ready, and Settings shows how far the download is. It needs an NVIDIA graphics card with 6 GB, Intel Arc graphics (a Core Ultra laptop's, or an Arc card), or a fast processor. Its download page on Hugging Face asks for a sign-in. The download zip comes with a read-only key for it, so nobody has to sign in; without a working key (for example in a copy made from this code), Settings shows the three steps to use your own.
 
 Version 3 is a Windows desktop app. With **On this PC**, nothing goes to Google or anywhere else, there's no internet needed while listening, and it keeps listening for the whole service. Google's speech recognition is fixed so that it keeps listening for the whole service too.
 
@@ -90,7 +92,7 @@ The download zip has everything in it already, so `Setup.bat` only makes the ico
    - installs what Google speech and the paid services need into it (about 80 MB),
    - puts an **Arabic Church Assistant** icon on the desktop and in the Start menu.
 
-   `Setup.bat -Model` also installs the model for **On this PC** (PyTorch, with NVIDIA graphics-card support when there is a card, and the 4 GB model), the same as choosing it in Settings.
+   `Setup.bat -Model` also installs the model for **On this PC** (PyTorch, with NVIDIA graphics-card support when there is a card, or Intel's when there are Intel Arc graphics, and the 4 GB model), the same as choosing it in Settings.
 2. The first time Arabic Church Assistant opens, Windows asks whether **Arabic Church Assistant may use the network**. Click **Allow**: OBS on another PC, the phone remote and displays on other PCs need it. On this PC everything works either way.
 
 **Moving to another PC.** Copy the whole folder and double-click `Setup.bat` there: it finds what is already in the folder and only makes the desktop icon (or downloads what is missing). Once the engine is in `engine\python`, the copied folder also runs as it is, with `Arabic Church Assistant.bat`, even without internet. The model, your settings and every API key (all in `settings.json`), the playlists and the song database, your plan and the history come with the folder: nothing is kept in Windows or in your user profile. The microphone and the projector screen are found again on the new PC (when the saved microphone is not there, the Windows default is used).
@@ -236,6 +238,7 @@ An API.Bible translation comes a whole chapter at a time (it takes no longer tha
 - **Speech engine problem**: open **Settings → Listening**. The status and the log show what happened, and **Restart the speech engine** starts it again. It also restarts by itself.
 - **Nothing is heard**: check that the level bar moves. If the room is noisy, feed the pastor's microphone from the sound desk into this PC; that's more accurate than a microphone in the room. **Settings → Voice sensitivity** adjusts how easily speech is picked up.
 - **It's slow** (no NVIDIA graphics card, with "On this PC" chosen): the processor is used instead. A fast processor keeps up; on a slow one, verses appear a few seconds late. **Automatic** uses Google on such a PC.
+- **Intel Arc graphics** (Core Ultra laptops such as the HP OmniBook 7 Flip's Arc 140V, and Arc cards): PyTorch's Intel graphics build runs the model on them. Setup installs it when it finds Arc graphics and no NVIDIA card (about 2 GB); on a PC where the engine was installed before, run `Setup.bat` again. The status line then says "graphics card", and the log says how long a 3-second test took (under 0.4 s: 4 answers are weighed for each sentence, as on NVIDIA; otherwise 1). **Automatic** still uses Google there; choose **On this PC**. A graphics driver that is too old: Windows Update or intel.com/arc. (Added 28 November 2026 and not yet tried on such a laptop.)
 - **"Google speech runs inside Google Chrome, which isn't on this PC"**: install Chrome from <https://www.google.com/chrome/>, then restart the speech engine (Settings → Listening).
 - **A hymn isn't found**: announce it («هنرنم ترنيمة …») and check its playlist is listed in the **🎵 Videos** tab. A hymn that is not in your playlists never plays by itself: its card lists what the song database has.
 - **A hymn did not start by itself**: it must be announced as something we are about to sing («خلونا نرنم …», «تعالوا نسبح ونقول …»), and be in your own playlists. The log says how each one was heard: `hymn … (heard “…”; announced | named | said; played by itself | card only)`.

@@ -38,7 +38,7 @@ import numpy as np  # noqa: E402
 import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 
-VERSION = "3.4.1"
+VERSION = "3.4.2"
 START = time.time()
 LIVE_NAMES = ("google", "elevenlabs", "soniox")   # services sent the sound as it is heard (live.py); the others get whole sentences
 
@@ -75,10 +75,12 @@ def log(*parts):
         pass
 
 
-def cuda_there():
+def gpu_there():
+    """An NVIDIA or Intel Arc graphics card the model could run on (asr.gpu_device)."""
     try:
         import torch
-        return bool(torch.cuda.is_available())
+        from asr import gpu_device
+        return gpu_device(torch) is not None
     except Exception:
         return False
 
@@ -157,13 +159,14 @@ class Engine:
         try:
             self.status("loading", "Loading the speech model… (about 10–30 seconds)")
             self.asr = Transcriber(path, device=self.cfg["device"], log=log)
-            self.seg.configure(partial_every=0.7 if self.asr.device == "cuda" else 1.5)
+            # (the words still being said are looked at again: often on a fast card, less often on Intel graphics)
+            self.seg.configure(partial_every={"cuda": 0.7, "xpu": 1.0}.get(self.asr.device, 1.5))
             self.load_tries = 0
             self.status("listening" if self.listening else "ready",
                         f"Ready — speech model running on the {self.asr.describe}.")
         except Exception as e:
             log(traceback.format_exc())
-            if self.cfg["device"] != "cpu" and cuda_there():
+            if self.cfg["device"] != "cpu" and gpu_there():
                 self.fresh_start(f"The graphics card could not be used ({e}).")      # (once; it does not come back)
                 log("Trying again on the processor (CPU)…")
                 try:
@@ -301,10 +304,12 @@ class Engine:
                 old, self.asr = self.asr, None
                 self.cfg["provider"] = self.chosen
             try:
-                if getattr(old, "device", "") == "cuda":
+                dev = getattr(old, "device", "")
+                if dev in ("cuda", "xpu"):
                     del old
                     import torch
-                    torch.cuda.empty_cache()
+                    from asr import free_gpu
+                    free_gpu(torch, dev)
             except Exception:
                 pass
             self.load_model()
@@ -670,11 +675,9 @@ class Engine:
         asr = self.asr
         if asr is None:
             return
-        try:
-            asr.torch.cuda.empty_cache()
-        except Exception:
-            pass
-        if asr.device == "cuda":
+        from asr import free_gpu
+        free_gpu(asr.torch, asr.device)
+        if asr.device in ("cuda", "xpu"):
             self.fresh_start(f"The graphics card had a problem ({err}).")
             self.out({"ev": "warn", "message": f"The graphics card had a problem ({err}). Switching the speech model to the processor."})
             self.cfg["device"] = "cpu"
@@ -821,7 +824,7 @@ def main():
     ap.add_argument("--quiet", action="store_true", help="with --file: in real time, without playing it on the speakers")
     ap.add_argument("--list-devices", action="store_true")
     ap.add_argument("--model", help="folder of the speech model")
-    ap.add_argument("--device", choices=["auto", "cuda", "cpu"])
+    ap.add_argument("--device", choices=["auto", "cuda", "xpu", "cpu"])
     ap.add_argument("--language", default="auto", choices=["auto", "ar", "en"])
     ap.add_argument("--provider", default="local", help="local; google (through Chrome, free); or a paid service: "
                                                         "elevenlabs | deepgram (key in VF_STT_KEY)")

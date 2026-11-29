@@ -243,22 +243,50 @@ def find_model(explicit=None):
     return None
 
 
+def gpu_device(torch):
+    """The graphics card the model can run on: "cuda" (NVIDIA), "xpu" (Intel Arc: the Core Ultra laptops' graphics and
+    the Arc cards, with PyTorch's Intel graphics build that Setup installs), or None."""
+    try:
+        if torch.cuda.is_available():
+            return "cuda"
+    except Exception:
+        pass
+    try:
+        if hasattr(torch, "xpu") and torch.xpu.is_available():
+            return "xpu"
+    except Exception:
+        pass
+    return None
+
+
+def free_gpu(torch, device):
+    """The graphics card's memory back, after the model was let go."""
+    try:
+        if device == "cuda":
+            torch.cuda.empty_cache()
+        elif device == "xpu":
+            torch.xpu.empty_cache()
+    except Exception:
+        pass
+
+
 class Transcriber:
     """Cohere Transcribe Arabic: Arabic (MSA, Egyptian and other dialects) and English, also mixed."""
+    beams = 1          # (answers weighed for a finished sentence: set when the model is loaded)
 
     def __init__(self, model_dir, device="auto", log=print):
         import torch
         from transformers import AutoProcessor, CohereAsrForConditionalGeneration
         self.torch = torch
         self.log = log
-        cuda = device != "cpu" and torch.cuda.is_available()
-        self.device = "cuda" if cuda else "cpu"
-        self.gpu_name = torch.cuda.get_device_name(0) if cuda else ""
-        if not cuda:
+        gpu = gpu_device(torch) if device != "cpu" else None
+        self.device = gpu or "cpu"
+        self.gpu_name = torch.cuda.get_device_name(0) if gpu == "cuda" else torch.xpu.get_device_name(0) if gpu == "xpu" else ""
+        if not gpu:
             torch.set_num_threads(max(2, min(16, (os.cpu_count() or 4) // 2)))
         self.processor = AutoProcessor.from_pretrained(model_dir)
         self.tok = self.processor.tokenizer
-        dtypes = [torch.float16] if cuda else [torch.bfloat16, torch.float32]
+        dtypes = [torch.float16] if gpu else [torch.bfloat16, torch.float32]
         self.model = None
         for dt in dtypes:
             self.dtype = dt
@@ -266,10 +294,15 @@ class Transcriber:
             self.model = model.to(self.device).eval()
             took = self._warm_up()
             # bfloat16 is fast only on processors made for it; otherwise float32 is quicker
-            if cuda or dt != torch.bfloat16 or took < 0.6:
+            if gpu or dt != torch.bfloat16 or took < 0.6:
                 break
             log(f"bfloat16 is slow on this processor ({took:.2f}s for the test); trying float32")
             del model, self.model
+        # a finished sentence is decoded weighing 4 answers (beam search) where the card is fast enough for it: an NVIDIA
+        # card always (an RTX 4070 takes about 0.1 s for the test), an Intel one when the 3-second test took under 0.4 s
+        self.beams = 4 if gpu == "cuda" or (gpu and took < 0.4) else 1
+        log(f"Speech model on the {self.describe}: 3 seconds of sound took {took:.2f}s"
+            + (f"; {self.beams} answers weighed for each sentence" if gpu else ""))
         self.speed = 0.0
 
     def _warm_up(self):
@@ -281,7 +314,7 @@ class Transcriber:
 
     @property
     def describe(self):
-        if self.device == "cuda":
+        if self.device in ("cuda", "xpu"):
             return f"graphics card ({self.gpu_name})"
         return "processor (CPU, " + ("bfloat16" if self.dtype == self.torch.bfloat16 else "float32") + ")"
 
@@ -318,7 +351,7 @@ class Transcriber:
         model's own translation of it).
         Returns (text, lang, score, seconds)."""
         t0 = time.time()
-        beams = 4 if (final and self.device == "cuda") else 1
+        beams = self.beams if final else 1
         lang = "en" if mode == "en" else "ar"
         text, score = self._decode(audio, lang, beams)
         if mode == "auto" and lang == "ar" and len(audio) > RATE * 0.6 and (both or latin_share(text) > 0.5 or score < UNSURE):

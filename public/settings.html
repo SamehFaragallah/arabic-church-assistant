@@ -144,7 +144,7 @@
         <div>
           <div class="choices" id="speechProvider">
             <button class="choice" data-v="google"><b>Google</b><span>Free · the usual choice · online, through Google Chrome (must be installed) · hears Arabic and English at once · words appear as they are spoken · skipped more words on our livestream recordings</span></button>
-            <button class="choice" data-v="local"><b>On this PC</b><span>Free · no internet · good on Egyptian Arabic in our tests · needs an NVIDIA graphics card with 6 GB (or a fast processor) · choosing it downloads the model: about 7 GB (4.5 GB without an NVIDIA card)</span></button>
+            <button class="choice" data-v="local"><b>On this PC</b><span>Free · no internet · good on Egyptian Arabic in our tests · needs an NVIDIA graphics card with 6 GB, Intel Arc graphics, or a fast processor · choosing it downloads the model: about 7 GB (4.5 GB without a graphics card)</span></button>
             <button class="choice" data-v="auto"><b>Automatic</b><span id="autoNote">The model on this PC when it is downloaded and the graphics card is good enough, otherwise Google</span></button>
             <button class="choice" data-v="elevenlabs"><b>ElevenLabs Scribe Live</b><span>Cloud · about $0.30 an hour while listening · most accurate in our tests · words appear as they are spoken</span></button>
             <button class="choice" data-v="soniox"><b>Soniox</b><span>Cloud · about $0.12 an hour while listening · words appear as they are spoken · Arabic and English, also mixed in one sentence</span></button>
@@ -229,7 +229,7 @@
             <button data-v="cuda">Graphics card</button>
             <button data-v="cpu">Processor</button>
           </div>
-          <div class="note">Automatic uses the NVIDIA graphics card when there is one (fastest), otherwise the processor. Changing it restarts the speech engine.</div>
+          <div class="note">Automatic uses the graphics card when the model can run on it (NVIDIA, or Intel Arc graphics such as a Core Ultra laptop's), otherwise the processor. Changing it restarts the speech engine.</div>
         </div>
       </div>
       <div class="row" id="record">
@@ -921,8 +921,9 @@
       return;
     }
     const g = h.gpu;
-    let s = 'This PC: ' + (g ? `${g.name} (${Math.round(g.memMB / 1024)} GB)` : 'no NVIDIA graphics card');
-    if (g && !h.gpuGood) s += ', not suited to the model (it needs 6 GB)';
+    let s = 'This PC: ' + (g && g.intel ? g.name : g ? `${g.name} (${Math.round(g.memMB / 1024)} GB)` : 'no NVIDIA graphics card');
+    if (g && g.intel) s += h.torchGpu === false ? ', but the speech engine was installed without its support (run Setup again)' : ', which "On this PC" runs the model on';
+    else if (g && !h.gpuGood) s += ', not suited to the model (it needs 6 GB)';
     else if (g && !h.localReady) s += ', but the model isn\'t installed';
     else if (g && h.torchGpu === false) s += ', but the speech engine was installed without graphics-card support (run Setup again)';
     s += h.auto === 'local' ? ' → the model on this PC' : ' → Google';
@@ -943,7 +944,7 @@
       : st === 'needs-token' ? '<b>The speech model needs a Hugging Face sign-in before it can be downloaded.</b> Google listens until then.'
       : st === 'failed' ? `<b>The model download stopped.</b> ${esc(model.error || '')} Google listens until then.`
       : st === 'done' ? '<b>The speech model is ready.</b> It is used from the next time listening starts.'
-      : '<b>The speech model is not on this PC yet.</b> About 4 GB, plus PyTorch (3 GB with an NVIDIA card, 0.2 GB without). Google listens until it is ready.';
+      : '<b>The speech model is not on this PC yet.</b> About 4 GB, plus PyTorch (3 GB with an NVIDIA card, about 2 GB with Intel Arc graphics, 0.2 GB without). Google listens until it is ready.';
     $('#modelTokenForm').hidden = st !== 'needs-token';
     $('#modelGo').hidden = st === 'running' || st === 'needs-token' || st === 'done';
     $('#modelGo').textContent = st === 'failed' ? 'Try again' : 'Download it now';

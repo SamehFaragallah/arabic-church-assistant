@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.1';
+const VERSION = '3.4.2';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -581,17 +581,26 @@ function modelFilesHere() {
 function gpuGood(g) {
   return !!g && g.memMB >= 5800 && (g.cc != null ? g.cc >= 7 : /\bRTX\b|GTX 16|TITAN V|Tesla [TV]|Quadro (?:RTX|T)\d*|\b[AHL]\d{1,4}\b/i.test(g.name));
 }
-// Setup writes ready.txt (in engine\python, or engine\.venv for older installs) from torch.cuda.is_available():
-// "cuda 2.x …" or "cpu 2.x …" (perhaps after warnings).
+// Setup writes ready.txt (in engine\python, or engine\.venv for older installs) from what PyTorch can use:
+// "cuda 2.x …", "xpu 2.x …" (Intel Arc graphics) or "cpu 2.x …" (perhaps after warnings).
 // "cpu" with a good card means the card can't be used (setup before the driver, a driver too old, Setup.bat -Cpu).
 function torchUsesGpu() {
-  try { const m = /^(cuda|cpu) \d/m.exec(fs.readFileSync(path.join(enginePython(path.join(ROOT, 'engine')).home, 'ready.txt'), 'utf8')); return !m || m[1] === 'cuda'; }
+  try { const m = /^(cuda|xpu|cpu) \d/m.exec(fs.readFileSync(path.join(enginePython(path.join(ROOT, 'engine')).home, 'ready.txt'), 'utf8')); return !m || m[1] !== 'cpu'; }
   catch { return true; }
+}
+// Intel Arc graphics (Core Ultra laptops, Arc cards): the model runs there too (PyTorch's Intel build, which Setup installs).
+// Not chosen by "Automatic" (its speed depends on the laptop): "On this PC" uses it.
+function checkIntelArc() {
+  return new Promise(resolve => execFile('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController).Name'],
+    { timeout: 10000, windowsHide: true }, (err, out) => {
+      const name = err ? null : String(out).split(/\r?\n/).map(s => s.trim()).find(s => /Intel/i.test(s) && /\bArc\b/i.test(s));
+      resolve(name ? { name, memMB: 0, intel: true } : null);
+    }));
 }
 function checkGpu() {
   const exe = [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'nvidia-smi.exe'),
     path.join(process.env.ProgramFiles || 'C:\\Program Files', 'NVIDIA Corporation', 'NVSMI', 'nvidia-smi.exe')].find(f => fs.existsSync(f));
-  if (!exe) return Promise.resolve(null);
+  if (!exe) return IS_MAC ? Promise.resolve(null) : checkIntelArc();
   const query = fields => new Promise(resolve => execFile(exe, ['--query-gpu=' + fields, '--format=csv,noheader,nounits'],
     { timeout: 8000, windowsHide: true }, (err, out) => resolve(err ? null : String(out))));
   const parse = out => (out || '').split(/\r?\n/).map(l => l.split(',').map(x => x.trim())).filter(a => a[0])
@@ -650,8 +659,9 @@ setImmediate(() => { speech.cloudKey = cloudKey(); });
 speech.gate = checkGpu().catch(() => null).then(g => {
   hardware.gpu = g; hardware.gpuGood = gpuGood(g); hardware.gpuChecked = true;
   refreshHardware();
-  const card = g ? `${g.name}, ${Math.round(g.memMB / 1024)} GB${!hardware.gpuGood ? ' (not suited to the speech model)'
-    : !hardware.torchGpu ? ' (the speech engine was installed without graphics-card support: run Setup again)' : ''}` : 'no NVIDIA graphics card';
+  const card = g && g.intel ? `${g.name} (${hardware.torchGpu ? 'the speech model on this PC can use it' : 'the speech engine was installed without its support: run Setup again to let the speech model use it'})`
+    : g ? `${g.name}, ${Math.round(g.memMB / 1024)} GB${!hardware.gpuGood ? ' (not suited to the speech model)'
+      : !hardware.torchGpu ? ' (the speech engine was installed without graphics-card support: run Setup again)' : ''}` : 'no NVIDIA graphics card';
   if (IS_MAC) speech.addLog(`This Mac: Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
   else speech.addLog(`This PC: ${card}; speech model ${hardware.localReady ? 'installed' : 'not installed'}; Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
   if (settings.speechProvider === 'auto') speech.addLog('Speech recognition: Automatic → ' + (autoProvider() === 'local' ? 'the model on this PC.' : 'Google, through Chrome.'));

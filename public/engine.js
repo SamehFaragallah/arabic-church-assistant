@@ -2674,6 +2674,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, isLongRef, langRuns, VideoMatcher, SongIndex, splitTitle, BOOKS, version: '3.4.1',
+    DEFAULT_PHRASES, isLongRef, langRuns, VideoMatcher, SongIndex, splitTitle, BOOKS, version: '3.4.2',
   };
 });

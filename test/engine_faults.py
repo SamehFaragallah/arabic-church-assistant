@@ -266,9 +266,9 @@ def t_service():
 
 def t_retry():
     """A model that fails to load is tried again (30 s, 2 min, 5 min)."""
-    real_find, real_T, real_cuda, real_timer = engine.find_model, engine.Transcriber, engine.cuda_there, threading.Timer
+    real_find, real_T, real_gpu, real_timer = engine.find_model, engine.Transcriber, engine.gpu_there, threading.Timer
     engine.find_model = lambda m=None: "fake-model-folder"
-    engine.cuda_there = lambda: False
+    engine.gpu_there = lambda: False
     tries = {"n": 0}
 
     def flaky(path, device=None, log=None):
@@ -292,7 +292,7 @@ def t_retry():
               f"waits={waits} state={e.state}")
         check("… and the count starts again after a success", e.load_tries == 0)
     finally:
-        engine.find_model, engine.Transcriber, engine.cuda_there, threading.Timer = real_find, real_T, real_cuda, real_timer
+        engine.find_model, engine.Transcriber, engine.gpu_there, threading.Timer = real_find, real_T, real_gpu, real_timer
 
 
 def t_record():

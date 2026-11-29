@@ -1084,7 +1084,7 @@
   function updateStatusLine() {
     if (!bible) return;
     const st = speech || {};
-    const where = st.device === 'cuda' ? 'graphics card' : st.device === 'cpu' ? 'processor' : st.device === 'cloud' ? (st.where || 'online') : '';
+    const where = st.device === 'cuda' || st.device === 'xpu' ? 'graphics card' : st.device === 'cpu' ? 'processor' : st.device === 'cloud' ? (st.where || 'online') : '';
     const word = { 'not-installed': 'not installed', stopped: 'stopped', starting: 'starting…', loading: st.device === 'cloud' ? 'connecting…' : 'loading the model…', ready: 'ready', listening: 'listening', error: 'problem', 'no-model': 'no speech model' }[st.state] || st.state || '';
     const lang = { auto: 'Arabic + English', ar: 'Arabic', en: 'English' }[settings.listenLang] || 'Arabic + English';
     let s = `Speech: ${lang}${where ? ' · ' + where : ''} · ${listening && st.state === 'ready' ? 'listening' : word}`;
