@@ -1226,6 +1226,9 @@
     const inp = speech.inputState;
     if (listening && inp && inp.silent && s !== 'error' && s !== 'no-model') banner('<b>No sound is coming from “' + esc(inp.name || 'the microphone') + '”.</b> Is the sound desk’s feed to this PC muted or unplugged? Listening carries on by itself when the sound is back.', 'error', 'silent');
     else clearBanner('silent');
+    // a paid service closed for a long silence (engine/live.py): said until it opens again
+    if (listening && /^Paused — /.test(speech.message || '')) banner(esc(speech.message), 'info', 'doze');
+    else clearBanner('doze');
     const rb = document.getElementById('engineRestart');
     if (rb) rb.onclick = () => api.post('/api/speech/restart').catch(lost);
     if (speech.file && (speech.file.state === 'playing' || speech.file.state === 'paused' || speech.file.state === 'starting')) onFile(speech.file);

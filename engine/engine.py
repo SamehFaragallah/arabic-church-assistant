@@ -38,7 +38,7 @@ import numpy as np  # noqa: E402
 import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 
-VERSION = "3.4.7"
+VERSION = "3.4.8"
 START = time.time()
 LIVE_NAMES = ("google", "elevenlabs", "soniox")   # services sent the sound as it is heard (live.py); the others get whole sentences
 
@@ -275,6 +275,22 @@ class Engine:
             except Exception:
                 have = False
         if not have:
+            # No model on this PC either: Google (free, through Chrome) listens instead, when the service has no key, refuses
+            # it or is out of credit (29 Nov: Soniox chosen before its key was in heard nothing for a minute and a half).
+            # Until the engine starts again, which a new key in Settings does.
+            if permanent and self.cfg["provider"] not in ("google", "local"):
+                from live import find_chrome
+                if find_chrome():
+                    self.out({"ev": "warn", "message": f"{why} Google listens instead until then (free)."})
+                    log(f"Using Google instead of {self.cfg['provider']} until the engine starts again.")
+                    with self.asr_lock:
+                        self.cfg["provider"] = "google"
+                        self.chosen = "google"
+                        old, self.asr = self.asr, None
+                    if getattr(old, "streaming", False):
+                        threading.Thread(target=old.close, daemon=True).start()
+                    threading.Thread(target=self.load_model, daemon=True).start()
+                    return True
             if not permanent:
                 self.out({"ev": "warn", "message": f"{why} Retrying…"})
             return False

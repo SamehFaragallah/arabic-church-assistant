@@ -254,12 +254,44 @@ def t_service():
             warns = [ev["message"] for ev in events if ev.get("ev") == "warn"]
             check(f"{provider} without a key: the model on this PC takes over", e.cfg["provider"] == "local" and isinstance(e.asr, FakeModel) and e.chosen == "local"
                   and e.state == "ready", f"state={e.state} warn={warns}")
-        # … and with no model installed, it says so plainly instead
+        # … with no model installed: Google listens instead (free), until the engine starts again with the key (29 Nov:
+        #     Soniox chosen before its key was in heard nothing for a minute and a half)
+        import live
+        real_fc, real_g = live.find_chrome, live.LIVE["google"]
+
+        class FakeGoogle(live.Live):
+            name, label, describe = "google", "Google (Chrome)", "Google (Chrome)"
+
+            def __init__(self, emit, log, ready, trouble, **kw):
+                super().__init__(emit, log, ready, trouble)
+                ready("Ready — speech recognized by Google.")
+
+            def set_listening(self, on):
+                self.listening = on
+
+            def feed(self, frame, prob, now):
+                pass
         engine.find_model = lambda m=None: None
-        e, events = new_engine("elevenlabs")
-        e.load_model()
-        time.sleep(0.5)
-        check("no model on this PC: the key problem is reported as an error", e.state == "error" and e.asr is None, f"{e.state}: {e.message}")
+        live.find_chrome, live.LIVE["google"] = (lambda: "chrome.exe"), FakeGoogle
+        try:
+            for provider in ("soniox", "elevenlabs"):
+                e, events = new_engine(provider)
+                e.load_model()
+                t0 = time.time()
+                while time.time() - t0 < 5 and not isinstance(e.asr, FakeGoogle):
+                    time.sleep(0.1)
+                warns = [ev["message"] for ev in events if ev.get("ev") == "warn"]
+                check(f"{provider} without a key and no model on this PC: Google listens instead, and says why",
+                      e.cfg["provider"] == "google" and e.chosen == "google" and isinstance(e.asr, FakeGoogle) and e.state == "ready"
+                      and any("No API key" in w and "Google listens instead" in w for w in warns), f"{e.cfg['provider']} {e.state} {warns}")
+            # … and with no Chrome either, it says so plainly
+            live.find_chrome = lambda: None
+            e, events = new_engine("elevenlabs")
+            e.load_model()
+            time.sleep(0.5)
+            check("no model and no Chrome on this PC: the key problem is reported as an error", e.state == "error" and e.asr is None, f"{e.state}: {e.message}")
+        finally:
+            live.find_chrome, live.LIVE["google"] = real_fc, real_g
     finally:
         engine.find_model, engine.Transcriber = real_find, real_T
 
@@ -557,6 +589,34 @@ def t_soniox():
     check("hints off: the settings message has no list of names", wait(lambda: said["ready"]) and srv.configs and "context" not in srv.configs[0], srv.configs[:1])
     text, lang, _, took = s.transcribe(np.zeros(int(1.6 * audio_io.RATE), dtype=np.float32))
     check("… nor does a spoken command from the phone", "context" not in srv.configs[-1] and text.split() == ["w1", "w2", "w3"], (srv.configs[-1:], text))
+    s.close(); srv.close()
+    # ---- a long silence while listening: the stream is closed (nothing is charged), and opened again by a voice, the
+    #      sound just before it sent first (29 Nov: four minutes of silence were paid for before anyone spoke)
+    srv, s, ev, said = start("ok")
+    wait(lambda: said["ready"])
+    s.DOZE_AFTER = 1.0
+    s.set_listening(True)
+    clock = [time.time()]
+
+    def hear(seconds, prob):                 # frames as they come, the clock going on with them
+        frame = np.zeros(audio_io.FRAME, dtype=np.float32)
+        for _ in range(int(seconds * audio_io.RATE / audio_io.FRAME)):
+            clock[0] += audio_io.FRAME / audio_io.RATE
+            s.feed(frame, prob, clock[0])
+    hear(2.0, 0.9)
+    check("speaking: the stream is open", wait(lambda: srv.streams and srv.streams[-1] > 0), srv.streams)
+    hear(1.5, 0.0)                                                                # no voice, no sound
+    check("a silence longer than the limit: the stream is ended, and the console is told it is paused",
+          wait(lambda: s.dozing and srv.ended >= 2) and any("Paused" in m for m in said["ready"]), (s.dozing, srv.ended, said["ready"][-1:]))
+    sent = list(srv.streams)
+    hear(3.0, 0.0)
+    time.sleep(0.5)
+    check("… nothing more is sent while it is quiet", srv.streams == sent and len(srv.streams) == len(sent), (sent, srv.streams))
+    hear(0.2, 0.9)                                                                # someone speaks
+    check("a voice again: a new stream opens by itself, and the console is told", wait(lambda: len(srv.streams) > len(sent) and srv.streams[-1] > 0)
+          and not s.dozing and said["ready"][-1].startswith("Ready"), (srv.streams, said["ready"][-1:]))
+    check("… the 2 s before the voice go first (its first words are not lost)", srv.streams[-1] >= 1.5 * 32000, srv.streams[-1:])
+    s.set_listening(False)
     s.close(); srv.close()
     # ---- a spoken command from the phone
     srv, s, ev, said = start("ok")

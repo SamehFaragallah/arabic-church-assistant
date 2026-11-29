@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.7';
+const VERSION = '3.4.8';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -1157,7 +1157,7 @@ function saveSongDb() {
   // a video a line: the file can be read, searched and compared by eye
   const one = x => JSON.stringify({ id: x.id, kind: x.kind, url: x.url, title: x.title, fetchedAt: x.fetchedAt, error: x.error || '' }).slice(0, -1) +
     ',"videos":[\n' + (x.videos || []).map(v => JSON.stringify(v)).join(',\n') + '\n]}';
-  const txt = '{"sources":[\n' + songDb.sources.map(one).join(',\n') + '\n]}\n';
+  const txt = '{"given":' + JSON.stringify(songDb.given || []) + ',"sources":[\n' + songDb.sources.map(one).join(',\n') + '\n]}\n';
   const tmp = SONGS_FILE + '.tmp';
   fs.writeFileSync(tmp, txt);
   fs.renameSync(tmp, SONGS_FILE);
@@ -1196,7 +1196,7 @@ async function readSongSource(url) {
   const ch = channel ? await channelUploads(channel) : null;
   const pl = await fetchPlaylist(ch ? ch.listId : listId, 120);
   if (pl.partial) throw new Error('YouTube only gave the newest 15 videos of that list just now. Try again in a minute.');
-  return { id: ch ? ch.listId : listId, kind: ch ? 'channel' : 'playlist', url: channel || url, title: ch ? (ch.title || pl.title) : pl.title, fetchedAt: Date.now(), error: '',
+  return { id: ch ? ch.listId : listId, kind: ch ? 'channel' : 'playlist', url: channel || url, title: String(ch ? (ch.title || pl.title) : pl.title).trim(), fetchedAt: Date.now(), error: '',
     videos: pl.videos.map(v => [v.id, v.title]) };
 }
 async function addSongSource(url) {
@@ -1205,6 +1205,26 @@ async function addSongSource(url) {
   if (i >= 0) songDb.sources[i] = entry; else songDb.sources.push(entry);
   saveSongDb(); songsChanged();
   return entry;
+}
+// The lists every video database is given, read from YouTube once and shipped with the app in data\songs-given.json
+// (29 Nov 2026), so no PC has to read them itself: Boles Basely's music, nearly every hymn in every key (طبقة 1، 2، 3:
+// «تكفيني نعمتك» was not in the database, which had only his 330 "traditional and old" ones), and «ترانيم كلمة ولحن»'s
+// words and music. When the app starts, each goes into a database that lacks it; one the operator takes out is not put
+// back (songs.json remembers what was given). Like every list, they are read again from YouTube after two weeks.
+const SONGS_GIVEN = path.join(ROOT, 'data', 'songs-given.json');
+function addGivenSongSources() {
+  let lists; try { lists = JSON.parse(fs.readFileSync(SONGS_GIVEN, 'utf8').replace(/^﻿/, '')).sources || []; } catch { return; }
+  let changed = false;
+  for (const src of lists) {
+    if ((songDb.given || []).includes(src.id)) continue;
+    if (!songDb.sources.some(x => x.id === src.id)) {
+      songDb.sources.push(src);
+      logLine('app', `Video database: added ${src.title} (${src.videos.length} videos)`);
+    }
+    songDb.given = (songDb.given || []).concat(src.id);
+    changed = true;
+  }
+  if (changed) saveSongDb();
 }
 // read the lists again: all of them (asked for), or only those not read for two weeks (when the app starts)
 async function refreshSongs(onlyStale, id) {
@@ -2234,6 +2254,7 @@ function start() {
       })().catch(() => {});
       cacheAllFonts().catch(() => {});
       refreshLibrary(true).catch(() => {});
+      try { addGivenSongSources(); } catch (e) { logLine('app', 'Video database: ' + e.message); }
       setTimeout(() => refreshSongs(true).catch(() => {}), 60000).unref();   // (long lists: not in the way of starting up)
       setTimeout(ensureLyrics, 3000).unref();                                 // (Tasbe7na's songs, the first time: a few seconds)
       pruneOld(LOG_DIR, 60, /^\d{4}-\d{2}-\d{2}\.log$/);

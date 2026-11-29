@@ -371,6 +371,17 @@ eq('is english', [VE.isEnglish('he became sin for us'), VE.isEnglish('يوحنا
     eq('… but not a hymn quoted in passing («فيه ترنيمة بتقول …»)', db2().process('فيه ترنيمة بتقول مستحق كل المادة يا يسوع', 1).titled, false);
     eq('«لهم» for «الهم» (the article\'s alef swallowed)', first(db2().process('ترنيمة ما تقعدش لهم وما تخافش', 1)), id('ما تعولش الهم وما تخافش'));
   }
+  // «طبقة …» is the key, not a name (29 Nov: «ترنيمة.» then «طبقة واحدة، طبقة اتنين ولا إيه دي؟» brought up another hymn)
+  {
+    const L = 'موسيقى ترنيمة إسألونى عن يسوع l طبقة 1 l توزيع بولس باسيلى';
+    eq('a Latin l between Arabic words is a bar in a title', VE.splitTitle(L), ['موسيقى ترنيمة إسألونى عن يسوع', 'طبقة 1', 'توزيع بولس باسيلى']);
+    const keys = new VE.SongIndex([L, 'موسيقى ترنيمة ياصاحب الحنان | طبقة 1 | توزيع بولس باسيلى', 'موسيقى ترنيمة ياصاحب الحنان | طبقة2 | توزيع بولس باسيلى']
+      .map((title, i) => ({ id: 'k' + i, title })));
+    keys.process('ترنيمة.', 1000);
+    eq('«طبقة واحدة، طبقة اتنين ولا إيه دي؟» after «ترنيمة.»: no hymn', keys.process('طبقة واحدة، طبقة اتنين ولا إيه دي؟', 3000), null);
+    const r = keys.process('آآ ترنيمة يا صاحب الحنان.', 9000);
+    eq('… and a hymn named after it still lists every key', r && r.matches.map(m => m.video.id).sort(), ['k1', 'k2']);
+  }
 }
 
 // ---- quote matching with a couple of real Van Dyke verses planted in the fake Bible

@@ -1759,8 +1759,9 @@
       if (x && !BRACKET_JUNK.test(x)) extra.push(x);
       return ' | ';
     });
-    // " - ", "- " and "-" between Arabic words ("سلامك فاق العقول- موسيقى وكلمات"), "_", "|", "/", "+", ".."
-    return t.split(/\s+[-–—:_]\s*|\s*[-–—_]\s+|(?<=[\u0600-\u06FF])[-–—_](?=[\u0600-\u06FF])|\s*\.\.+\s*|[|｜•·/\+]+/)
+    // " - ", "- " and "-" between Arabic words ("سلامك فاق العقول- موسيقى وكلمات"), "_", "|", "/", "+", "..", and a Latin
+    // l standing for a bar between Arabic words ("موسيقى ترنيمة إسألونى عن يسوع l طبقة 1 l توزيع بولس باسيلى")
+    return t.split(/\s+[-–—:_]\s*|\s*[-–—_]\s+|(?<=[\u0600-\u06FF])[-–—_](?=[\u0600-\u06FF])|\s*\.\.+\s*|[|｜•·/\+]+|(?<=[\u0600-\u06FF0-9])\s+[lI]\s+(?=[\u0600-\u06FF0-9])/)
       .concat(extra)
       // Arabic and English run together ("أقـوياء aqwiya2", "homghalabouh هم غلبوه"): two names
       .flatMap(x => (x || '').split(/(?<=[\u0600-\u06FF])\s+(?=[A-Za-z])|(?<=[A-Za-z0-9])\s+(?=[\u0600-\u06FF])/))
@@ -1796,7 +1797,7 @@
         const phrases = [];
         const seen = new Set();
         for (const part of parts[i]) {
-          if (boiler.has(part)) continue;
+          if (boiler.has(part) || /^طبقه(\s|\d|$)/.test(part)) continue;     // («طبقة 1»: the key it is played in, not a name)
           const toks = part.split(' ').filter(Boolean);
           while (toks.length && commonWord(toks[0])) toks.shift();
           while (toks.length && commonWord(toks[toks.length - 1])) toks.pop();
@@ -1992,6 +1993,9 @@
         if (q0 < 0) continue;
         const q = words.slice(q0, q0 + 10);
         if (q.length < 2 || q0 + 2 <= from) continue;          // its title is not here yet, or it was all in the sentence before
+        // «طبقة …» is the key a hymn is played in, not its name (29 Nov: «ترنيمة.» then «طبقة واحدة، طبقة اتنين ولا إيه دي؟»
+        // brought up «إسألوني عن يسوع l طبقة 1»). The videos in every key stay in the lists, with their whole titles.
+        if (/^طبقه/.test(q[0])) continue;
         if (q.slice(0, 3).some(x => isHymnNoun(x) || isWeSing(x))) continue;      // («نسبح مع بعض في الترنيمة دي»: no title there)
         let matches = this.lookup(q), close = false;
         if (weak && !matches.length) continue;
@@ -2885,6 +2889,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.7',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.8',
   };
 });

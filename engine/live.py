@@ -166,6 +166,55 @@ class Live:
     def close(self):
         self.closed = True
 
+    # ---- a paid stream in silence (29 Nov: Soniox was paid for 4 minutes of silence before anyone spoke). With no voice
+    #      and next to no sound for DOZE_AFTER seconds while listening, the stream is closed, so nothing is charged. The
+    #      last 2 s of sound are kept meanwhile; when a voice or sound comes back (talking, singing, music), the stream
+    #      opens again and those 2 s go first, so the first words are not lost (connecting takes about a second).
+    DOZE_AFTER = 120.0
+    LOUD = 1e-4                                # a frame's power above about -40 dB: a voice, singing, music
+
+    def _doze_init(self):
+        self.dozing = False
+        self.alive_at = time.time()
+        self.pre = collections.deque(maxlen=64)            # about 2 s of frames (32 ms each)
+        self.lively = collections.deque(maxlen=10)         # the last frames: voice or sound in each?
+
+    def _doze_reset(self):
+        self.dozing = False
+        self.alive_at = time.time()
+        self.pre.clear()
+        self.lively.clear()
+
+    def _doze_feed(self, frame, prob, now):
+        """Every frame heard while listening. -> True while the stream is closed for the silence (the frame is kept
+        aside, not sent)."""
+        alive = prob >= 0.5 or float(np.mean(frame * frame)) >= self.LOUD
+        self.lively.append(alive)
+        if alive:
+            self.alive_at = now
+        if self.dozing:
+            self.pre.append(frame)
+            if sum(self.lively) >= 3:                      # a tenth of a second of voice or sound in the last third
+                self.dozing = False
+                self.out.clear()
+                self.out.append(("audio", pcm16(np.concatenate(list(self.pre)))))
+                self.pre.clear()
+                self.frames = []
+                self.cutter.reset()
+                self.seg_from = now - 2.0
+                self.log(f"{self.label}: a voice or sound again: the stream opens again.")
+                self.on_ready(self.ready_msg)
+                self.wake.set()
+            return self.dozing
+        if now - self.alive_at > self.DOZE_AFTER:
+            self.dozing = True
+            mins = round(self.DOZE_AFTER / 60)
+            self.log(f"{self.label}: no voice or sound for {mins} minutes: the stream is closed until there is (nothing is charged meanwhile).")
+            self.on_ready(f"Paused — no voice for {mins} minutes, so {self.label.split(' (')[0]} is not charging. "
+                          "It starts again by itself when someone speaks.")
+            self.wake.set()
+        return False
+
 
 # --------------------------------------------------------------------------------------------- Google (through Chrome)
 def find_chrome():
@@ -880,6 +929,7 @@ class ElevenLabsLive(Live):
         self.fails = 0                          # failed connections since text last came back
         self.ready_msg = (f"Ready — speech recognized by ElevenLabs Scribe Live (cloud, about ${self.price_per_hour:.2f} an hour "
                           "while listening; words appear as they are spoken).")
+        self._doze_init()
         self._start()
 
     def _start(self):
@@ -930,7 +980,7 @@ class ElevenLabsLive(Live):
         from websockets.exceptions import InvalidStatus
         checked = False
         while not self.closed and not self.stopped:
-            if checked and not self.listening:
+            if checked and (not self.listening or self.dozing):      # (dozing: a long silence, the connection closed)
                 self.wake.wait(0.5)
                 self.wake.clear()
                 continue
@@ -1009,7 +1059,7 @@ class ElevenLabsLive(Live):
         last sentence is committed and its text awaited)."""
         first = True
         while not self.closed:
-            stopping = not self.listening or self.reconnect
+            stopping = not self.listening or self.reconnect or self.dozing
             while self.out:
                 kind, data = self.out.popleft()
                 if kind == "audio":
@@ -1109,6 +1159,7 @@ class ElevenLabsLive(Live):
             return
         self.listening = on
         self.cutter.reset()
+        self._doze_reset()
         if self.frames and not on:                # the last few hundredths of a second
             self.out.append(("audio", pcm16(np.concatenate(self.frames))))
         self.frames = []
@@ -1121,7 +1172,7 @@ class ElevenLabsLive(Live):
         self.wake.set()
 
     def feed(self, frame, prob, now):
-        if not self.listening:
+        if not self.listening or self._doze_feed(frame, prob, now):
             return
         self.frames.append(frame)
         cut = self.cutter.feed(prob)
@@ -1198,6 +1249,7 @@ class SonioxLive(Live):
         self.finished = False
         self.ready_msg = (f"Ready — speech recognized by Soniox (cloud, about ${self.price_per_hour:.2f} an hour while "
                           "listening; words appear as they are spoken).")
+        self._doze_init()
         self._start()
 
     def _start(self):
@@ -1252,7 +1304,7 @@ class SonioxLive(Live):
     def _run(self):
         checked = False
         while not self.closed and not self.stopped:
-            if checked and not self.listening:
+            if checked and (not self.listening or self.dozing):      # (dozing: a long silence, the stream closed)
                 self.wake.wait(0.5)
                 self.wake.clear()
                 continue
@@ -1314,7 +1366,7 @@ class SonioxLive(Live):
         """Sends the sound as it comes and passes on the words, until listening stops or the settings change (then
         what was said last is confirmed first)."""
         while not self.closed and not self.finished:
-            stopping = not self.listening or self.reconnect
+            stopping = not self.listening or self.reconnect or self.dozing
             while self.out:
                 kind, data = self.out.popleft()
                 if kind == "audio":
@@ -1445,6 +1497,7 @@ class SonioxLive(Live):
             return
         self.listening = on
         self.cutter.reset()
+        self._doze_reset()
         if self.frames and not on:                # the last few hundredths of a second
             self.out.append(("audio", pcm16(np.concatenate(self.frames))))
         self.frames = []
@@ -1457,7 +1510,7 @@ class SonioxLive(Live):
         self.wake.set()
 
     def feed(self, frame, prob, now):
-        if not self.listening:
+        if not self.listening or self._doze_feed(frame, prob, now):
             return
         self.frames.append(frame)
         cut = self.cutter.feed(prob)
