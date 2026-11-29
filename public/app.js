@@ -1514,7 +1514,7 @@
     window.addEventListener('resize', drawFrame);
   }
 
-  // ================================================================ song lyrics (data\lyrics.json: Tasbe7na's song database, added here)
+  // ================================================================ song lyrics (data\lyrics.json, from Tasbe7na's song database: data\songs.db)
   // Found by a song's name or words, shown a slide at a time in the order they are sung (the chorus after each verse), and
   // listened for: a song whose words are heard gets a card in Live, with its words and its video (YouTube: its name and
   // «كلمه ولحن»); while its words are up, the screen follows the slide being sung.
@@ -1525,7 +1525,13 @@
   async function loadLyrics() {
     let st = null;
     try { st = await api.get('/api/lyrics/status'); } catch { return; }
+    if (st.importing && st.have) return;          // a newer copy being added: the songs as they are until it is ready
+    const busy = !!st.importing;                  // (the first time: from data\songs.db, a few seconds after the app starts)
     $('#lyImport').hidden = !!st.have;
+    $('#lyImportText').hidden = busy;
+    $('#lyImportBtn').hidden = busy;
+    if (busy) $('#lyImportNote').textContent = 'Getting the songs ready: a few seconds…';
+    else if (!st.have) $('#lyImportNote').textContent = st.error ? 'The song database could not be read: ' + st.error : '';
     $('#lySearchBox').hidden = !st.have;
     $('#lyReplace').hidden = !st.have;
     if (!st.have) { lyrics = null; lyIndex = null; $('#lyCount').textContent = ''; renderLyrics(); return; }

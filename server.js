@@ -1605,14 +1605,14 @@ const routes = {
     broadcast('images', { images: listImages() });
     json(res, 200, { ok: true });
   },
-  // ---- song lyrics (data\lyrics.json, made from a Tasbe7na song database by engine\lyrics_import.py; the church's own:
-  // never in the code or the download)
-  'GET /api/lyrics/status': (req, res) => json(res, 200, { have: fs.existsSync(LYRICS_FILE), info: lyricsInfo(), importing: lyricsImporting }),
+  // ---- song lyrics (data\lyrics.json, made by engine\lyrics_import.py from Tasbe7na's song database: data\songs.db, which
+  // comes with the app, or a newer copy added here)
+  'GET /api/lyrics/status': (req, res) => json(res, 200, { have: fs.existsSync(LYRICS_FILE), info: lyricsInfo(), importing: lyricsImporting, error: lyricsError }),
   'GET /api/lyrics': (req, res) => (fs.existsSync(LYRICS_FILE) ? sendFile(res, LYRICS_FILE, 'no-cache') : json(res, 404, { error: 'No song database has been added yet.' })),
   'POST /api/lyrics/import': (req, res) => {
     if (lyricsImporting) { req.resume(); return json(res, 409, { error: 'A song database is being added already.' }); }
     const name = path.basename(decodeURIComponent(String(req.headers['x-file-name'] || 'songs.sqlite'))).slice(0, 120);
-    const src = path.join(DATA, 'lyrics-source.sqlite');
+    const src = LYRICS_SOURCE;
     fs.mkdirSync(DATA, { recursive: true });
     const out = fs.createWriteStream(src);
     let size = 0, refused = false;
@@ -1624,24 +1624,7 @@ const routes = {
     out.on('error', e => { if (!refused) json(res, 500, { error: e.message }); });
     out.on('finish', () => {
       if (refused) return;
-      lyricsImporting = true;
-      const py = require('./speech').enginePython(path.join(ROOT, 'engine')).exe;
-      execFile(py, ['-I', path.join(ROOT, 'engine', 'lyrics_import.py'), src, LYRICS_FILE],
-        { windowsHide: true, timeout: 300000, maxBuffer: 4e6, env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) }, (err, stdout, stderr) => {
-          lyricsImporting = false;
-          let r = null;
-          try { r = JSON.parse(String(stdout).trim().split('\n').pop()); } catch { /* the error below */ }
-          if (err || !r || !r.ok) {
-            const why = String(stderr || '').trim().split('\n').pop() || (err && err.message) || 'it could not be read';
-            logLine('app', 'Song database not added: ' + why);
-            return json(res, 400, { error: why });
-          }
-          const info = { count: r.count, source: name, imported: Date.now() };
-          try { fs.writeFileSync(LYRICS_INFO, JSON.stringify(info)); } catch { /* the count is shown from the file itself then */ }
-          logLine('app', `Song database added: ${name}, ${r.count} songs`);
-          broadcast('lyrics', info);
-          json(res, 200, info);
-        });
+      importLyrics(src, name, (why, info) => (why ? json(res, 400, { error: why }) : json(res, 200, info)));
     });
   },
   // the words of a song on the screen, a slide at a time (the console sends the slide's lines)
@@ -1986,12 +1969,51 @@ function phoneAnswer(a) {
   if (a.verse) out.verse = a.verse;
   return out;
 }
-// the song database's words (see 'POST /api/lyrics/import')
+// The song database's words. Tasbe7na's database comes with the app as data\songs.db (in the repository with their
+// permission, 29 November 2026, under the name they asked for); its songs are made into data\lyrics.json the first time
+// the app starts, and again whenever the file changes. A newer copy added in the Lyrics view (data\lyrics-source.sqlite)
+// is used instead.
 const LYRICS_FILE = path.join(DATA, 'lyrics.json');
 const LYRICS_INFO = path.join(DATA, 'lyrics-info.json');
-let lyricsImporting = false;
+const LYRICS_SOURCE = path.join(DATA, 'lyrics-source.sqlite');
+const LYRICS_BUNDLED = path.join(ROOT, 'data', 'songs.db');
+let lyricsImporting = false, lyricsError = null;
 function lyricsInfo() {
   try { return JSON.parse(fs.readFileSync(LYRICS_INFO, 'utf8')); } catch { return fs.existsSync(LYRICS_FILE) ? { count: null } : null; }
+}
+const fileSig = f => { try { const s = fs.statSync(f); return s.size + '-' + Math.round(s.mtimeMs); } catch { return null; } };
+// done(why) when it could not be read, done(null, info) when the songs are ready
+function importLyrics(src, name, done) {
+  lyricsImporting = true;
+  broadcast('lyrics', { importing: true });
+  const py = require('./speech').enginePython(path.join(ROOT, 'engine')).exe;
+  execFile(py, ['-I', path.join(ROOT, 'engine', 'lyrics_import.py'), src, LYRICS_FILE],
+    { windowsHide: true, timeout: 300000, maxBuffer: 4e6, env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) }, (err, stdout, stderr) => {
+      lyricsImporting = false;
+      let r = null;
+      try { r = JSON.parse(String(stdout).trim().split('\n').pop()); } catch { /* the error below */ }
+      if (err || !r || !r.ok) {
+        const why = String(stderr || '').trim().split('\n').pop() || (err && err.message) || 'it could not be read';
+        logLine('app', 'Song database not added: ' + why);
+        lyricsError = why;
+        broadcast('lyrics', { failed: why });
+        return done(why);
+      }
+      lyricsError = null;
+      const info = { count: r.count, source: name, imported: Date.now(), sig: fileSig(src) };
+      try { fs.writeFileSync(LYRICS_INFO, JSON.stringify(info)); } catch { /* the count is shown from the file itself then */ }
+      logLine('app', `Song database added: ${name}, ${r.count} songs`);
+      broadcast('lyrics', info);
+      done(null, info);
+    });
+}
+// at start: the songs from the copy added here, else from data\songs.db, made ready unless they already are
+function ensureLyrics() {
+  const src = fs.existsSync(LYRICS_SOURCE) ? LYRICS_SOURCE : fs.existsSync(LYRICS_BUNDLED) ? LYRICS_BUNDLED : null;
+  if (!src || lyricsImporting) return;
+  const info = lyricsInfo();
+  if (fs.existsSync(LYRICS_FILE) && info && (info.sig === fileSig(src) || (!info.sig && src === LYRICS_SOURCE))) return;
+  importLyrics(src, src === LYRICS_BUNDLED ? 'songs.db' : (info && info.source) || path.basename(src), () => {});
 }
 // pictures to show, kept on this PC (the church's own: never in the download)
 const IMAGE_DIR = path.join(DATA, 'images');
@@ -2156,6 +2178,7 @@ function start() {
       cacheAllFonts().catch(() => {});
       refreshLibrary(true).catch(() => {});
       setTimeout(() => refreshSongs(true).catch(() => {}), 60000).unref();   // (long lists: not in the way of starting up)
+      setTimeout(ensureLyrics, 3000).unref();                                 // (Tasbe7na's songs, the first time: a few seconds)
       pruneOld(LOG_DIR, 60, /^\d{4}-\d{2}-\d{2}\.log$/);
       pruneOld(RECORD_DIR, 7 * settings.recordKeepWeeks, /\.(ogg|opus|wav)$/);
       history('start', { version: VERSION });

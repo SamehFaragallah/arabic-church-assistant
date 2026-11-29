@@ -6,3 +6,5 @@
 *.sh text eol=lf
 macos/*.plist text eol=lf
 macos/*.md text eol=lf
+# Tasbe7na's song database (data/songs.db)
+*.db binary
