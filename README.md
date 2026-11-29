@@ -15,9 +15,9 @@ There are two downloads. Both are the finished app, ready to run: nothing else h
 2. In the folder, double-click **Arabic Church Assistant** (the shortcut at the top of the folder). To also have its icon on the desktop and in the Start menu, double-click **`Setup.bat`** once.
 3. Windows may say *Windows protected your PC*, because the app is new and not signed: click **More info → Run anyway**. When it asks whether the app may use the network, click **Allow** (for the phone remote, OBS and displays on other PCs).
 
-It needs Windows 10 or 11, and **Google Chrome** for Google speech (the offline edition doesn't need it). The app, its speech engine and the Bibles are all inside the folder.
+It needs Windows 10 or 11, and **Google Chrome** for Google speech (the offline edition doesn't need it). The app, its speech engine the Bibles and the song database are all inside the folder.
 
-**A folder that already has 3.4.1 or 3.4.2** can be brought up to date with the small `…-Update.zip` in the latest release: extract it into the folder (the one with `Setup.bat`) and replace the files. Settings, keys, playlists, history and the speech model stay as they are. On a PC with Intel Arc graphics, then double-click `Setup.bat` once.
+**A folder that already has 3.4.1, 3.4.2 or 3.4.3** can be brought up to date with the small `…-Update.zip` in the latest release: extract it into the folder (the one with `Setup.bat`) and replace the files. Settings, keys, playlists, history and the speech model stay as they are. On a PC with Intel Arc graphics, then double-click `Setup.bat` once.
 
 **On a Mac:** the Mac version is a release of its own, with only the Mac's files in it: **[Arabic Church Assistant 3.4.1 for Mac](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1-mac)** (macOS 14 or newer on an Apple chip, 13.4 or newer on an Intel Mac). Google or a paid service listens; **On this PC** is for Windows PCs with an NVIDIA card or Intel Arc graphics. How it is built and signed: [macos/README.md](macos/README.md).
 
