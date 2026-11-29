@@ -1550,18 +1550,30 @@
     await fi.buildFrom(list, 4000);
     lyIndex = fi;
   }
-  // a song's slides in the order they are sung: the chorus after each verse (src: the slide's place in the database)
+  // A song's slides in the order they are sung, by the rule of Tasbe7na's own app (its main.dart.js, 29 November 2026):
+  // the chorus again after each verse; a newer chorus takes the older one's place; after a bridge or an "other" part (an
+  // ending) the chorus is not repeated until a chorus comes again. One difference: Tasbe7na drops a chorus that comes
+  // straight before another one (2 songs, whose stanzas are marked as choruses); here every part is kept.
+  // v[0], Tasbe7na's kind of part: 0 verse, 1 chorus, 2 bridge, 3 translation, 4 other, null not said. Tags as Tasbe7na
+  // puts them: the verses numbered, the chorus ق (ق٢ for a second chorus), nothing on the rest.
+  // src: the slide's place in the database (the song's slides in their own order)
   function songSlides(s) {
-    const out = [];
-    let k = 0, vn = 0, chorus = null;
-    const flat = s.verses.map(v => v[1].map(lines => ({ lines, src: k++ })));
-    s.verses.forEach((v, i) => {
-      const isChorus = v[0] === 1;
-      if (isChorus) chorus = flat[i]; else vn++;
-      for (const sl of flat[i]) out.push({ lines: sl.lines, src: sl.src, chorus: isChorus, tag: isChorus ? 'ق' : arDigits(vn) });
-      const next = s.verses[i + 1];
-      if (!isChorus && chorus && !(next && next[0] === 1)) for (const sl of chorus) out.push({ lines: sl.lines, src: sl.src, chorus: true, tag: 'ق' });
-    });
+    let k = 0;
+    const parts = s.verses.map(v => ({ kind: v[0], slides: v[1].map(lines => ({ lines, src: k++ })) }));
+    const order = [];
+    let chorus = null, repeated = false;           // the chorus sung after each verse; the last part is that repeat
+    for (const p of parts) {
+      if (p.kind === 1) { if (repeated) order.pop(); order.push(p); chorus = p; repeated = false; }
+      else if (p.kind === 2 || p.kind === 4) { order.push(p); chorus = null; repeated = false; }
+      else { order.push(p); repeated = !!chorus; if (chorus) order.push(chorus); }
+    }
+    const out = [], seen = new Set();
+    let verses = 0;
+    for (const p of order) {
+      if (p.kind === 1) seen.add(p);
+      const tag = p.kind === 1 ? 'ق' + (seen.size > 1 ? arDigits(seen.size) : '') : p.kind === 0 ? arDigits(++verses) : '';
+      for (const sl of p.slides) out.push({ lines: sl.lines, src: sl.src, chorus: p.kind === 1, tag });
+    }
     return out;
   }
   const lyTextCache = new Map();
@@ -1600,7 +1612,7 @@
   }
   function chooseSong(s) {
     lySel = Object.assign({}, s, { slides: songSlides(s) });
-    const verses = s.verses.filter(v => v[0] !== 1).length, chorus = s.verses.some(v => v[0] === 1);
+    const verses = s.verses.filter(v => v[0] !== 1 && v[0] !== 2 && v[0] !== 4).length, chorus = s.verses.some(v => v[0] === 1);
     $('#lyTitle').textContent = s.title;
     $('#lyMeta').textContent = [s.author, `${verses} ${verses === 1 ? 'verse' : 'verses'}${chorus ? ' and a chorus' : ''}`, `${lySel.slides.length} slides`].filter(Boolean).join(' · ');
     $('#lyYoutube').disabled = $('#lyStart').disabled = false;
@@ -1625,6 +1637,7 @@
         ln.appendChild(d);
       }
       b.querySelector('.tag b').textContent = sl.tag;
+      b.querySelector('.tag b').hidden = !sl.tag;
       b.querySelector('.tag span').textContent = i + 1;
       if (i === up) b.insertAdjacentHTML('beforeend', '<span class="on-chip">On screen</span>');
       b.onclick = () => showSlide(lySel, i);

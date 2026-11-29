@@ -2000,19 +2000,21 @@ function importLyrics(src, name, done) {
         return done(why);
       }
       lyricsError = null;
-      const info = { count: r.count, source: name, imported: Date.now(), sig: fileSig(src) };
+      const info = { count: r.count, source: name, imported: Date.now(), sig: fileSig(src), v: r.format || 1 };
       try { fs.writeFileSync(LYRICS_INFO, JSON.stringify(info)); } catch { /* the count is shown from the file itself then */ }
       logLine('app', `Song database added: ${name}, ${r.count} songs`);
       broadcast('lyrics', info);
       done(null, info);
     });
 }
-// at start: the songs from the copy added here, else from data\songs.db, made ready unless they already are
+// at start: the songs from the copy added here, else from data\songs.db, made ready unless they already are (from that
+// very file, by this version of engine\lyrics_import.py: LYRICS_FORMAT)
+const LYRICS_FORMAT = 2;
 function ensureLyrics() {
   const src = fs.existsSync(LYRICS_SOURCE) ? LYRICS_SOURCE : fs.existsSync(LYRICS_BUNDLED) ? LYRICS_BUNDLED : null;
   if (!src || lyricsImporting) return;
   const info = lyricsInfo();
-  if (fs.existsSync(LYRICS_FILE) && info && (info.sig === fileSig(src) || (!info.sig && src === LYRICS_SOURCE))) return;
+  if (fs.existsSync(LYRICS_FILE) && info && info.v === LYRICS_FORMAT && info.sig === fileSig(src)) return;
   importLyrics(src, src === LYRICS_BUNDLED ? 'songs.db' : (info && info.source) || path.basename(src), () => {});
 }
 // pictures to show, kept on this PC (the church's own: never in the download)

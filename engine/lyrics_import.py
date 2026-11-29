@@ -1,9 +1,11 @@
 """Song lyrics for Arabic Church Assistant: reads a Tasbe7na song database (.sqlite, opened read-only) and writes the
 words of its songs as JSON (data\\lyrics.json), a slide at a time, the way the database divides them. Nothing else is
-taken from it.
+taken from it (its Bible chapters are left out: the app has its own Bible).
     usage: python lyrics_import.py <database.sqlite> <lyrics.json>
-The JSON: {"source", "imported" (ms), "count", "songs": [[id, title, author, [[chorus 0/1, [[line, ...], ...]], ...]]]}
-A line sung more than once ends with " ×N" (N times)."""
+The JSON: {"format": 2, "source", "imported" (ms), "count", "songs": [[id, title, author, [[kind, [[line, ...], ...]], ...]]]}
+Each song's parts, slides and lines are in the database's own order (their ids). A part's kind is Tasbe7na's: 0 verse,
+1 chorus, 2 bridge, 3 translation, 4 other, null when the song does not say. A line sung more than once ends with " ×N"
+(N times). (Format 1 had only 1 for the chorus and 0 for everything else.)"""
 import json
 import os
 import pathlib
@@ -39,19 +41,22 @@ def main(src, out):
     verses = {}
     for verse, item, kind in db.execute("select id, item_id, type from verses order by id"):
         if verse in slides:
-            verses.setdefault(item, []).append([1 if kind == 1 else 0, slides[verse]])
+            verses.setdefault(item, []).append([kind if kind in (0, 1, 2, 3, 4) else None, slides[verse]])
     songs = []
     for sid, item, title in db.execute("select id, item_id, title from songs order by id"):
         if item in verses:
             songs.append([sid, " ".join(str(title).split()), authors.get(sid, ""), verses[item]])
     if not songs:
         raise SystemExit("No songs with words were found in that database.")
-    data = {"source": os.path.basename(src), "imported": int(time.time() * 1000), "count": len(songs), "songs": songs}
+    data = {"format": FORMAT, "source": os.path.basename(src), "imported": int(time.time() * 1000), "count": len(songs), "songs": songs}
     tmp = out + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, out)
-    print(json.dumps({"ok": True, "count": len(songs), "bytes": os.path.getsize(out)}))
+    print(json.dumps({"ok": True, "format": FORMAT, "count": len(songs), "bytes": os.path.getsize(out)}))
+
+
+FORMAT = 2
 
 
 if __name__ == "__main__":
