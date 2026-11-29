@@ -8,7 +8,7 @@ Arabic Church Assistant listens to the pastor preaching in Arabic or English. Wh
 
 There are two downloads. Both are the finished app, ready to run: nothing else has to be installed.
 
-- **`Arabic-Church-Assistant-…-Windows.zip`** (about 240 MB), under **Assets** in the [latest release](https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest): listens with Google (needs internet). The model that runs on the PC itself is downloaded later, only if **On this PC** is chosen in Settings.
+- **`Arabic-Church-Assistant-…-Windows.zip`** (about 260 MB, Tasbe7na's song database included), under **Assets** in the [latest release](https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest): listens with Google (needs internet). The model that runs on the PC itself is downloaded later, only if **On this PC** is chosen in Settings.
 - **The offline edition** (about 7 GB, in parts, because GitHub takes files of up to 2 GB), under **Assets** in the [3.4.1 release](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1): everything, the speech model included, for a church without internet. Download every `…-Windows-Offline.zip.001`, `.002`, … part and the `…-Offline-Join.bat` into one folder, then double-click the `.bat`: it puts the parts together and unpacks the folder. It listens **On this PC** from the start: with an NVIDIA graphics card (6 GB or more) it keeps up with the pastor; without one it works, more slowly.
 
 1. Right-click the zip, choose **Extract All**, and put the folder where it can stay (for example in Documents). (The offline edition's `.bat` does this for you.)
