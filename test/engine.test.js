@@ -349,6 +349,7 @@ eq('is english', [VE.isEnglish('he became sin for us'), VE.isEnglish('يوحنا
   eq('a word said twice where the title has it three times, and two words heard as one: both songs, the nearer first (18 Nov)', (r => [ids(r), r.close])(db().process('يلا نرنم ترنيمه قدوس قدوس هات صوت الملائ', 1)), [['s17', 's16'], true]);
   eq('… «قدوس» said once, as Soniox heard it: that hymn first, not «صوت الملايكة بيقول ايه» (18 Nov)', ids(db().process('آه، نرنم ترنيمة قدوس، ها صوت الملائكة.', 1))[0], 's17');
   eq('no announcement: the database is not asked', [db().process('مالي سواك يا سيدي يسوع', 1), db().process('يا راويني يا يسوع بحنانك حياتي', 1)], [null, null]);
+  eq('«ترنيمة مع حبيبي أسامة»: who leads it, not its name (28 Nov); «نرنم مع بعض …» still is', [db().process('هنبدأ نكرم الرب بتقديم عطايانا وهنرنم ترنيمة مع حبيبي أسامة', 1), ids(db().process('خلونا نرنم مع بعض ترنيمة مالي سواك يا سيدي', 1))], [null, ['s1', 's2']]);
   eq('«يا رب» alone begins a hundred titles: not enough', ids(db().process('نرنم ونقول يا رب احنا محتاجينك', 1)), []);
   eq('the title in the next sentence', (() => { const d = db(); const a = d.process('تعالوا نقف ونرنم الترنيمة دي', 1); return [a, ids(d.process('علمني أنتظرك يا رب', 2))]; })(), [null, ['s5']]);
   eq('one announcement, one answer', (() => { const d = db(); d.process('خلونا نرنم ترنيمة مالي سواك يا سيدي', 1); return d.process('انت يا رب فرحة قلبي', 2); })(), null);

@@ -352,7 +352,12 @@ class Recorder:
     disk is slow, pieces of the recording are dropped, not of the speech."""
 
     def __init__(self, folder, log=print):
-        import av  # noqa: F401  (fails here, not on the thread, if it is missing)
+        # Only looked for here (fails here, not on the thread, if it is missing): it is loaded on the thread. The first
+        # time after an install, loading it can take many seconds while Windows looks the files over, and here it held
+        # up the engine until the app thought it had stopped answering and restarted it (28 Nov, a new laptop: 22 s).
+        import importlib.util
+        if importlib.util.find_spec("av") is None:
+            raise ImportError("No module named 'av'")
         os.makedirs(folder, exist_ok=True)
         self.began = time.time()
         self.path = os.path.join(folder, time.strftime("%Y-%m-%d_%H%M%S", time.localtime(self.began)) + ".ogg")
@@ -385,8 +390,8 @@ class Recorder:
         self.thread.join(timeout=3)
 
     def _run(self):
-        import av
         try:
+            import av                                 # (the sound waits in the queue meanwhile: 32 seconds of it)
             # (written to the disk as it goes, half a second at a time: whatever happens to the app or the PC, the
             #  recording is there up to that moment)
             out = av.open(self.path, "w", format="ogg", container_options={"flush_packets": "1", "page_duration": "500000"})

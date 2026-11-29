@@ -383,4 +383,10 @@ class Transcriber:
             lang = "en"
         took = time.time() - t0
         self.speed = 0.8 * self.speed + 0.2 * (took / max(0.5, len(audio) / RATE)) if self.speed else took / max(0.5, len(audio) / RATE)
+        # Intel graphics: the 3-second test is quiet noise, quickly written, so it can promise more than real speech
+        # gives (29 Nov, the Arc 140V: the test 0.24 s, but 0.5-1.4 s for sentences of one or two seconds, with 4 answers
+        # weighed). A finished sentence that took over 0.6 s and over a third of its own length: one answer from then on.
+        if final and self.beams > 1 and self.device == "xpu" and took > 0.6 and took > 0.35 * len(audio) / RATE:
+            self.beams = 1
+            self.log(f"A sentence of {len(audio) / RATE:.1f} s took {took:.2f}s on the graphics card: one answer for each sentence from now on, for speed.")
         return clean_text(text), lang, score, took

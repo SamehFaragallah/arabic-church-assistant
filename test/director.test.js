@@ -148,7 +148,7 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     k.say('وعدد ثلاثه باسم الاب والابن اروح القدس الاله الواحد امين');
     eq('the Trinitarian formula (misheard) changes nothing', [k.last().label, k.cards.length], ['John 4:3', 0]);
     k.say('نصلي مع بعض ابانا الذي في السموات ليتقدس اسمك ليات ملكوتك');
-    eq("the Lord's Prayer brings up its passage", [k.last().label, k.last().why], ['Matthew 6:9', 'auto-phrase']);
+    eq("the Lord's Prayer: a card for its passage, the screen stays as it is", [k.last().label, k.cards.map(c => c.label + ':' + c.source)], ['John 4:3', ['Matthew 6:9-13:phrase']]);
     const b = desk();
     b.say('نعمة ربنا يسوع المسيح ومحبة الله وشركة الروح القدس مع جميعكم امين');
     eq('the benediction is a card only', [b.shows.length, b.cards.map(c => c.label + ':' + c.source)], [0, ['2 Corinthians 13:14:phrase']]);
@@ -403,7 +403,7 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     p.read('أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك لتكن مشيئتك كما في السماء كذلك على الأرض');
     eq("the Lord's Prayer, word by word: no verse goes up from the words still being said", p.shows.length, 0);
     p.say('أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك لتكن مشيئتك كما في السماء كذلك على الأرض', 0.4);
-    eq('… the finished prayer brings up its passage, as before (a verse at a time)', [p.last().label, p.last().why], ['Matthew 6:9', 'auto-phrase']);
+    eq('… nor when it is finished: a card for its passage', [p.shows.length, p.cards.map(c => c.label + ':' + c.source)], [0, ['Matthew 6:9-13:phrase']]);
     if (enBibles.length) {
       const e = desk();
       e.read('For God so loved the world that he gave his one and only Son that whoever believes in him shall not perish');
@@ -674,6 +674,41 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     eq("… the first from the pastor's English, as soon as he begins the chapter", [r.k.shows[0].label, r.k.shows[0].why, r.k.shows[0].t - 1000 < 50], ['Ezekiel 37:1', 'chapter-opening', true]);
     eq('… the screen goes on ahead of him once at most, and nothing else is shown', [r.k.shows.filter(x => x.why === 'reading-stopped').length <= 1, r.k.shows.every(x => x.ref.book === 26 && x.ref.chapter === 37)], [true, true]);
     eq(`… and while the interpreter reads a verse it is the one on the screen 80% of the time or more (${r.on}%)`, r.on >= 80, true);
+  }
+
+  // ---- quotes heard with a few words wrong but said in one stretch go up (29 Nov, the church laptop: they only made
+  //      cards); words that only happen to be in a verse, as in that sermon (28 Nov), do not
+  {
+    const shown = (...texts) => { const k = desk(); texts.forEach((t, i) => k.say(t, i ? 2.5 : 6)); return k.labels().join(' '); };
+    eq('John 3:16 and John 1:1 as Google heard them, and 1 Thessalonians 5:18 said in two sentences, go up',
+      [shown('لانها كذا حب الله العالم حتى ابنه الوحيد'), shown('البادي كانت كلمه كلمه كانت عند الله'), shown('نشكره في كل شئ.', 'أن هذه هي مشيئة الله.')],
+      ['John 3:16', 'John 1:1', '1 Thessalonians 5:18']);
+    eq('… a sermon\'s words that are scattered over a verse do not',
+      [shown('الضيقه وقتيه الضيقه وقتيه لكن انا هنتظر مجد عظيم جدا من الرب يسوع'), shown('بس احنا تعلمنا حاجات حلوه احنا حتى لو انا كنت يعني'),
+        shown('ودا سر أقوله لكم قلت للبعض منكم لكن أقول لكم الوقت هيكون عندنا الأخ ماهر فايز في شهر يوليو')], ['', '', '']);
+  }
+  // ---- the Lord's Prayer said together, heard as it is said (28 Nov, Google: 6:10 and 6:11-12 went up from its words,
+  //      then 6:9): nothing goes up, its card is there ("don't show it on the screen because this can be distracting")
+  {
+    const k = desk();
+    const prayer = 'يا ابانا الذي في السماوات يتقدس اسمك ليات ملكوتك تكن مشيئتك كما في السماء كذلك على الارض خبزنا كفافنا اعطينا اليوم واغفر لنا ذنوبنا كما نغفر نحن ايضا للمذنبين الينا ولا تدخلنا في تجربه لكن نجينا من الشرير في المسيح';
+    k.read(prayer, 0.4);
+    k.say(prayer, 0.2);
+    eq('the Lord\'s Prayer said together: nothing on the screen, a card for its passage', [k.shows.length, k.cards.map(c => c.label + ':' + c.source)], [0, ['Matthew 6:9-13:phrase']]);
+    // Soniox and the model on this PC end a sentence at each pause: a line at a time, as it is prayed
+    const s = desk();
+    for (const line of ['أبانا الذي في السماوات ليتقدس اسمك', 'ليأت ملكوتك لتكن مشيئتك كما في السماء كذلك على الأرض', 'خبزنا كفافنا أعطنا اليوم',
+      'واغفر لنا ذنوبنا كما نغفر نحن أيضا للمذنبين إلينا', 'ولا تدخلنا في تجربة لكن نجنا من الشرير', 'لأن لك الملك والقوة والمجد إلى الأبد آمين']) { s.read(line, 0.4); s.say(line, 0.6); }
+    eq('… and prayed a line at a time: still nothing on the screen', [s.shows.length, s.cards.map(c => c.label + ':' + c.source)], [0, ['Matthew 6:9-13:phrase']]);
+    const after = desk();
+    after.say('أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك');
+    after.say(verse(JOHN, 3, 16), 60);
+    eq('… a minute later a quote goes up as usual', after.labels(), ['John 3:16']);
+    // a quote that the words have already run on from: the verse after it goes up with it (a reading, not a set prayer)
+    const r = desk();
+    r.d.show({ book: JOHN, chapter: 4, verse: 3 }, 'card');
+    r.read(verse(JOHN, 4, 5) + ' ' + verse(JOHN, 4, 6).split(' ').slice(0, 5).join(' '), 0.4);
+    eq('… a quoted verse whose next verse has begun already goes up with it', r.covered(JOHN, 4).includes(6), true);
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

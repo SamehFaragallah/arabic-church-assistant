@@ -23,7 +23,7 @@
   body.bg-transparent { --bg: transparent; }
   body.bg-green { --bg: #00b140; }
 
-  .stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 6vh 7vw; }
+  .stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 4vh 5vw; }
   /* Verse changes (Settings → Between verses): the old verse leaves (.out), the new one comes in (.on).
      --t-in / --t-out are where it comes from / goes to; --tdur / --tout how long that takes. */
   .slide { width: 100%; max-height: 100%; display: flex; flex-direction: column; align-items: center; text-align: center;
@@ -33,10 +33,11 @@
   .slide.out { opacity: 0; transform: var(--t-out, none); transition-duration: var(--tout, .22s); transition-timing-function: ease-in; }
   .slide.jump { transition: none !important; }
   .label { color: var(--label); font-weight: 700; font-size: calc(4.2vh * var(--scale)); margin-bottom: 2.4vh; letter-spacing: .3px; }
-  /* (kept apart from the Arabic before it: the 1 of "1 John 4:21" otherwise joins the Arabic number, «٢١1 John 4:21») */
-  .label .en { font-family: var(--enfont); font-weight: 400; font-size: .7em; opacity: .85; margin-inline-start: .8em; direction: ltr; unicode-bidi: isolate; }
-  .text { direction: rtl; font-size: calc(var(--fs, 7vh) * var(--scale) * var(--fontscale)); line-height: var(--lh); max-width: 1700px; }
+  .text { direction: rtl; font-size: calc(var(--fs, 7vh) * var(--scale) * var(--fontscale)); line-height: var(--lh); max-width: 92vw; }
   .text sup { color: var(--label); font-size: .45em; margin-inline: .25em; vertical-align: .9em; }
+  /* the reference, after the verse's last word (a line of its own above the verse took room from the verse) */
+  .ref { color: var(--label); font-size: .52em; font-weight: 700; white-space: nowrap; margin-inline-start: .55em; unicode-bidi: isolate; }
+  .entext .ref { font-size: .78em; font-weight: 600; letter-spacing: .02em; }
   .text.msg { white-space: pre-line; font-family: var(--ar); unicode-bidi: plaintext; }
   .label.msg { unicode-bidi: plaintext; }
   .entext { direction: ltr; font-family: var(--enfont); color: var(--en); font-size: calc(var(--fs, 7vh) * .5 * var(--scale)); line-height: 1.5; margin-top: 3vh; max-width: 1600px; }
@@ -149,11 +150,18 @@
     });
   }
 
-  // shrink the text until it fits the screen
+  // the reference after the last word of a verse (or of its English)
+  function addRef(el, ref, dir) {
+    const r = document.createElement('span');
+    r.className = 'ref'; r.dir = dir; r.textContent = ref;
+    el.appendChild(r);
+  }
+
+  // as large as the screen holds: from very large, smaller until it fits (a short verse fills the screen too)
   function fit() {
     const lower = body.classList.contains('lower');
-    let fs = lower ? 4.6 : 7.2;
-    const limit = lower ? window.innerHeight * 0.38 : window.innerHeight * 0.88;
+    let fs = lower ? 5.2 : 12;
+    const limit = lower ? window.innerHeight * 0.38 : window.innerHeight * 0.9;
     for (let i = 0; i < 40; i++) {
       for (const el of [slide, text, entext]) el.style.setProperty('--fs', fs + 'vh');
       if (slide.scrollHeight <= limit || fs < 2) break;
@@ -178,15 +186,15 @@
     text.dir = 'rtl';
     text.classList.remove('msg');
     label.classList.remove('msg');
-    label.hidden = c.showReference === false;
+    label.hidden = true;                  // (a message's title only: a verse's reference goes after its last word)
+    const ref = c.showReference !== false;
     // English underneath: when chosen in Settings, or always for a verse the speaker said in English
     const showEn = (c.showEnglish || s.forceEnglish) && q.get('en') !== '0';
-    label.textContent = '';
-    const ar = document.createElement('span'); ar.dir = 'rtl'; ar.textContent = s.label || ''; label.appendChild(ar);
-    if (showEn && s.labelEn) { const e = document.createElement('span'); e.className = 'en'; e.dir = 'ltr'; e.textContent = s.labelEn; label.appendChild(e); }
     fill(text, s.verses || [], true, c.tashkeel);
+    if (ref && s.label) addRef(text, s.label, 'rtl');
     if (showEn && s.en && s.en.length) {
       fill(entext, s.en, false);
+      if (ref && s.labelEn) addRef(entext, s.labelEn, 'ltr');
       if (s.enVersion) { const v = document.createElement('span'); v.className = 'ver'; v.textContent = s.enVersion; entext.appendChild(v); }
       entext.hidden = false;
       if (c.showEnglish === false) window.VF_loadCss('en');

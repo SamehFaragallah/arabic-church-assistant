@@ -1011,12 +1011,23 @@
       }
     }
     let i = W, j = V, w0 = W, w1 = -1, v0 = V, v1 = -1, fresh = 0;   // walk back to find where the matched words are
+    const pairs = [];
     while (i > 0 && j > 0) {
       if (dp[at(i, j)] === dp[at(i - 1, j)]) i--;
       else if (dp[at(i, j)] === dp[at(i, j - 1)]) j--;
-      else { w0 = i - 1; v0 = j - 1; if (w1 < 0) { w1 = i - 1; v1 = j - 1; } if (i - 1 >= (newFrom || 0)) fresh++; i--; j--; }
+      else { w0 = i - 1; v0 = j - 1; if (w1 < 0) { w1 = i - 1; v1 = j - 1; } if (i - 1 >= (newFrom || 0)) fresh++; pairs.push(i - 1, j - 1); i--; j--; }
     }
-    return { score: dp[at(W, V)], n: cnt[at(W, V)], w0, w1, v0, v1, fresh };
+    // block: the longest stretch of the verse said in its order, at most one word missed or added between two matched
+    // words («الله العالم حتى … ابنه الوحيد» is five), and what its words weigh. A quote is said in one stretch; words
+    // that only happen to be in a verse are scattered over it.
+    let block = 0, blockW = 0, run = 0, runW = 0;
+    for (let k = pairs.length - 2; k >= 0; k -= 2) {
+      const wi = pairs[k], vj = pairs[k + 1];
+      const tight = k < pairs.length - 2 && wi - pairs[k + 2] <= 2 && vj - pairs[k + 3] <= 2;
+      run = tight ? run + 1 : 1; runW = (tight ? runW : 0) + weight(v[vj]);
+      if (run > block || (run === block && runW > blockW)) { block = run; blockW = runW; }
+    }
+    return { score: dp[at(W, V)], n: cnt[at(W, V)], w0, w1, v0, v1, fresh, block, blockW };
   }
 
   class FuzzyQuoteIndex {
@@ -1077,7 +1088,7 @@
         if (dense < this.minDense || vdense < 0.5 || !strong) continue;
         const [cb, cc] = this.ids[id];
         const bonus = prefer && prefer.book === cb ? (prefer.chapter === cc ? 1.25 : 1.1) : 1;   // the chapter being preached
-        found.push({ id, score: a.score * bonus, n: a.n, cover, fresh: a.fresh });
+        found.push({ id, score: a.score * bonus, n: a.n, cover, fresh: a.fresh, block: a.block, blockW: a.blockW });
       }
       if (!found.length) return null;
       found.sort((x, y) => y.score - x.score);
@@ -1086,7 +1097,7 @@
       const alsoIn = found.slice(1).filter(r => r.score > best.score * 0.92).slice(0, 3)
         .map(r => ({ book: this.ids[r.id][0], chapter: this.ids[r.id][1], verse: this.ids[r.id][2] }));
       const [b, c, v] = this.ids[best.id];
-      return { book: b, chapter: c, verse: v, hits: best.n, fresh: best.fresh, weight: best.score, coverage: best.cover, fuzzy: true, alsoIn, ambiguous: alsoIn.length > 0 };
+      return { book: b, chapter: c, verse: v, hits: best.n, fresh: best.fresh, weight: best.score, coverage: best.cover, block: best.block, blockW: best.blockW, fuzzy: true, alsoIn, ambiguous: alsoIn.length > 0 };
     }
   }
   FuzzyQuoteIndex.prototype.minCand = 9;
@@ -1106,17 +1117,24 @@
   // are not a quotation: «باسم الآب والابن والروح القدس» is not Matthew 28:19, and the Lord's Prayer is not Luke 11:2.
   //   ignore -> the phrase's words are left out when quotes are looked for
   //   card   -> a card for the phrase's verse, never on the screen by itself
-  //   show   -> a card for the phrase's passage, on the screen like a clear quote (the Lord's Prayer -> Matthew 6:9-13)
+  //   show   -> a card for the phrase's passage, on the screen like a clear quote (a church may want that for a prayer)
   // A phrase is known by its first five words (little words like «في» / "of" not counted), small spelling slips
   // allowed ("اروح القدس", "الروح القدوس"): all five, or four of them when the phrase then goes on as written.
   // ------------------------------------------------------------------
+  const LORDS_PRAYER = 'أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك لتكن مشيئتك كما في السماء كذلك على الأرض خبزنا كفافنا أعطنا اليوم ' +
+    'واغفر لنا ذنوبنا كما نغفر نحن أيضا للمذنبين إلينا ولا تدخلنا في تجربة لكن نجنا من الشرير لأن لك الملك والقوة والمجد إلى الأبد آمين';
+  // (as it was built in until 3.4.3, on the screen by itself: a list saved with it unchanged gets the one above instead)
+  const LORDS_PRAYER_BEFORE = 'أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك لتكن مشيئتك';
   const DEFAULT_PHRASES = [
     { text: 'باسم الآب والابن والروح القدس الإله الواحد آمين', action: 'ignore' },
     { text: 'المجد للآب والابن والروح القدس الآن وكل أوان وإلى دهر الداهرين آمين', action: 'ignore' },
     { text: 'in the name of the Father and of the Son and of the Holy Spirit', action: 'ignore' },
     { text: 'glory be to the Father and to the Son and to the Holy Spirit', action: 'ignore' },
     { text: 'نعمة ربنا يسوع المسيح ومحبة الله وشركة الروح القدس مع جميعكم', action: 'card', ref: '2 Corinthians 13:14' },
-    { text: 'أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك لتكن مشيئتك', action: 'show', ref: 'Matthew 6:9-13' },
+    // The Lord's Prayer: a card for its passage, never on the screen by itself (29 Nov: "don't show it on the screen
+    // because this can be distracting"). All of it, so that none of its words are taken for a quote of Matthew 6 while
+    // it is being prayed (on 28 Nov «كما في السماء كذلك على الأرض» put 6:10 up, after the first words that were here).
+    { text: LORDS_PRAYER, action: 'card', ref: 'Matthew 6:9-13' },
     { text: 'قدوس قدوس قدوس رب الجنود مجده ملء كل الأرض', action: 'card', ref: 'Isaiah 6:3' },
   ];
   const PHRASE_STOP = new Set(['من', 'في', 'علي', 'الي', 'عن', 'مع', 'ما', 'لا', 'يا', 'و', 'ان', 'او',
@@ -1146,11 +1164,27 @@
       words.forEach((w, i) => { if (PHRASE_STOP.has(w)) return; const k = en ? w : soft(w.replace(/^[وف](?=.{3})/, '')); if (k) out.push({ w: k, i }); });
       return out;
     }
-    // words: what was just said (qtokens, or enTokens for English). -> { keep: one true/false per word, hits: the phrases found }
-    scan(words, en) {
+    // words: what was just said (qtokens, or enTokens for English). on: a phrase begun a moment ago and not said to its
+    // end ({ it, done: how much of its rest was said }); from: where the words just said begin in `words`.
+    // -> { keep: one true/false per word, hits: the phrases found, cont: a phrase that may go on in the next words }
+    scan(words, en, on, from) {
       const keep = words.map(() => true), hits = [];
-      if (!this.items.some(it => it.en === en)) return { keep, hits };
+      let cont = null;
+      if (!this.items.some(it => it.en === en)) return { keep, hits, cont };
       const c = this._content(words, en);
+      // A phrase begun a moment ago goes on in these words: the rest of it is not a quote either. (A prayer said together
+      // pauses at every line, and Soniox and the model on this PC end a sentence there: «خبزنا كفافنا …» is then a
+      // sentence of its own after «أبانا الذي في السماوات …», and alone it is Matthew 6:11.)
+      if (on && on.it.en === en && on.done < on.it.tail.length) {
+        const f = c.findIndex(x => x.i >= (from || 0)), rest = on.it.tail.slice(on.done);
+        if (f >= 0) {
+          const b = alignWords(c.slice(f, f + rest.length + 2).map(x => x.w), rest, one);
+          if (b.n >= Math.min(2, rest.length) && b.w0 <= 1 && b.n / (b.w1 - b.w0 + 1) >= 0.6) {
+            for (let k = c[f].i; k <= c[f + b.w1].i; k++) keep[k] = false;
+            cont = { it: on.it, done: on.done + b.v1 + 1 };
+          }
+        }
+      }
       for (const it of this.items) {
         if (it.en !== en) continue;
         for (let p = 0; p + it.need <= c.length; p++) {
@@ -1158,20 +1192,21 @@
           const win = c.slice(p, p + it.head.length + 2);
           const a = alignWords(win.map(x => x.w), it.head, one);
           if (a.n < it.need || a.w0 !== 0) continue;
-          let last = p + a.w1, more = 0;
+          let last = p + a.w1, more = 0, reach = 0;
           if (it.tail.length) {                       // the rest of the phrase, as far as it was said
             const rest = c.slice(last + 1, last + 1 + it.tail.length + 2);
             const b = alignWords(rest.map(x => x.w), it.tail, one);
-            if (b.n && b.w0 <= 1 && b.n / (b.w1 - b.w0 + 1) >= 0.6) { last += 1 + b.w1; more = b.n; }
+            if (b.n && b.w0 <= 1 && b.n / (b.w1 - b.w0 + 1) >= 0.6) { last += 1 + b.w1; more = b.n; reach = b.v1 + 1; }
           }
           // one of the five was missed: then the phrase must go on as written («نعمة ربنا يسوع المسيح» alone is not the benediction)
           if (a.n < it.head.length && it.tail.length && more < Math.min(2, it.tail.length)) continue;
           for (let k = c[p].i; k <= c[last].i; k++) keep[k] = false;
           hits.push(it);
+          if (reach < it.tail.length) cont = { it, done: reach };          // (more of it may come in the next sentence)
           p = last;
         }
       }
-      return { keep, hits };
+      return { keep, hits, cont };
     }
   }
 
@@ -1182,7 +1217,7 @@
   class Detector {
     constructor(bible, opts) {
       this.bible = bible;
-      this.opts = Object.assign({ dedupMs: 90000, contextMs: 240000, tailTokens: 10, quoteWindow: 22, partMs: 15000, quotes: true }, opts || {});
+      this.opts = Object.assign({ dedupMs: 90000, contextMs: 240000, tailTokens: 10, quoteWindow: 22, partMs: 15000, phraseMs: 20000, quotes: true }, opts || {});
       this.recent = new Map();  // what was found or shown lately: key -> time
       this.guessed = new Map(); // the same for guesses (cards to check)
       this.context = null;      // {book, chapter, time}
@@ -1202,7 +1237,7 @@
     setEnglishQuoteIndex(qi) { this.enQuoteIndex = qi; }
     // The operator put something on screen: later "عدد ٥" means that chapter.
     setContext(book, chapter, now) { this.context = { book, chapter, time: now || Date.now() }; this.guess = null; }
-    reset() { this.recent.clear(); this.guessed.clear(); this.context = null; this.guess = null; this.tail = []; this.quoteWords = []; this.enQuoteWords = []; this.part = { ar: null, en: null }; }
+    reset() { this.recent.clear(); this.guessed.clear(); this.context = null; this.guess = null; this.tail = []; this.quoteWords = []; this.enQuoteWords = []; this.part = { ar: null, en: null }; this.phraseOn = null; }
 
     _key(r) { return `${r.book}:${r.chapter}:${r.verse || 0}${r.verseEnd ? '-' + r.verseEnd : ''}`; }
 
@@ -1290,6 +1325,7 @@
       const index = english ? this.enQuoteIndex : this.quoteIndex;
       if (!this.opts.quotes || !index || !index.ready) return out;
       const L = this._look(text, english, now);
+      if (L.cont) this.phraseOn = { it: L.cont.it, done: L.cont.done, lang, time: now };   // (it may go on in the next sentence)
       for (const it of L.hits) { const c = it.ref && this._phrase(it, now, lang); if (c) out.push(c); }
       if (L.used) this.part[lang] = null;
       let words = L.words;
@@ -1305,8 +1341,9 @@
       const lang = english ? 'en' : 'ar';
       const fresh = english ? enTokens(text) : qtokens(text);
       let words = (english ? this.enQuoteWords : this.quoteWords).concat(fresh), added = fresh.length;
-      const { keep, hits } = this.phrases.scan(words, english);
-      if (hits.length) {
+      const on = this.phraseOn && this.phraseOn.lang === lang && now - this.phraseOn.time <= this.opts.phraseMs ? this.phraseOn : null;
+      const { keep, hits, cont } = this.phrases.scan(words, english, on, words.length - fresh.length);
+      if (hits.length || cont) {
         added = keep.slice(words.length - fresh.length).filter(Boolean).length;
         words = words.filter((w, k) => keep[k]);
       }
@@ -1325,7 +1362,7 @@
         }
       }
       if (!q) q = this._find(words, newFrom, english, now);
-      return { q, grown, words, added, hits, used };
+      return { q, grown, words, added, hits, used, cont };
     }
     // Words still being said: the verse they quote, if any -> { q, grown, lang }. Nothing is changed (the sentence is
     // looked at afresh when it is finished); take() makes the card when the screen rules want it now.
@@ -1371,7 +1408,7 @@
       // two different («الرب راعي فلا يعوزني شيئا»: «شيء»). That fuller match is kept beside the first one (match.more).
       if (q && !q.fuzzy && q.hits < 4 && fuzzy) {
         const f = fuzzy.query(words, newFrom, prefer);
-        if (f && f.book === q.book && f.chapter === q.chapter && f.verse === q.verse && f.hits >= 5) q.more = { hits: f.hits, coverage: f.coverage, fresh: f.fresh, one: !(f.alsoIn && f.alsoIn.length) };
+        if (f && f.book === q.book && f.chapter === q.chapter && f.verse === q.verse && f.hits >= 5) q.more = { hits: f.hits, coverage: f.coverage, fresh: f.fresh, block: f.block, blockW: f.blockW, one: !(f.alsoIn && f.alsoIn.length) };
       }
       return q;
     }
@@ -1387,7 +1424,7 @@
       if (!c) return again ? SEEN : null;
       if (again) c.again = true;
       if (again && grown) c.grown = true;
-      c.match = { hits: q.hits, coverage: q.coverage, fuzzy: !!q.fuzzy, fresh: q.fresh, weight: q.weight };
+      c.match = { hits: q.hits, coverage: q.coverage, fuzzy: !!q.fuzzy, fresh: q.fresh, weight: q.weight, block: q.block, blockW: q.blockW };
       if (q.more) c.match.more = q.more;
       this.context = ctx;                      // quoted words do not decide what a later «عدد ٩» means: the last reference, or the verse on screen, does
       c.alsoIn = (q.alsoIn || []).map(r => Object.assign({}, r, { label: refLabel(r), labelEn: refLabel(r, { lang: 'en' }) }));
@@ -1900,7 +1937,13 @@
         if (weak && !isMisheardHymn(words[c])) continue;
         if (this.done.has(this.base + c)) break;
         let q0 = c + 1;
-        while (q0 < words.length && (isAfterCue(words[q0]) || isWeSing(words[q0]) || isHymnNoun(words[q0]) || isMisheardHymn(words[q0]) || WE_OTHER.has(bare(words[q0])))) q0++;
+        while (q0 < words.length && (isAfterCue(words[q0]) || isWeSing(words[q0]) || isHymnNoun(words[q0]) || isMisheardHymn(words[q0]) || WE_OTHER.has(bare(words[q0])))) {
+          // «مع» before anything but «بعض» / «كل»: who leads it, not what it is (28 Nov: «وهنرنم ترنيمة مع حبيبي أسامة»
+          // was looked for as a hymn called «حبيبي أسامة»)
+          if ((words[q0] === 'مع' || words[q0] === 'ومع') && !/^(بعض|بعضنا|بعضينا|كل|كلنا|الكل)$/.test(words[q0 + 1] || '')) { q0 = -1; break; }
+          q0++;
+        }
+        if (q0 < 0) continue;
         const q = words.slice(q0, q0 + 10);
         if (q.length < 2 || q0 + 2 <= from) continue;          // its title is not here yet, or it was all in the sentence before
         if (q.slice(0, 3).some(x => isHymnNoun(x) || isWeSing(x))) continue;      // («نسبح مع بعض في الترنيمة دي»: no title there)
@@ -2357,7 +2400,8 @@
       //   word for word: six words or more in a row (four 3-word sequences), or five («الرب راعي فلا يعوزني شيء») when
       //     hardly another verse has those sequences and no other verse reads the same;
       //   with words heard differently: six words of the verse, or five that are nearly all of a short verse
-      //     («في البدء خلق الله السماء والأرض»), nearly all of them said just now, and no other verse fits as well.
+      //     («في البدء خلق الله السماء والأرض»), nearly all of them said just now, and no other verse fits as well;
+      //     or five said in one stretch in the verse's order («الله العالم حتى … ابنه الوحيد»), see _clear.
       const strong = this._clear(m, !(c.alsoIn && c.alsoIn.length));
       let auto = ['reference', 'context', 'next', 'prev'].includes(c.source) ? !!s.autoShow
         : c.source === 'quote' ? !!(s.autoShowQuotes && strong && !(s.cardOnly || []).includes(`${c.book}:${c.chapter}:${c.verse}`))
@@ -2369,6 +2413,10 @@
       // makes a card. (18 Nov: John 3:24 read in a wording this PC does not have, "This was before John was put in
       // prison", put Mark 1:14 up in the middle of the reading.)
       if (auto && c.source === 'quote' && cur && !here && T - this.lastFollowAt < 15000 && !(m && !m.fuzzy && m.hits >= 4) && this._reading()) auto = false;
+      // A set prayer whose passage is on the screen already, further on: the people are there, so the screen stays.
+      // (28 Nov: the Lord's Prayer was followed to Matthew 6:11-12 by its words, then the finished sentence was known
+      //  as the prayer and the screen went back to 6:9 while they were saying 6:13.)
+      if (auto && c.source === 'phrase' && here && c.verseEnd && (cur.verseEnd || cur.verse) > c.verse && cur.verse <= c.verseEnd) auto = false;
       // A verse that was found or on the screen a moment ago is quoted again. Nothing new while it is still up, in the
       // chapter being read (the reader's place decides there), or within 15 seconds of its leaving the screen (those
       // are its last words arriving, or the operator took it off while it was being said). Otherwise it is being said
@@ -2395,6 +2443,14 @@
       }
       if (this.opts.card && !c.grown) this.opts.card(c, { partial: !!partial, auto });
       if (!auto) return;
+      // The words have gone on into the verse after it already: that one goes up with it, and what was skipped stays off.
+      // (28 Nov, the Lord's Prayer said together: 6:12 was known at «للمذنبين إلينا» while «ولا تدخلنا في تجربة لكن» was
+      //  being said; 6:11-12 went up, and 6:13's opening was gone before the screen could follow it.)
+      const nx = c.source === 'quote' && !c.verseEnd ? this.bible.next(c.book, c.chapter, c.verse) : null;
+      if (nx && nx.book === c.book && nx.chapter === c.chapter && this._opens(nx)) {
+        this.show({ book: c.book, chapter: c.chapter, verse: c.verse, verseEnd: nx.verse, lang: c.lang }, 'read-on');
+        return;
+      }
       // a quote two or three verses further on in the chapter being read: the reader got there, so what was skipped goes up too
       if (c.source === 'quote' && here && !c.verseEnd && c.verse > end + 1 && c.verse <= end + 3 && last && T - last.t < 60000)
         this.show({ book: c.book, chapter: c.chapter, verse: end + 1, verseEnd: c.verse, lang: c.lang }, 'auto-quote+');
@@ -2404,8 +2460,13 @@
     // spelt out in _card.)
     _clear(m, one) {
       const loose = x => (x.hits >= 6 || (x.hits === 5 && (x.coverage || 0) >= 0.8)) && (x.fresh || 0) >= 5;
-      return !!m && (m.fuzzy ? loose(m) && one
-        : m.hits >= 4 || (one && ((m.hits === 3 && (m.weight || 0) >= 2.4) || !!(m.more && m.more.one && loose(m.more)))));
+      // or said in one stretch: five words of the verse in its order, at most a word missed or added between them, not
+      // all little words, most of them just now. (29 Nov, the church laptop with Google: «لانها كذا حب الله العالم حتى
+      // ابنه الوحيد» and «البادي كانت كلمه كلمه كانت عند الله» only made cards, at five words of a long verse; the
+      // sermon's chance likenesses that made cards (2 Chronicles 7:8, Titus 3:14, Mark 14:18) have two or three in a row.)
+      const stretch = x => (x.block || 0) >= 5 && (x.blockW || 0) >= 14 && (x.fresh || 0) >= 4;
+      return !!m && (m.fuzzy ? (loose(m) || stretch(m)) && one
+        : m.hits >= 4 || (one && ((m.hits === 3 && (m.weight || 0) >= 2.4) || !!(m.more && m.more.one && (loose(m.more) || stretch(m.more))))));
     }
     // Do the words of the sentence being worked on begin this verse?
     _opens(r) {
@@ -2674,6 +2735,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, isLongRef, langRuns, VideoMatcher, SongIndex, splitTitle, BOOKS, version: '3.4.2',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, splitTitle, BOOKS, version: '3.4.3',
   };
 });

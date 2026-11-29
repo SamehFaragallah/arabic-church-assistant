@@ -108,7 +108,8 @@ eq('"(موسيقي)" in brackets is not a title', new VE.VideoMatcher(vids).phra
   eq('… split over two sentences', said('انجيل يوحنا اصحاح اربعه وعدد ثلاثه باسم الاب والابن', 'والروح القدس الاله الواحد امين'), ['John 4:3']);
   eq('the doxology is not Jude 1:25', said('المجد للآب والابن والروح القدس الآن وكل أوان وإلى دهر الداهرين آمين'), []);
   eq('a real quote of the Great Commission is still found', said('يسوع قال لتلاميذه فاذهبوا وتلمذوا جميع الامم وعمدوهم باسم الاب والابن والروح القدس'), ['Matthew 28:19']);
-  eq("the Lord's Prayer is its passage, not Luke 11:2", said('أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك'), ['Matthew 6:9-13 [show]']);
+  eq("the Lord's Prayer is its passage, not Luke 11:2, and a card only", said('أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك'), ['Matthew 6:9-13 [card]']);
+  eq('… all of it, as it is prayed: no quote of Matthew 6 in it', said('أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك لتكن مشيئتك كما في السماء كذلك على الأرض خبزنا كفافنا أعطنا اليوم واغفر لنا ذنوبنا كما نغفر نحن أيضا للمذنبين إلينا ولا تدخلنا في تجربة لكن نجنا من الشرير'), ['Matthew 6:9-13 [card]']);
   eq('the benediction: a card for its verse', said('نعمة ربنا يسوع المسيح ومحبة الله وشركة الروح القدس مع جميعكم آمين'), ['2 Corinthians 13:14 [card]']);
   eq('«قدوس قدوس قدوس رب الجنود»: a card for its verse', said('قدوس قدوس قدوس رب الجنود مجده ملء كل الارض'), ['Isaiah 6:3 [card]']);
   eq('the formula in English', said('in the name of the Father and of the Son and of the Holy Spirit amen'), []);

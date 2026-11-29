@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.2';
+const VERSION = '3.4.3';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -232,7 +232,7 @@ const DEFAULT_SETTINGS = {
   textSize: 1,
   transition: 'none',         // instant: no animation
   transitionMs: 450,
-  showReference: true,        // the reference (يوحنا ٣: ١٦) above the verse
+  showReference: true,        // the reference (يوحنا ٣: ١٦) after the verse's last word
   displayId: '',              // which monitor the display opens on ('' = the projector / second screen)
   displayAutoOpen: true,      // open the display when the app starts
   // English
@@ -1879,8 +1879,15 @@ function phoneAnswer(a) {
 }
 const PHRASES_FILE = path.join(DATA, 'phrases.json');
 function loadPhrases() {
-  try { const list = JSON.parse(fs.readFileSync(PHRASES_FILE, 'utf8').replace(/^\uFEFF/, '')); if (Array.isArray(list)) return list; } catch { /* the built-in list */ }
-  return require('./public/engine.js').DEFAULT_PHRASES;
+  const VE = require('./public/engine.js');
+  try {
+    const list = JSON.parse(fs.readFileSync(PHRASES_FILE, 'utf8').replace(/^\uFEFF/, ''));
+    // the Lord's Prayer as it was built in until 3.4.3 (on the screen by itself), saved unchanged in a list of the
+    // church's own: as it is built in now (a card, never on the screen by itself)
+    const now = VE.DEFAULT_PHRASES.find(p => p.ref === 'Matthew 6:9-13');
+    if (Array.isArray(list)) return list.map(p => (p && p.text === VE.LORDS_PRAYER_BEFORE && p.action === 'show' ? Object.assign({}, now, { off: !!p.off }) : p));
+  } catch { /* the built-in list */ }
+  return VE.DEFAULT_PHRASES;
 }
 const PAGES = { '/': '/index.html', '/display': '/display.html', '/settings': '/settings.html', '/remote': '/remote.html', '/history': '/history.html' };
 const server = http.createServer(async (req, res) => {
