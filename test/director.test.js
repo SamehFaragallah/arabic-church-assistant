@@ -35,9 +35,9 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     const settings = Object.assign({ autoShow: true, autoShowQuotes: true, catchQuotes: true, navFollow: true, readAlong: true, readEnd: true, readLead: 0, cardOnly: [] }, over);
     const det = new VE.Detector(bible, { quotes: settings.catchQuotes });
     det.setQuoteIndex(qi); det.setFuzzyQuoteIndex(fi); det.setEnglishQuoteIndex(qe);
-    const k = { t: 1000, shows: [], cards: [], settings };
+    const k = { t: 1000, shows: [], cards: [], held: [], settings };
     k.d = new VE.Director(bible, det, { settings: () => k.settings, now: () => k.t * 1000, english: () => enBibles,
-      card: (c, info) => k.cards.push({ label: c.labelEn + (c.probable ? '?' : ''), source: c.source, auto: !!info.auto }),
+      card: (c, info) => { k.cards.push({ label: c.labelEn + (c.probable ? '?' : ''), source: c.source, auto: !!info.auto }); if (info.held) k.held.push(info.held); },
       show: (r, why) => k.shows.push({ label: VE.refLabel(r, { lang: 'en' }), why, t: k.t, ref: r }) });
     k.go = to => { for (let t = Math.floor(k.t) + 1; t <= to; t++) { k.t = t; k.d.tick(); } k.t = to; };     // time passes (the console looks once a second)
     k.wait = s => k.go(k.t + s);
@@ -709,6 +709,37 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     r.d.show({ book: JOHN, chapter: 4, verse: 3 }, 'card');
     r.read(verse(JOHN, 4, 5) + ' ' + verse(JOHN, 4, 6).split(' ').slice(0, 5).join(' '), 0.4);
     eq('… a quoted verse whose next verse has begun already goes up with it', r.covered(JOHN, 4).includes(6), true);
+  }
+
+  // ---- a song's words on the screen (29 Nov: on another PC clear quotes only made cards). While the song is being sung
+  // nothing goes up over it; a song left up after the singing holds nothing back; a card says why it stayed a card.
+  {
+    const k = desk();
+    k.d.onScreen('lyrics');
+    k.say(verse(JOHN, 3, 16), 5);
+    eq('a song being sung: a clear quote stays a card, and says why', [k.shows.length, k.cards.map(c => c.auto), k.held], [0, [false], ["a song's words are on the screen"]]);
+    const left = desk();
+    left.d.onScreen('lyrics');
+    left.wait(120);                                      // its words stayed up two minutes, nothing of the song sung
+    left.say(verse(ROMANS, 8, 28), 5);
+    eq('a song left up after the singing: a clear quote goes up', [left.last().label, left.held], ['Romans 8:28', []]);
+    const sung = desk();
+    sung.d.onScreen('lyrics');
+    sung.wait(80); sung.d.songHeard(); sung.wait(60);     // its words heard a minute ago
+    sung.say(verse(ROMANS, 8, 28), 5);
+    eq('… its words heard a minute ago: still being sung, a card', [sung.shows.length, sung.held], [0, ["a song's words are on the screen"]]);
+    const h = desk();
+    h.d.hold = true;
+    h.say(verse(JOHN, 3, 16));
+    eq('Hold: the card says why it stayed a card', h.held, ['Hold is on']);
+    const off = desk({ autoShowQuotes: false });
+    off.say(verse(JOHN, 3, 16));
+    eq('clear quotes turned off: a card, which says the switch is off', [off.cards.length, off.held], [1, ['Clear quotes is off (the Automatic menu)']]);
+    // (29 Nov, the church laptop with Google: John 1:1 written «البدء بين الكلمه وكلمه كانت عند الله وكلمه كانت الله», with
+    //  «وكلمه» for «والكلمة», had only two words in a row and stayed a card)
+    const lap = desk();
+    lap.say('البدء بين الكلمه وكلمه كانت عند الله وكلمه كانت الله');
+    eq('John 1:1 as Google wrote it on the laptop goes up', lap.labels(), ['John 1:1']);
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -55,13 +55,14 @@
   </button>
 
   <div class="menu-wrap">
+    <!-- small: the microphone and the language, shortened (its full name is in the menu and the tooltip) -->
     <button class="tb" id="inputBtn" aria-haspopup="true" aria-expanded="false" title="What is listened to, and in which language">
       <svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg>
-      <span class="tb-trunc" id="inputName">Microphone</span><span class="tb-dim">·</span><span class="tb-dim" id="langName">Arabic + English</span>
+      <span class="tb-lang" id="langShort">AR+EN</span>
       <svg class="ic sm" aria-hidden="true"><use href="#i-down"/></svg>
     </button>
     <div class="menu" id="inputMenu" hidden>
-      <div class="menu-title">Listen to</div>
+      <div class="menu-title">Listen to<small><span id="inputName">Microphone</span> · <span id="langName">Arabic + English</span></small></div>
       <label class="menu-field"><span>The pastor's microphone, this PC's own sound, or a recording to test with</span>
         <select id="inputSel"></select>
       </label>

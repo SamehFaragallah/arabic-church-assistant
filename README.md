@@ -2,7 +2,9 @@
 
 Made by **Sameh Welson Faragallah**.
 
-Arabic Church Assistant listens to the pastor preaching in Arabic or English. When he mentions a Bible verse, quotes one, reads on into the next verse, or names a hymn from your YouTube playlists, it brings it up for the projector and the livestream.
+برنامج مجاني للكنيسة يساعد الحاضرين ومشاهدي البث المباشر على متابعة العظة والترانيم، ويخفف عمل من يدير الكمبيوتر والداتا شو. يسمع القس بالعربية أو الإنجليزية، وعندما يذكر شاهداً من الكتاب المقدس، أو يقتبس آية، أو يكمل القراءة في الآية التالية، أو يذكر ترنيمة من قوائم التشغيل على يوتيوب، يجدها البرنامج ويعرضها على الداتا شو (البروجكتور) وعلى البث المباشر، تلقائياً أو بضغطة منك. وفيه أيضاً الكتاب المقدس بترجمة فاندايك مع الإنجليزية، وكلمات أكثر من ١١ ألف ترنيمة من تسبحنا، وريموت من الموبايل. يعمل على Windows وMac، والتحميل مجاني من [آخر إصدار](https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest).
+
+Arabic Church Assistant is for churches: it helps the congregation and the livestream follow the sermon and the songs, and leaves the person at the computer much less to do. It listens to the pastor preaching in Arabic or English. When he mentions a Bible verse, quotes one, reads on into the next verse, or names a hymn from your YouTube playlists, it brings it up for the projector and the livestream.
 
 ## Download
 
@@ -12,12 +14,12 @@ There are two downloads. Both are the finished app, ready to run: nothing else h
 - **The offline edition** (about 7 GB, in parts, because GitHub takes files of up to 2 GB), under **Assets** in the [3.4.1 release](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1): everything, the speech model included, for a church without internet. Download every `…-Windows-Offline.zip.001`, `.002`, … part and the `…-Offline-Join.bat` into one folder, then double-click the `.bat`: it puts the parts together and unpacks the folder. It listens **On this PC** from the start: with an NVIDIA graphics card (6 GB or more) it keeps up with the pastor; without one it works, more slowly.
 
 1. Right-click the zip, choose **Extract All**, and put the folder where it can stay (for example in Documents). (The offline edition's `.bat` does this for you.)
-2. In the folder, double-click **Arabic Church Assistant** (the shortcut at the top of the folder). To also have its icon on the desktop and in the Start menu, double-click **`Setup.bat`** once.
+2. In the folder, double-click **Arabic Church Assistant** (at the top of the folder; it starts the app, which is in `bin`). To also have its icon on the desktop and in the Start menu, double-click **`Setup.bat`** once.
 3. Windows may say *Windows protected your PC*, because the app is new and not signed: click **More info → Run anyway**. When it asks whether the app may use the network, click **Allow** (for the phone remote, OBS and displays on other PCs).
 
 It needs Windows 10 or 11, and **Google Chrome** for Google speech (the offline edition doesn't need it). The app, its speech engine the Bibles and the song database are all inside the folder.
 
-**A folder that already has 3.4.1 to 3.4.4** can be brought up to date with the small `…-Update.zip` in the latest release: extract it into the folder (the one with `Setup.bat`) and replace the files. Settings, keys, playlists, history and the speech model stay as they are. On a PC with Intel Arc graphics, then double-click `Setup.bat` once.
+**A folder that already has 3.4.1 to 3.4.5** can be brought up to date with the small `…-Update.zip` in the latest release: extract it into the folder (the one with `Setup.bat`) and replace the files. Settings, keys, playlists, history and the speech model stay as they are. On a PC with Intel Arc graphics, then double-click `Setup.bat` once.
 
 **On a Mac:** the Mac version is a release of its own, with only the Mac's files in it: **[Arabic Church Assistant 3.4.1 for Mac](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1-mac)** (macOS 14 or newer on an Apple chip, 13.4 or newer on an Intel Mac). Google or a paid service listens; **On this PC** is for Windows PCs with an NVIDIA card or Intel Arc graphics. How it is built and signed: [macos/README.md](macos/README.md).
 
@@ -239,6 +241,7 @@ An API.Bible translation comes a whole chapter at a time (it takes no longer tha
 
 - **"The speech engine isn't installed yet"**: run `Setup.bat`. (It needs the internet, and nothing else on the PC.)
 - **"No sound is coming from …"**: the microphone is giving silence. Check that the sound desk is sending to this PC (the feed's fader, mute button and cable). The notice goes away by itself when the sound is back.
+- **A quoted verse did not go up by itself**: its card says why: Clear quotes is off (the **Automatic** menu), Hold is on, a song's words are on the screen and it is still being sung, or not enough of its words were heard clearly (then press **Show**). The log says the same, with how many of its words were heard.
 - **A verse went up that should not have**: press **Backspace** (Back). If it keeps happening, turn on **Hold**, and afterwards look at the History tab: each row says why it went up.
 - **Speech engine problem**: open **Settings → Listening**. The status and the log show what happened, and **Restart the speech engine** starts it again. It also restarts by itself.
 - **Nothing is heard**: check that the level bar moves. If the room is noisy, feed the pastor's microphone from the sound desk into this PC; that's more accurate than a microphone in the room. **Settings → Voice sensitivity** adjusts how easily speech is picked up.

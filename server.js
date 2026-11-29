@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.5';
+const VERSION = '3.4.6';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -1523,9 +1523,12 @@ const routes = {
   },
   'POST /api/card': async (req, res) => {
     const b = await readBody(req);
+    const held = b.held ? String(b.held).slice(0, 100) : undefined;      // why it stayed a card although the settings would put it up
     history('card', { label: String(b.label || '').slice(0, 100), labelEn: String(b.labelEn || '').slice(0, 100), ref: b.ref, source: String(b.source || '').slice(0, 20),
-      auto: !!b.auto, partial: !!b.partial, probable: !!b.probable, match: b.match });
-    logLine('card', `${String(b.labelEn || b.label || '').slice(0, 100)}  (${String(b.source || '').slice(0, 20)}${b.probable ? ', not sure' : ''}${b.partial ? ', from words still being said' : ''}; ${b.auto ? 'went up' : 'card only'})`);
+      auto: !!b.auto, partial: !!b.partial, probable: !!b.probable, held, match: b.match });
+    const m = b.match && typeof b.match === 'object' ? b.match : null;
+    const how = m ? `; ${+m.hits || 0} words${m.fuzzy ? ', some heard differently' : ''}${m.block ? `, ${+m.block} in a row` : ''}` : '';
+    logLine('card', `${String(b.labelEn || b.label || '').slice(0, 100)}  (${String(b.source || '').slice(0, 20)}${b.probable ? ', not sure' : ''}${b.partial ? ', from words still being said' : ''}${how}; ${b.auto ? 'went up' : 'card only' + (held ? ': ' + held : '')})`);
     const r = b.ref || {}, num = x => (Number.isInteger(x) && x > 0 ? x : null);
     if (num(r.book) && num(r.chapter)) {
       const ref = { book: num(r.book), chapter: num(r.chapter), verse: num(r.verse), verseEnd: num(r.verseEnd) };
@@ -1652,6 +1655,9 @@ const routes = {
     const before = settings;
     settings = Object.assign({}, settings, cleanSettings(body));
     try { saveSettings(settings); } catch (e) { return json(res, 500, { error: 'Could not write settings.json: ' + e.message }); }
+    // what goes on the screen by itself, as it was switched (so a service can be gone through again; never a key)
+    const turned = Object.keys(AUTO_SWITCHES).filter(k => !!before[k] !== !!settings[k]);
+    if (turned.length) logLine('settings', turned.map(k => `${AUTO_SWITCHES[k]} ${settings[k] ? 'on' : 'off'}`).join(', '));
     settingsChanged(before);
     json(res, 200, publicSettings());
   },
@@ -1973,6 +1979,11 @@ function phoneAnswer(a) {
 // permission, 29 November 2026, under the name they asked for); its songs are made into data\lyrics.json the first time
 // the app starts, and again whenever the file changes. A newer copy added in the Lyrics view (data\lyrics-source.sqlite)
 // is used instead.
+// The switches of what goes on the screen by itself (the console's Automatic menu and Settings → Detection), as the log
+// names them: written when the app starts and whenever one is turned.
+const AUTO_SWITCHES = { autoShow: 'References', autoShowQuotes: 'Clear quotes', catchQuotes: 'Look for quotes', quoteLive: 'Quotes while still being said',
+  readAlong: 'Follow the reading', navFollow: 'Spoken next verse', videoAutoPlay: 'Announced hymns', videoDetect: 'Hymn titles noticed' };
+const autoSwitchesLine = () => Object.entries(AUTO_SWITCHES).map(([k, n]) => `${n} ${settings[k] ? 'on' : 'off'}`).join(', ');
 const LYRICS_FILE = path.join(DATA, 'lyrics.json');
 const LYRICS_INFO = path.join(DATA, 'lyrics-info.json');
 const LYRICS_SOURCE = path.join(DATA, 'lyrics-source.sqlite');
@@ -2186,6 +2197,7 @@ function start() {
       history('start', { version: VERSION });
       abRead(); abWarm();                // (API.Bible's chapters kept on this PC; the first request to it made now)
       log(`Arabic Church Assistant ${VERSION} started (port ${port}).`);
+      logLine('settings', 'Automatic: ' + autoSwitchesLine());
       speech.start();
       startHttps();
       resolve({ port, url: `http://localhost:${port}` });

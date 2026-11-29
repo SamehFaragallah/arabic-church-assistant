@@ -205,6 +205,12 @@ ipcMain.handle('vf:info', () => ({ version: server.VERSION, electron: process.ve
 function fixFolderShortcut() {
   const exe = process.execPath, lnk = path.join(ROOT, 'Arabic Church Assistant.lnk'), mark = path.join(ROOT, 'bin', 'shortcut.txt');
   if (process.platform !== 'win32' || !/Arabic Church Assistant\.exe$/i.test(exe)) return;
+  // Since 3.4.6 the download has a small program at the top of the folder in its place (electron\launcher.cs), which
+  // works wherever the folder is: the shortcut an older download left beside it goes.
+  if (fs.existsSync(path.join(ROOT, 'Arabic Church Assistant.exe'))) {
+    if (fs.existsSync(lnk)) { try { fs.unlinkSync(lnk); } catch { /* in use: next time */ } }
+    return;
+  }
   try { if (!fs.existsSync(lnk) || fs.readFileSync(mark, 'utf8') === exe) return; } catch { /* not made here yet */ }
   require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
     path.join(__dirname, 'shortcut.ps1'), '-Link', lnk, '-Target', exe, '-Icon', path.join(__dirname, 'icon.ico')], { windowsHide: true }, err => {

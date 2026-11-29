@@ -993,9 +993,15 @@
   }
   const softEq = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && lev1(a, b)) ||
     (a.length === 3 && b.length === 3 && a[0] === b[0] && lev1(a, b));
-  // Lines up spoken words w with verse words v (both soft), each match worth the word's rarity.
+  // Finding a quote (FuzzyQuoteIndex) also takes a word with «و» in front where the other has none, its rest the same
+  // and three letters or more: Google writes «وكلمه» for «والكلمة» (29 Nov on the church laptop, John 1:1 then had only
+  // two words in a row). Not for following a reading: with it the screen ran a verse ahead of a reader who says "Next
+  // verse" (18 Nov, Psalm 3, replayed).
+  const quoteEq = (a, b) => softEq(a, b) || (a.length >= 4 && a[0] === 'و' && a.slice(1) === b) || (b.length >= 4 && b[0] === 'و' && b.slice(1) === a);
+  // Lines up spoken words w with verse words v (both soft), each match worth the word's rarity (eq: softEq unless said).
   // Returns {score, n (words matched), w0, w1 (span in the spoken words), v0, v1 (span in the verse)}.
-  function alignWords(w, v, weight, newFrom) {
+  function alignWords(w, v, weight, newFrom, eq) {
+    eq = eq || softEq;
     const W = w.length, V = v.length;
     const dp = new Float64Array((W + 1) * (V + 1)), cnt = new Int16Array((W + 1) * (V + 1));
     const at = (i, j) => i * (V + 1) + j;
@@ -1003,7 +1009,7 @@
       for (let j = 1; j <= V; j++) {
         let best = dp[at(i - 1, j)], c = cnt[at(i - 1, j)];
         if (dp[at(i, j - 1)] > best) { best = dp[at(i, j - 1)]; c = cnt[at(i, j - 1)]; }
-        if (softEq(w[i - 1], v[j - 1])) {
+        if (eq(w[i - 1], v[j - 1])) {
           const x = dp[at(i - 1, j - 1)] + weight(v[j - 1]);
           if (x > best) { best = x; c = cnt[at(i - 1, j - 1)] + 1; }
         }
@@ -1083,7 +1089,7 @@
       const found = [];
       for (const [id] of cands) {
         const v = this.toks[id];
-        const a = alignWords(w, v, weight, newFrom);
+        const a = alignWords(w, v, weight, newFrom, quoteEq);
         if (a.n < this.minWords || a.fresh < 3) continue;       // most of it must come from what was just said
         const dense = a.n / (a.w1 - a.w0 + 1);              // the spoken words that matched are close together
         const vdense = a.n / (a.v1 - a.v0 + 1);             // ... and so are the verse words they matched
@@ -2089,7 +2095,8 @@
       this.bible = bible; this.detector = detector; this.opts = opts || {};
       this.now = this.opts.now || (() => Date.now());
       this.current = null;            // the verse (or short range) on the screen, or the last one that was
-      this.screenType = 'clear';      // 'show' | 'video' | 'message' | 'clear'
+      this.screenType = 'clear';      // 'show' | 'video' | 'lyrics' | 'image' | 'message' | 'clear'
+      this.songAt = 0;                // when a song's words on the screen last moved on, or were heard being sung
       this.hold = false;              // Hold: cards still come, but nothing changes the screen by itself
       this.lastVerseAt = -1e15;       // when a verse was last found or shown
       this.lastCard = null;           // the newest card with a verse
@@ -2213,6 +2220,7 @@
     onScreen(type, ref, back) {
       const T = this.now(), was = this.screenType === 'show' ? this.current : null;
       this.screenType = type;
+      if (type === 'lyrics') this.songAt = T;
       if (back && was) this.undone = { book: was.book, chapter: was.chapter, verse: was.verse, t: T };
       if (type !== 'show') { if (was) this._left(was, T); this.eov = null; return; }
       this.lastVerseAt = T;
@@ -2222,6 +2230,11 @@
       if (was && refKey(was) !== key) this._left(was, T);
       this._note({ book: ref.book, chapter: ref.chapter, verse: ref.verse, verseEnd: ref.verseEnd || null, lang: ref.lang }, back ? 'back' : 'operator');
     }
+    // A song's words are on the screen and it is still being sung: its slide moved on, or the console heard its words
+    // (songHeard), in the last 90 seconds. Nothing goes up by itself over it then: a verse sung in a song is not a quote.
+    // A song left up after the singing does not hold the verses back. (29 Nov: on another PC quotes stayed cards.)
+    songHeard() { this.songAt = this.now(); }
+    _songUp(T) { return this.screenType === 'lyrics' && T - this.songAt < 90000; }
     // a card was added to the operator's list (found by the detector, or made by a search or the phone)
     noteCard(c) {
       if (c.verse != null || c.chapter != null) this.lastVerseAt = this.now();
@@ -2266,7 +2279,7 @@
       const notHymn = c => !(o && o.hymn && c.source === 'quote');
       if (late) {
         const found = this.detector.processFinal(text, T).filter(notHymn);
-        for (const c of found) this._card(c, { noAuto: true }, false);
+        for (const c of found) this._card(c, { noAuto: true, why: 'it was heard while the speech model was loading' }, false);
         return { found, followed: false };
       }
       const en = isEnglish(text), len = this._toks(text, en).length;
@@ -2279,7 +2292,7 @@
       this._opening(text);
       this._stopped(text, true);
       const followed = this._readAlong(text, true);
-      const found = this.detector.processFinal(text, T).filter(notHymn).filter(c => this._card(c, followed ? { noAuto: true } : null, false) !== false);
+      const found = this.detector.processFinal(text, T).filter(notHymn).filter(c => this._card(c, followed ? { noAuto: true, why: 'the reading was being followed' } : null, false) !== false);
       const cur = this.current;
       if (followed && cur && !cur.verseEnd && this.screenType === 'show') {
         // the same sentence was also found as a quote of the verse after it: the reader ran on, so both stay up
@@ -2352,7 +2365,7 @@
     _quoteLive(text, seg) {
       const s = this.settings, T = this.now(), was = this.liveQ;
       this.liveQ = null;
-      if (s.quoteLive === false || !s.autoShowQuotes || this.hold || this.screenType === 'video' || this.screenType === 'lyrics') return;
+      if (s.quoteLive === false || !s.autoShowQuotes || this.hold || this.screenType === 'video' || this._songUp(T)) return;
       const f = this.detector.quoteLive(text, T);
       if (!f) return;
       const q = f.q, key = `${q.book}:${q.chapter}:${q.verse}`, sg = seg == null ? null : seg;
@@ -2407,16 +2420,29 @@
       //     («في البدء خلق الله السماء والأرض»), nearly all of them said just now, and no other verse fits as well;
       //     or five said in one stretch in the verse's order («الله العالم حتى … ابنه الوحيد»), see _clear.
       const strong = this._clear(m, !(c.alsoIn && c.alsoIn.length));
-      let auto = ['reference', 'context', 'next', 'prev'].includes(c.source) ? !!s.autoShow
-        : c.source === 'quote' ? !!(s.autoShowQuotes && strong && !(s.cardOnly || []).includes(`${c.book}:${c.chapter}:${c.verse}`))
+      const wanted = ['reference', 'context', 'next', 'prev'].includes(c.source) ? !!s.autoShow
+        : c.source === 'quote' ? !!s.autoShowQuotes
         : c.source === 'phrase' ? !!(s.autoShowQuotes && !c.cardOnly) : false;
-      if ((opts && opts.noAuto) || c.verse == null || c.probable || this.hold || this.screenType === 'video' || this.screenType === 'lyrics') auto = false;
+      // held: why a card that the settings would put up stays a card (said on the card and in the log); and a clear quote
+      // or a reference while its switch is off says so (29 Nov: the laptop's quotes stayed cards, the switch off then)
+      let held = c.verse == null || c.probable ? null
+        : !wanted ? (c.source === 'quote' && strong && !(s.cardOnly || []).includes(`${c.book}:${c.chapter}:${c.verse}`) ? 'Clear quotes is off (the Automatic menu)'
+          : c.source === 'reference' && !s.autoShow ? 'References is off (the Automatic menu)' : null)
+        : c.source === 'quote' && (s.cardOnly || []).includes(`${c.book}:${c.chapter}:${c.verse}`) ? 'it is set to Card only'
+        : c.source === 'quote' && !strong ? (c.alsoIn && c.alsoIn.length ? 'other verses have the same words' : 'not enough of its words were heard clearly')
+        : this.hold ? 'Hold is on'
+        : this.screenType === 'video' ? 'a video is on the screen'
+        : this._songUp(T) ? "a song's words are on the screen"
+        : opts && opts.noAuto ? (opts.why || 'not now')
+        : null;
+      // (a place not heard clearly never goes up by itself: its card says so already)
+      let auto = wanted && c.verse != null && !c.probable && !held;
       const here = cur && cur.book === c.book && cur.chapter === c.chapter;
       // While a reading is being followed (see _reading; the screen moved on with the reader in the last 15 seconds) a
       // quote of a verse somewhere else has to be plain to pull the screen away: six words in a row, word for word. Less
       // makes a card. (18 Nov: John 3:24 read in a wording this PC does not have, "This was before John was put in
       // prison", put Mark 1:14 up in the middle of the reading.)
-      if (auto && c.source === 'quote' && cur && !here && T - this.lastFollowAt < 15000 && !(m && !m.fuzzy && m.hits >= 4) && this._reading()) auto = false;
+      if (auto && c.source === 'quote' && cur && !here && T - this.lastFollowAt < 15000 && !(m && !m.fuzzy && m.hits >= 4) && this._reading()) { auto = false; held = 'a reading is being followed'; }
       // A set prayer whose passage is on the screen already, further on: the people are there, so the screen stays.
       // (28 Nov: the Lord's Prayer was followed to Matthew 6:11-12 by its words, then the finished sentence was known
       //  as the prayer and the screen went back to 6:9 while they were saying 6:13.)
@@ -2433,7 +2459,7 @@
       const late = auto && c.source === 'quote' && here && c.verse < cur.verse && cur.verse - c.verse <= 2 && T - this.lastFollowAt < 20000;
       if (opts && opts.live && (!auto || late)) return false;       // (from words still being said: on the screen, or nothing yet)
       this.noteCard(c);
-      if (late) auto = false;
+      if (late) { auto = false; held = 'the reading is past it already'; }
       const end = here ? (cur.verseEnd || cur.verse) : null, last = this.shows[this.shows.length - 1];
       // a quote of another verse of the chapter on screen, in words that also begin the verse after the one on screen
       // ("So I prophesied as I was commanded" is Ezekiel 37:7, and the start of 37:10): the reader is going on, not back
@@ -2445,7 +2471,7 @@
         this.show(n, 'read-along');
         return;
       }
-      if (this.opts.card && !c.grown) this.opts.card(c, { partial: !!partial, auto });
+      if (this.opts.card && !c.grown) this.opts.card(c, { partial: !!partial, auto, held: auto ? null : held });
       if (!auto) return;
       // The words have gone on into the verse after it already: that one goes up with it, and what was skipped stays off.
       // (28 Nov, the Lord's Prayer said together: 6:12 was known at «للمذنبين إلينا» while «ولا تدخلنا في تجربة لكن» was
@@ -2518,7 +2544,7 @@
         this.noteCard(c);
         if (this.opts.card) this.opts.card(c, { partial: false, auto: true });
         this.show(c, 'spoken-' + dir);
-      } else this._card(c, follow || s.navFollow === false ? { noAuto: true } : null, false);
+      } else this._card(c, follow || s.navFollow === false ? { noAuto: true, why: 'a spoken "next verse" is not followed (Settings)' } : null, false);
     }
 
     // In a reading the screen moves on as each verse ends. A reading is:
@@ -2712,7 +2738,7 @@
       if (T - a.t > 60000) { this.armed = null; return false; }
       const cur = this.screenType === 'show' ? this.current : null;
       if (cur && cur.book === a.book && cur.chapter === a.chapter) { this.armed = null; return false; }
-      if (this.hold || this.screenType === 'video' || this.screenType === 'lyrics' || (!isEnglish(text) && !(fi && fi.ready))) return false;
+      if (this.hold || this.screenType === 'video' || this._songUp(T) || (!isEnglish(text) && !(fi && fi.ready))) return false;
       // (in Arabic, or in English with the translations on this PC: "The hand of the Lord was upon me")
       const en = isEnglish(text), words = this._toks(text, en).slice(-30);
       if (words.length < 3) return false;
@@ -2739,6 +2765,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, splitTitle, BOOKS, version: '3.4.5',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, splitTitle, BOOKS, version: '3.4.6',
   };
 });

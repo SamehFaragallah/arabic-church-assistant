@@ -281,6 +281,8 @@
     if (c.source === 'quote' && c.match && c.match.fuzzy) note.textContent = 'Heard with a few words different: check it is the right verse.';
     if (c.probable) note.textContent = 'The book or chapter was not heard clearly: check it is the right place. It never goes on screen by itself.';
     if (c.source === 'phrase') note.textContent = 'A set prayer (Settings → Set prayers)' + (c.cardOnly ? ': it never goes on screen by itself.' : '.');
+    // why it did not go up by itself, when the settings would have put it up (Hold, a song on the screen, not clear …)
+    if (info && info.held) note.textContent = (note.textContent ? note.textContent + ' ' : '') + `Not put on screen by itself: ${info.held}.`;
     // "Card only": quoted words never put this verse on screen by themselves (a line said every week)
     const never = el.querySelector('.btn-never');
     if (never && c.source === 'quote' && c.verse != null) {
@@ -325,7 +327,8 @@
     // the record of the service (data\history): what was found, and whether it went up by itself
     if (info && 'auto' in info) {
       api.post('/api/card', { label: c.label, labelEn: c.labelEn, ref: { book: c.book, chapter: c.chapter, verse: c.verse, verseEnd: c.verseEnd || null }, source: c.source,
-        auto: !!info.auto, partial: !!info.partial, probable: !!c.probable, match: c.match ? { hits: c.match.hits, fuzzy: !!c.match.fuzzy, fresh: c.match.fresh } : undefined }).catch(() => {});
+        auto: !!info.auto, partial: !!info.partial, probable: !!c.probable, held: info.held || undefined,
+        match: c.match ? { hits: c.match.hits, fuzzy: !!c.match.fuzzy, fresh: c.match.fresh, block: c.match.block, coverage: c.match.coverage } : undefined }).catch(() => {});
     }
   }
 
@@ -1212,9 +1215,14 @@
       sel.dataset.sig = JSON.stringify(opts);
     }
     if (document.activeElement !== sel) { sel.value = value; if (sel.value !== value) sel.value = opts[0].v; }
-    // its name on the button in the top bar
+    // its name at the top of the menu, and in the button's tooltip
     const cur = opts.find(o => o.v === sel.value) || opts[0];
     $('#inputName').textContent = cur.v === 'mic:' ? cur.t.replace(/ \(.*$/, '') : cur.t;
+    inputTitle();
+  }
+  // the microphone button is small (a microphone and «AR+EN»): its tooltip says it all
+  function inputTitle() {
+    $('#inputBtn').title = `Listening to: ${$('#inputName').textContent}, in ${$('#langName').textContent}. Click to change.`;
   }
   async function onInputChange(e) {
     const v = e.target.value;
@@ -1296,11 +1304,14 @@
 
   // ================================================================ wiring
   const LANG_NAME = { auto: 'Arabic + English', ar: 'Arabic', en: 'English' };
+  const LANG_SHORT = { auto: 'AR+EN', ar: 'AR', en: 'EN' };
   const AUTO_BOXES = ['#autoShow', '#autoShowQuotes', '#quoteToggle', '#readAlong', '#videoAutoPlay'];
   function syncControls() {
     const lang = settings.listenLang || 'auto';
     document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
     $('#langName').textContent = LANG_NAME[lang] || LANG_NAME.auto;
+    $('#langShort').textContent = LANG_SHORT[lang] || LANG_SHORT.auto;
+    inputTitle();
     $('#autoShow').checked = !!settings.autoShow;
     $('#autoShowQuotes').checked = !!settings.autoShowQuotes;
     $('#quoteToggle').checked = !!settings.catchQuotes;
@@ -1680,6 +1691,7 @@
     const s = lyrics.songs[q.book];
     if (!s) return;
     if (lyOnScreen && lyOnScreen.id === s.id) {          // its words are up: on to the slide being sung
+      if (director) director.songHeard();                // (it is still being sung: verses stay cards meanwhile)
       if (hold) return;
       const slides = songSlides(s), cur = lyOnScreen.slide;
       if (slides[cur] && slides[cur].src === q.chapter) return;

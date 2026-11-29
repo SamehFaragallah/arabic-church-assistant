@@ -134,6 +134,7 @@ body.console { height: 100vh; overflow: hidden; }
 .tb[aria-expanded=true] { border-color: var(--gold-line); }
 .tb-dim { color: var(--muted); }
 .tb-trunc { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.tb-lang { font-size: 11.5px; font-weight: 600; letter-spacing: .03em; color: var(--soft); }
 .tb-count { font-size: 11px; color: var(--soft); background: #23262b; padding: 1px 6px; border-radius: 3px; }
 .tb-count:empty { display: none; }
 .tb kbd { margin-left: 2px; }
@@ -482,7 +483,7 @@ body.holding .live-pill::after { content: 'Hold'; margin-left: 4px; padding: 0 5
 
 /* ---------- search everything (the top bar): song lyrics, the Bible, our videos, YouTube */
 .top-search { position: relative; flex: 1; display: flex; justify-content: center; min-width: 220px; }
-.gs-box { width: 100%; max-width: 560px; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--line-2); background: #0f1012;
+.gs-box { width: 100%; max-width: 720px; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--line-2); background: #0f1012;
           border-radius: var(--r); color: var(--muted); }
 .gs-box:focus-within { border-color: var(--gold); }
 .gs-box input { flex: 1; min-width: 0; border: 0 !important; background: transparent !important; padding: 0 !important; color: var(--text); font: 15px var(--uiar); }
