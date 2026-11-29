@@ -27,7 +27,7 @@ const UPLOAD_DIR = path.join(DATA, 'uploads');
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -403,6 +403,13 @@ const sameScreen = (a, b) => a.type === b.type && (a.type === 'clear' || (a.type
 function setScreen(next, why) {
   const same = sameScreen(screen, next);
   if (same && next.type === 'clear') return;
+  // the same picture, zoomed in or moved, or the next slide of the same song: changed where it is (Back and the history
+  // do not keep every step of that)
+  if ((next.type === 'image' && screen.type === 'image' && screen.image.name === next.image.name) ||
+      (next.type === 'lyrics' && screen.type === 'lyrics' && screen.song.id === next.song.id)) {
+    screen = Object.assign({}, next, { at: Date.now() });
+    return broadcast('screen', screen);
+  }
   // API.Bible's text going on the screen (or its English coming to a verse that is up): a view, reported to them
   if (next.type === 'show' && next.fumsToken && (!same || screen.fumsToken !== next.fumsToken)) fumsReport(next.fumsToken);
   if (!same && screen.type !== 'video') { screenStack.push(screen); if (screenStack.length > 10) screenStack.shift(); }
@@ -415,9 +422,12 @@ function recordScreen(why) {
   if (s.type === 'show') history('shown', { label: s.label, labelEn: s.labelEn, ref: s.ref, why });
   else if (s.type === 'message') history('message', { title: s.title, text: s.text, why });
   else if (s.type === 'video') history('video', { id: s.video.id, title: s.video.title, why });
+  else if (s.type === 'image') history('image', { name: s.image.name, why });
+  else if (s.type === 'lyrics') history('song', { id: s.song.id, title: s.song.title, why });
   else history('clear', { why });
   logLine('screen', (s.type === 'show' ? s.labelEn || s.label : s.type === 'message' ? 'message: ' + (s.title || String(s.text || '').slice(0, 40))
-    : s.type === 'video' ? 'video: ' + s.video.title : 'cleared') + (why ? `  (${why})` : ''));
+    : s.type === 'video' ? 'video: ' + s.video.title : s.type === 'image' ? 'picture: ' + s.image.name : s.type === 'lyrics' ? 'song: ' + s.song.title
+    : 'cleared') + (why ? `  (${why})` : ''));
 }
 // Back: the screen from before comes back (the wrong one is not kept)
 function screenBack() {
@@ -1016,7 +1026,14 @@ async function fetchVideoTitle(videoId) {
   return { id: videoId, title: j.title || videoId, duration: '' };
 }
 // Searches YouTube the way its own page does (no API key): the results are in the page's data.
+// (YouTube sometimes answers with a page that has no results in it: then it is asked once more)
 async function youtubeSearch(q) {
+  const first = await youtubeSearchOnce(q);
+  if (first.length) return first;
+  await new Promise(r => setTimeout(r, 400));
+  return youtubeSearchOnce(q);
+}
+async function youtubeSearchOnce(q) {
   const headers = { 'User-Agent': UA, 'Accept-Language': 'ar,en;q=0.8', Cookie: 'CONSENT=YES+1; SOCS=CAI' };
   const res = await fetchWithTimeout(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAQ%253D%253D`, 20000, { headers });
   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1056,7 +1073,7 @@ async function addToLibrary(url) {
     return entry;
   }
   const vid = videoIdFrom(url);
-  if (!vid) throw new Error(channelLinkFrom(url) ? 'That is a channel. Your playlists take a playlist or a video: for every video of a channel, use “＋ Song database”.'
+  if (!vid) throw new Error(channelLinkFrom(url) ? 'That is a channel. Your playlists take a playlist or a video: for every video of a channel, use “Add to the video database” (Videos → Playlists and channels).'
     : 'That isn\'t a YouTube playlist or video link. Copy the link from the address bar or the Share button.');
   const v = await fetchVideoTitle(vid);
   let singles = videoLib.playlists.find(p => p.id === 'singles');
@@ -1087,7 +1104,7 @@ async function refreshLibrary(onlyStale) {
 }
 
 // =====================================================================================
-// The song database: every title of whole playlists and channels (thousands of hymns), read from YouTube once and kept
+// The video database: every title of whole playlists and channels (thousands of hymns), read from YouTube once and kept
 // in data\songs.json, so finding one takes no trip to YouTube. Nothing in it plays by itself: when a hymn is announced
 // that is not in the playlists above, the console lists what the database has by that name, and the Videos tab
 // searches it as you type. A video's link is https://www.youtube.com/watch?v=<its id>.
@@ -1493,7 +1510,7 @@ const routes = {
   // Hold: nothing goes on the screen by itself (every console follows it)
   'POST /api/hold': async (req, res) => { const b = await readBody(req); setHold(!!b.on, 'operator'); json(res, 200, { hold }); },
   // a console found a verse (the record of the service: what was found, and whether it went up by itself)
-  // a hymn was heard: from the playlists (and whether it started by itself), or looked up in the song database
+  // a hymn was heard: from the playlists (and whether it started by itself), or looked up in the video database
   'POST /api/hymn': async (req, res) => {
     const b = await readBody(req);
     const t = String(b.title || '').slice(0, 120), heard = String(b.heard || '').slice(0, 80), how = String(b.how || '').slice(0, 12);
@@ -1501,7 +1518,7 @@ const routes = {
     if (b.mine && b.id) addFound({ k: 'song', key: 's:' + String(b.id).slice(0, 20), id: String(b.id).slice(0, 20), title: t, played: !!b.played });
     else if (!b.mine && cleanSongs(b.songs).length) addFound({ k: 'songs', key: 'h:' + heard, heard, how, songs: cleanSongs(b.songs) });
     logLine('hymn', b.mine ? `${t}  (heard “${heard}”; ${how}; ${b.played ? 'played by itself' : 'card only'})`
-      : `“${heard}”  (${how}; not in the playlists; song database: ${+b.found ? (+b.found) + ' found, first: ' + t : 'nothing'})`);
+      : `“${heard}”  (${how}; not in the playlists; video database: ${+b.found ? (+b.found) + ' found, first: ' + t : 'nothing'})`);
     json(res, 200, { ok: true });
   },
   'POST /api/card': async (req, res) => {
@@ -1554,6 +1571,98 @@ const routes = {
     json(res, 200, { ok: true });
   },
   'GET /api/state': (req, res) => json(res, 200, screen),
+  // ---- pictures to show (data\images): added on the console by choosing, dropping or pasting them
+  'GET /api/images': (req, res) => json(res, 200, { images: listImages() }),
+  'POST /api/images': (req, res) => {
+    const raw = decodeURIComponent(String(req.headers['x-file-name'] || 'picture'));
+    let ext = path.extname(raw).toLowerCase();
+    if (!IMAGE_EXT.has(ext)) ext = IMAGE_TYPES[String(req.headers['content-type'] || '').split(';')[0].trim()] || '';
+    if (!ext) { req.resume(); return json(res, 400, { error: 'Only pictures can be added: PNG, JPG, GIF, WebP or BMP.' }); }
+    const base = path.basename(raw, path.extname(raw)).replace(/[^\w\-. ()؀-ۿ]/g, '_').trim().slice(0, 80) || 'picture';
+    fs.mkdirSync(IMAGE_DIR, { recursive: true });
+    let name = base + ext;
+    for (let k = 2; fs.existsSync(path.join(IMAGE_DIR, name)); k++) name = `${base} (${k})${ext}`;
+    const dest = path.join(IMAGE_DIR, name), out = fs.createWriteStream(dest);
+    let size = 0, refused = false;
+    req.on('data', d => {
+      size += d.length;
+      if (size > 40e6 && !refused) { refused = true; req.unpipe(out); out.destroy(); fs.unlink(dest, () => {}); json(res, 413, { error: 'That picture is too large (over 40 MB).' }); }
+    });
+    req.pipe(out);
+    out.on('finish', () => {
+      if (refused) return;
+      logLine('app', `Picture added: ${name}`);
+      broadcast('images', { images: listImages() });
+      json(res, 200, { name });
+    });
+    out.on('error', e => { if (!refused) json(res, 500, { error: e.message }); });
+  },
+  'POST /api/images/remove': async (req, res) => {
+    const name = imageName((await readBody(req)).name);
+    if (!name) return json(res, 404, { error: 'That picture is not there.' });
+    if (screen.type === 'image' && screen.image.name === name) setScreen({ type: 'clear' }, 'operator');
+    try { fs.unlinkSync(path.join(IMAGE_DIR, name)); } catch (e) { return json(res, 500, { error: e.message }); }
+    broadcast('images', { images: listImages() });
+    json(res, 200, { ok: true });
+  },
+  // ---- song lyrics (data\lyrics.json, made from a Tasbe7na song database by engine\lyrics_import.py; the church's own:
+  // never in the code or the download)
+  'GET /api/lyrics/status': (req, res) => json(res, 200, { have: fs.existsSync(LYRICS_FILE), info: lyricsInfo(), importing: lyricsImporting }),
+  'GET /api/lyrics': (req, res) => (fs.existsSync(LYRICS_FILE) ? sendFile(res, LYRICS_FILE, 'no-cache') : json(res, 404, { error: 'No song database has been added yet.' })),
+  'POST /api/lyrics/import': (req, res) => {
+    if (lyricsImporting) { req.resume(); return json(res, 409, { error: 'A song database is being added already.' }); }
+    const name = path.basename(decodeURIComponent(String(req.headers['x-file-name'] || 'songs.sqlite'))).slice(0, 120);
+    const src = path.join(DATA, 'lyrics-source.sqlite');
+    fs.mkdirSync(DATA, { recursive: true });
+    const out = fs.createWriteStream(src);
+    let size = 0, refused = false;
+    req.on('data', d => {
+      size += d.length;
+      if (size > 800e6 && !refused) { refused = true; req.unpipe(out); out.destroy(); json(res, 413, { error: 'That file is too large to be a song database.' }); }
+    });
+    req.pipe(out);
+    out.on('error', e => { if (!refused) json(res, 500, { error: e.message }); });
+    out.on('finish', () => {
+      if (refused) return;
+      lyricsImporting = true;
+      const py = require('./speech').enginePython(path.join(ROOT, 'engine')).exe;
+      execFile(py, ['-I', path.join(ROOT, 'engine', 'lyrics_import.py'), src, LYRICS_FILE],
+        { windowsHide: true, timeout: 300000, maxBuffer: 4e6, env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }) }, (err, stdout, stderr) => {
+          lyricsImporting = false;
+          let r = null;
+          try { r = JSON.parse(String(stdout).trim().split('\n').pop()); } catch { /* the error below */ }
+          if (err || !r || !r.ok) {
+            const why = String(stderr || '').trim().split('\n').pop() || (err && err.message) || 'it could not be read';
+            logLine('app', 'Song database not added: ' + why);
+            return json(res, 400, { error: why });
+          }
+          const info = { count: r.count, source: name, imported: Date.now() };
+          try { fs.writeFileSync(LYRICS_INFO, JSON.stringify(info)); } catch { /* the count is shown from the file itself then */ }
+          logLine('app', `Song database added: ${name}, ${r.count} songs`);
+          broadcast('lyrics', info);
+          json(res, 200, info);
+        });
+    });
+  },
+  // the words of a song on the screen, a slide at a time (the console sends the slide's lines)
+  'POST /api/lyrics/show': async (req, res) => {
+    const b = await readBody(req);
+    const lines = (Array.isArray(b.lines) ? b.lines : []).map(x => String(x).slice(0, 300)).filter(Boolean).slice(0, 12);
+    if (!lines.length) return json(res, 400, { error: 'No words to show.' });
+    setScreen({ type: 'lyrics', song: { id: b.id, title: String(b.title || '').slice(0, 200), slide: Math.max(0, +b.slide || 0), total: Math.max(0, +b.total || 0),
+      tag: String(b.tag || '').slice(0, 40), lines } }, String(b.why || 'operator').slice(0, 30));
+    json(res, 200, { ok: true });
+  },
+  // a picture on the screen: whole (zoom 1), or zoomed in on a part of it (x, y: where the middle of the screen is on the
+  // picture, 0 to 1 across and down)
+  'POST /api/image': async (req, res) => {
+    const b = await readBody(req);
+    const name = imageName(b.name);
+    if (!name) return json(res, 404, { error: 'That picture is not there.' });
+    const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+    setScreen({ type: 'image', image: { name, url: '/images/' + encodeURIComponent(name), zoom: num(b.zoom, 1, 8, 1), x: num(b.x, 0, 1, 0.5), y: num(b.y, 0, 1, 0.5) } }, 'operator');
+    json(res, 200, { ok: true });
+  },
   'GET /api/settings': (req, res) => json(res, 200, publicSettings()),
   'POST /api/settings': async (req, res) => {
     const body = await readBody(req);
@@ -1679,7 +1788,7 @@ const routes = {
         plan = { items: plan.items.concat([{ kind: 'video', id, title: String(b.title || '').slice(0, 300), text: '', label: '', labelEn: '', book: 0, chapter: 0, verse: null, verseEnd: null }]), updated: Date.now() };
         savePlan(); broadcast('plan', plan);
       }
-    } else if (action === 'find-songs') {           // the phone's song search: your playlists first, then the song database
+    } else if (action === 'find-songs') {           // the phone's song search: your playlists first, then the video database
       const q = String(b.q || '').trim().slice(0, 100);
       const VE = require('./public/engine.js'), nq = VE.normalize(q), mine = [];
       if (nq) for (const p of videoLib.playlists) for (const v of p.videos || []) if (VE.normalize(v.title).includes(nq) && !mine.some(x => x.id === v.id)) mine.push({ id: v.id, title: v.title, duration: v.duration || '', mine: true });
@@ -1790,7 +1899,7 @@ const routes = {
     json(res, 200, { ok: true });
   },
   'POST /api/videos/refresh': async (req, res) => { await refreshLibrary(false); json(res, 200, publicLibrary()); },
-  // ---- the song database (data\songs.json)
+  // ---- the video database (data\songs.json)
   'GET /api/songs': (req, res) => json(res, 200, publicSongs()),
   'POST /api/songs/add': async (req, res) => {
     const b = await readBody(req);
@@ -1877,6 +1986,29 @@ function phoneAnswer(a) {
   if (a.verse) out.verse = a.verse;
   return out;
 }
+// the song database's words (see 'POST /api/lyrics/import')
+const LYRICS_FILE = path.join(DATA, 'lyrics.json');
+const LYRICS_INFO = path.join(DATA, 'lyrics-info.json');
+let lyricsImporting = false;
+function lyricsInfo() {
+  try { return JSON.parse(fs.readFileSync(LYRICS_INFO, 'utf8')); } catch { return fs.existsSync(LYRICS_FILE) ? { count: null } : null; }
+}
+// pictures to show, kept on this PC (the church's own: never in the download)
+const IMAGE_DIR = path.join(DATA, 'images');
+const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp']);
+const IMAGE_TYPES = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/bmp': '.bmp' };
+function listImages() {
+  try {
+    return fs.readdirSync(IMAGE_DIR).filter(f => IMAGE_EXT.has(path.extname(f).toLowerCase()))
+      .map(f => { const st = fs.statSync(path.join(IMAGE_DIR, f)); return { name: f, size: st.size, added: Math.round(st.mtimeMs) }; })
+      .sort((a, b) => b.added - a.added);
+  } catch { return []; }
+}
+// a picture's name as given, if it is one of them (never a path elsewhere)
+function imageName(n) {
+  const b = path.basename(String(n || ''));
+  return b && IMAGE_EXT.has(path.extname(b).toLowerCase()) && fs.existsSync(path.join(IMAGE_DIR, b)) ? b : null;
+}
 const PHRASES_FILE = path.join(DATA, 'phrases.json');
 function loadPhrases() {
   const VE = require('./public/engine.js');
@@ -1917,6 +2049,13 @@ const server = http.createServer(async (req, res) => {
     if (ff) {
       const f = path.join(FONT_DIR, 'files', ff[1]);
       if (fs.existsSync(f)) return sendFile(res, f, 'max-age=31536000');
+      res.writeHead(404); return res.end();
+    }
+    const im = p.match(/^\/images\/([^/]+)$/);
+    if (im) {
+      let name = null;
+      try { name = imageName(decodeURIComponent(im[1])); } catch { /* a bad name */ }
+      if (name) return sendFile(res, path.join(IMAGE_DIR, name), 'no-cache');
       res.writeHead(404); return res.end();
     }
     const file = PAGES[p] || p;

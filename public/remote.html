@@ -332,10 +332,10 @@
     <!-- while the search is being typed: words most hymn searches need, put in where the cursor is -->
     <div class="ytwords" id="ytWords" hidden><button type="button" data-w="ترنيمه">ترنيمه</button><button type="button" data-w="كلمه ولحن">كلمه ولحن</button></div>
     <div class="list" id="ytList"></div>
-    <h2>Your videos and the song database</h2>
-    <input id="filter" dir="auto" placeholder="Find a hymn: your playlists and the song database…">
+    <h2>Your playlists and the video database</h2>
+    <input id="filter" dir="auto" placeholder="Find a hymn: your playlists and the video database…">
     <div class="list" id="libList"></div>
-    <h2 id="dbHead" hidden>From the song database</h2>
+    <h2 id="dbHead" hidden>From the video database</h2>
     <div class="list" id="dbList"></div>
   </main>
   <!-- Previous / Next, pinned to the bottom of the phone (Screen tab) -->
@@ -518,7 +518,7 @@
           const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = '▶ Play'; b.onclick = () => play(f.id, f.title); acts.appendChild(b);
         } else if (f.k === 'songs') {
           row.querySelector('b').textContent = '🎵 «' + f.heard + '»';
-          row.querySelector('small').textContent = (f.how === 'phone' ? 'Asked for on the phone' : 'Hymn announced') + ' · not in your playlists · the song database has:';
+          row.querySelector('small').textContent = (f.how === 'phone' ? 'Asked for on the phone' : 'Hymn announced') + ' · not in your playlists · the video database has:';
           const songs = document.createElement('div'); songs.className = 'songs';
           for (const s of f.songs.slice(0, 3)) songs.appendChild(songRow(s));
           row.appendChild(songs);
@@ -534,7 +534,7 @@
   }
   $('#foundMore').onclick = () => { foundAll = !foundAll; foundSig = ''; act('state'); };
 
-  // what a spoken or typed command found: songs to choose from (the song database), or a verse to show
+  // what a spoken or typed command found: songs to choose from (the video database), or a verse to show
   function showCmdResult(j) {
     const out = $('#cmdOut'); out.innerHTML = '';
     if (!j) return;
@@ -631,7 +631,7 @@
     for (const v of library.filter(v => !f || norm(v.title).includes(f)).slice(0, 80)) box.appendChild(itemRow(v));
     if (!box.children.length) box.innerHTML = '<div class="empty">' + (f ? 'Not in your playlists.' : 'No videos yet.') + '</div>';
   }
-  // the song database (the hymns of whole channels and playlists): looked up on the PC as the words are typed
+  // the video database (the hymns of whole channels and playlists): looked up on the PC as the words are typed
   let dbTimer = null, dbAsked = '';
   async function findInDatabase() {
     const q = $('#filter').value.trim();
@@ -644,7 +644,7 @@
     const box = $('#dbList'); box.innerHTML = '';
     for (const s of more.slice(0, 40)) box.appendChild(itemRow(s, { canSave: true }));
     $('#dbHead').hidden = !more.length;
-    $('#dbHead').textContent = `From the song database (${more.length})`;
+    $('#dbHead').textContent = `From the video database (${more.length})`;
   }
   $('#filter').oninput = () => { renderLibrary(); clearTimeout(dbTimer); dbTimer = setTimeout(findInDatabase, 350); };
   function ytX() { $('#ytClear').hidden = !($('#yt').value || ytResults); }   // the ✕ shows while there is something to clear

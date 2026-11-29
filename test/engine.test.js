@@ -326,7 +326,7 @@ eq('is english', [VE.isEnglish('he became sin for us'), VE.isEnglish('يوحنا
   eq('everyday: «بفضل النعمة احنا خلصنا»', hit('النهارده هنتكلم عن النعمة وبفضل النعمة احنا خلصنا'), []);
 }
 
-// ---- the song database (thousands of titles: asked only when a hymn is announced, and by the search box)
+// ---- the video database (thousands of titles: asked only when a hymn is announced, and by the search box)
 {
   const K = '- ترانيم كلمة ولحن', P = ' | توزيع بولس باسيلى';
   const titles = ['مالي سواك يا سيدي' + K, 'موسيقى ترنيمة مالى سواك (مع إعادات اضافية)' + P, 'مالي غيرك ألجأ ليه' + K, 'أيها الفخاري الأعظم' + K, 'علمني أنتظرك يا رب' + K,

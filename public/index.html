@@ -8,236 +8,463 @@
 <script src="fonts.js"></script>
 <script>VF_loadCss('ui'); VF_loadCss('naskh');</script>
 </head>
-<body>
-<header class="bar">
-  <div class="brand">
-    <span class="brand-mark">✦</span>
-    <div class="brand-text">
-      <div class="brand-title">Arabic Church Assistant <span class="brand-by">by Sameh Welson Faragallah</span></div>
-      <div class="brand-sub" id="status">Loading…</div>
+<body class="console">
+<!-- the icons (stroke drawings), used by <svg><use href="#i-…"></svg> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></symbol>
+  <symbol id="i-hold" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 15V9M14 15V9"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M21 14v7H3V3h7"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h10M4 18h7"/><circle cx="18" cy="17" r="2.5"/><path d="M20.5 17V10"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M10 12l5 3-5 3z"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="top-brand">
+    <span class="mark" aria-hidden="true">ع</span>
+    <span class="top-name">Arabic Church Assistant</span>
+  </div>
+  <span class="top-sep" aria-hidden="true"></span>
+
+  <button id="listenBtn" class="tb listen" disabled title="Start or stop listening (L)">
+    <span class="dot" aria-hidden="true"></span><span id="listenLabel">Start listening</span>
+    <span class="lvl" title="Input level: it should move when someone speaks; green while a voice is heard"><span class="meter-fill" id="meterFill"></span></span>
+  </button>
+
+  <div class="menu-wrap">
+    <button class="tb" id="inputBtn" aria-haspopup="true" aria-expanded="false" title="What is listened to, and in which language">
+      <svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg>
+      <span class="tb-trunc" id="inputName">Microphone</span><span class="tb-dim">·</span><span class="tb-dim" id="langName">Arabic + English</span>
+      <svg class="ic sm" aria-hidden="true"><use href="#i-down"/></svg>
+    </button>
+    <div class="menu" id="inputMenu" hidden>
+      <div class="menu-title">Listen to</div>
+      <label class="menu-field"><span>The pastor's microphone, this PC's own sound, or a recording to test with</span>
+        <select id="inputSel"></select>
+      </label>
+      <div class="menu-field"><span>Language</span>
+        <div class="choose choose-full" id="langSeg" role="group" aria-label="Language">
+          <button type="button" data-lang="auto">Arabic + English</button><button type="button" data-lang="ar">Arabic</button><button type="button" data-lang="en">English</button>
+        </div>
+      </div>
+      <div class="menu-foot">Speech recognition: <span id="engineName">…</span> · <a href="/settings#speech" target="vf-settings">change in Settings</a></div>
     </div>
   </div>
 
-  <div class="bar-controls">
-    <button id="listenBtn" class="btn btn-listen" disabled title="Start / stop listening (L)">
-      <span class="dot"></span><span id="listenLabel">Start listening</span>
+  <div class="menu-wrap">
+    <button class="tb" id="autoBtn" aria-haspopup="true" aria-expanded="false" title="What goes on screen without a click">
+      <svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg>Automatic<span class="tb-count" id="autoCount"></span>
+      <svg class="ic sm" aria-hidden="true"><use href="#i-down"/></svg>
     </button>
+    <div class="menu" id="autoMenu" hidden>
+      <div class="menu-title">Automatic<small>What goes on screen without a click</small></div>
+      <label class="check"><input type="checkbox" id="autoShow"><span><b>References</b><small>A verse named aloud, «يوحنا ٣: ١٦», goes up</small></span></label>
+      <label class="check"><input type="checkbox" id="autoShowQuotes"><span><b>Clear quotes</b><small>A verse quoted without its reference goes up when it is plain</small></span></label>
+      <label class="check"><input type="checkbox" id="quoteToggle"><span><b>Look for quotes</b><small>Verses quoted without a reference are found and listed</small></span></label>
+      <label class="check"><input type="checkbox" id="readAlong"><span><b>Follow the reading</b><small>The next verse goes up as it is read</small></span></label>
+      <label class="check"><input type="checkbox" id="videoAutoPlay"><span><b>Announced hymns</b><small>A hymn from our playlists plays when it is announced</small></span></label>
+      <div class="menu-foot"><kbd>H</kbd> Hold stops all of these until it is turned off.</div>
+    </div>
+  </div>
 
-    <div class="input-picker">
-      <label class="field">
-        <span>Listen to</span>
-        <select id="inputSel" title="The pastor's microphone, this PC's own sound, or a recording to test with"></select>
-      </label>
-      <div class="meter" title="Input level: it should move when someone speaks. It turns green while the speech detector hears a voice.">
-        <div class="meter-fill" id="meterFill"></div>
+  <label class="tb hold" title="Hold (H): verses are still found and listed, but nothing goes on screen by itself until you turn this off">
+    <input type="checkbox" id="holdToggle">
+    <svg class="ic" aria-hidden="true"><use href="#i-hold"/></svg>Hold<kbd>H</kbd>
+  </label>
+
+  <!-- search everything: song lyrics, the Bible, our videos, YouTube -->
+  <div class="top-search" id="gsWrap">
+    <label class="gs-box">
+      <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="gsInput" dir="auto" placeholder="Search songs, the Bible and YouTube" aria-label="Search songs, the Bible and YouTube" autocomplete="off" spellcheck="false">
+      <kbd title="Ctrl+K or / from anywhere">/</kbd>
+    </label>
+    <div class="gs-drop" id="gsDrop" role="dialog" aria-label="Search results" hidden>
+      <div class="gs-head"><span id="gsFor"></span><div class="sp"></div><span id="gsCounts"></span></div>
+      <div class="gs-cols">
+        <div class="gs-col" id="gsLeft"></div>
+        <div class="gs-col" id="gsRight"></div>
+      </div>
+      <div class="gs-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> show or play</span><span><kbd>Esc</kbd> close</span>
+        <div class="sp"></div><span>A reference like «يوحنا ٣ ١٦» or «John 3:16» goes straight to the verse</span>
       </div>
     </div>
-
-    <label class="field" title="Arabic + English: the speech engine notices by itself when the pastor switches to English">
-      <span>Language</span>
-      <select id="langSel">
-        <option value="auto">Arabic + English</option>
-        <option value="ar">Arabic only</option>
-        <option value="en">English only</option>
-      </select>
-    </label>
-
-    <label class="toggle" title="Put spoken references on screen without clicking Show">
-      <input type="checkbox" id="autoShow"><span class="track"><span class="thumb"></span></span><span>Auto-show</span>
-    </label>
-    <label class="toggle" title="Suggest verses the pastor quotes without naming them">
-      <input type="checkbox" id="quoteToggle"><span class="track"><span class="thumb"></span></span><span>Catch quotes</span>
-    </label>
-    <label class="toggle" title="Play a hymn on the display as soon as it is clearly announced («هنرنم ترنيمة …»)">
-      <input type="checkbox" id="videoAutoPlay"><span class="track"><span class="thumb"></span></span><span>Auto-play hymns</span>
-    </label>
-    <label class="toggle" title="While a verse is on screen and the pastor reads on into the next one, the screen follows">
-      <input type="checkbox" id="readAlong"><span class="track"><span class="thumb"></span></span><span>Follow reading</span>
-    </label>
-    <label class="toggle toggle-hold" title="Hold (H): verses are still found and listed, but nothing goes on screen by itself until you turn this off. For rehearsing with a recording, or when the detection is getting in the way.">
-      <input type="checkbox" id="holdToggle"><span class="track"><span class="thumb"></span></span><span>Hold</span>
-    </label>
-    <button class="btn btn-ghost" id="displayBtn" title="Open the display on the projector (or a window, with one screen)">Open display ↗</button>
-    <a class="btn btn-ghost" href="/settings" target="vf-settings" title="Microphone, display look, English, videos, phone remote (opens in its own window; listening carries on)">⚙ Settings</a>
   </div>
+  <button class="tb" id="displayBtn" title="Open the display on the projector (or a window, with one screen)">
+    <svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><span id="displayLabel">Projector</span><span class="state-dot" id="displayDot" aria-hidden="true"></span>
+  </button>
+  <a class="tb icon" href="/settings" target="vf-settings" aria-label="Settings" title="Settings: microphone, display look, English, videos, phone remote (its own window; listening carries on)">
+    <svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg>
+  </a>
 </header>
 
 <div id="banner" class="banner" hidden></div>
 
 <div id="testBar" class="testbar" hidden>
-  <span class="testbar-icon">▶</span>
+  <svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>
   <span class="testbar-name" id="testName"></span>
-  <input type="range" id="testSeek" min="0" max="100" value="0" step="0.1" title="Drag to jump in the recording">
+  <input type="range" id="testSeek" min="0" max="100" value="0" step="0.1" aria-label="Where in the recording" title="Drag to jump in the recording">
   <span class="testbar-time" id="testTime">0:00</span>
   <button class="btn btn-small" id="testPause">Pause</button>
   <button class="btn btn-small btn-danger" id="testStop">Stop test</button>
 </div>
 
-<main class="grid">
-  <!-- Transcript -->
-  <section class="panel">
-    <div class="panel-head">
-      <h2>Live transcript</h2>
-      <span class="engine-chip" id="engineChip" title="The speech engine on this PC"></span>
-      <button class="btn btn-small btn-ghost" id="clearTranscript">Clear</button>
-    </div>
-    <div id="transcript" class="transcript" dir="rtl" lang="ar">
-      <p class="empty" dir="ltr">Press <b>Start listening</b>. What the pastor says appears here, in Arabic or English.<br>
-      No pastor handy? Choose <b>📁 Test with a recording or video…</b> under <i>Listen to</i>, or type a sentence below.</p>
-    </div>
-    <form id="simForm" class="sim">
-      <input id="simInput" dir="rtl" lang="ar" placeholder="اكتب جملة للتجربة… (type a sentence to test)">
-      <button class="btn btn-small" type="submit">Send</button>
-    </form>
-  </section>
+<div class="body">
+  <nav class="rail" aria-label="Views">
+    <button class="rail-item on" data-view="live" aria-current="page"><svg aria-hidden="true"><use href="#i-live"/></svg>Live<span class="rail-badge accent" id="liveBadge"></span></button>
+    <button class="rail-item" data-view="bible"><svg aria-hidden="true"><use href="#i-book"/></svg>Bible</button>
+    <button class="rail-item" data-view="lyrics"><svg aria-hidden="true"><use href="#i-lyrics"/></svg>Lyrics</button>
+    <button class="rail-item" data-view="hymns"><svg aria-hidden="true"><use href="#i-video"/></svg>Videos</button>
+    <button class="rail-item" data-view="images"><svg aria-hidden="true"><use href="#i-image"/></svg>Images</button>
+    <button class="rail-item" data-view="plan"><svg aria-hidden="true"><use href="#i-list"/></svg>Plan<span class="rail-badge" id="planCount"></span></button>
+    <button class="rail-item" data-view="history"><svg aria-hidden="true"><use href="#i-clock"/></svg>History</button>
+  </nav>
 
-  <!-- Detected / Bible / Plan / Videos / History -->
-  <section class="panel">
-    <div class="panel-head">
-      <div class="tabs">
-        <button class="tab on" data-tab="detected">Detected</button>
-        <button class="tab" data-tab="bible">📖 Bible</button>
-        <button class="tab" data-tab="plan">📋 Plan <span class="count" id="planCount"></span></button>
-        <button class="tab" data-tab="videos">🎵 Videos <span class="count" id="videoCount"></span></button>
-        <button class="tab" data-tab="history">🕘 History</button>
-      </div>
-      <button class="btn btn-small btn-ghost" id="clearCards">Clear</button>
-    </div>
-    <div class="tabpane" id="paneDetected">
-      <form id="searchForm" class="search">
-        <input id="searchInput" dir="auto" placeholder="Find a verse: يوحنا ٣ ١٦ · John 3:16 · or words from it: هكذا أحب الله">
-        <button class="btn btn-small" type="submit">Find</button>
-      </form>
-      <div id="searchResults" class="search-results" hidden></div>
-      <div id="cards" class="cards">
-        <p class="empty">Verses, and hymn videos from your playlists, show up here as the pastor mentions them. Click <b>Show</b> or <b>Play</b> to put one on screen.</p>
-      </div>
-    </div>
-    <div class="tabpane" id="paneBible" hidden>
-      <div class="picker-head">
-        <nav class="picker-crumbs" id="pickerCrumbs"></nav>
-        <input id="pickerFilter" dir="auto" placeholder="Find a book… سفر · John">
-      </div>
-      <div id="pickerBody" class="picker-body"></div>
-    </div>
-    <div class="tabpane" id="panePlan" hidden>
-      <div class="plan-head">
-        <p class="note">Before the service, list the verses (and hymns) the pastor plans to use. One click shows each one; <b>Next in plan</b> (<kbd>N</kbd>) goes down the list.</p>
-        <textarea id="planInput" dir="auto" rows="3" placeholder="One per line: يوحنا ٣: ١٦ · رومية ٨: ٢٨-٣٠ · John 14:6 · or a hymn title"></textarea>
-        <div class="btnrow">
-          <button class="btn btn-small btn-primary" id="planAdd">Add to plan</button>
-          <button class="btn btn-small" id="planNext">Next in plan ▶</button>
-          <button class="btn btn-small btn-ghost" id="planClear">Clear the plan</button>
+  <main class="work">
+    <!-- Live: what is said, and what was found in it -->
+    <div class="view" id="viewLive">
+      <section class="panel" aria-label="Transcript">
+        <div class="panel-head">
+          <h2>Transcript</h2><span class="engine-chip" id="engineChip" title="The speech engine"></span>
+          <span class="head-status" id="status">Loading…</span>
+          <div class="sp"></div><button class="btn btn-small btn-ghost" id="clearTranscript">Clear</button>
         </div>
-      </div>
-      <div id="planList" class="plan-list"></div>
+        <div id="transcript" class="transcript" dir="rtl" lang="ar">
+          <p class="empty" dir="ltr">Press <b>Start listening</b>. What the pastor says appears here, in Arabic or English.<br>
+          No pastor handy? Choose <b>Test with a recording or video…</b> under the microphone menu at the top, or type a sentence below.</p>
+        </div>
+        <form id="simForm" class="inline-form">
+          <svg class="ic" aria-hidden="true"><use href="#i-keyboard"/></svg>
+          <input id="simInput" dir="rtl" lang="ar" placeholder="اكتب جملة للتجربة · type a sentence to test" aria-label="Type a sentence to test">
+          <button class="btn btn-small" type="submit">Send</button>
+        </form>
+      </section>
+      <section class="panel" aria-label="Detected">
+        <div class="panel-head">
+          <h2>Detected</h2>
+          <div class="sp"></div><button class="btn btn-small btn-ghost" id="clearCards">Clear</button>
+        </div>
+        <form id="searchForm" class="search-box">
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="searchInput" dir="auto" placeholder="Find a verse: يوحنا ٣ ١٦ · John 3:16 · or its words" aria-label="Find a verse">
+          <kbd>/</kbd>
+        </form>
+        <div id="searchResults" class="search-results" hidden></div>
+        <div id="cards" class="cards">
+          <p class="empty">Verses, and hymn videos from your playlists, show up here as the pastor mentions them. Click <b>Show</b> or <b>Play</b> to put one on screen.</p>
+        </div>
+      </section>
     </div>
-    <div class="tabpane" id="paneVideos" hidden>
-      <form id="playlistForm" class="search">
-        <input id="playlistInput" dir="ltr" placeholder="Paste a YouTube playlist, video or channel link">
-        <button class="btn btn-small" type="submit" id="playlistAdd" title="Add it to your playlists: these titles are listened for, and a hymn from them plays when it is announced">Add</button>
-        <button class="btn btn-small btn-ghost" type="button" id="songsAdd" title="Add every title of this playlist or channel to the song database. Nothing in the database plays by itself: it is searched when an announced hymn is not in your playlists, and by the search box below.">＋ Song database</button>
-      </form>
-      <div class="video-tools">
-        <label class="toggle" title="Notice when a video title from these playlists is said">
-          <input type="checkbox" id="videoDetect"><span class="track"><span class="thumb"></span></span><span>Detect titles</span>
+
+    <!-- Bible: book, chapter, verse -->
+    <div class="view" id="viewBible" hidden>
+      <section class="panel" aria-label="Bible">
+        <div class="panel-head"><h2>Bible</h2></div>
+        <div class="picker-head">
+          <nav class="picker-crumbs" id="pickerCrumbs"></nav>
+          <input id="pickerFilter" dir="auto" placeholder="Find a book… سفر · John" aria-label="Find a book">
+        </div>
+        <div id="pickerBody" class="picker-body"></div>
+      </section>
+    </div>
+
+    <!-- Lyrics: the song database (Tasbe7na), a slide at a time -->
+    <div class="view" id="viewLyrics" hidden>
+      <section class="panel lyrics-find" aria-label="Find a song">
+        <div class="panel-head"><h2>Lyrics</h2><span class="dim" id="lyCount"></span><div class="sp"></div>
+          <button type="button" class="btn btn-small btn-ghost" id="lyReplace" hidden title="Add a newer copy of the song database">Song database…</button></div>
+        <div class="ly-import" id="lyImport" hidden>
+          <p>Add the song database: Tasbe7na's <b>.sqlite</b> file (<code>tasbe7na_db_….sqlite</code>). Its songs are kept on this PC, to search, to show a slide at a time, and to notice when one is sung.</p>
+          <button type="button" class="btn btn-primary" id="lyImportBtn">Choose the song database…</button>
+          <input type="file" id="lyFile" accept=".sqlite,.sqlite3,.db" hidden>
+          <p class="note" id="lyImportNote"></p>
+        </div>
+        <label class="search-box" id="lySearchBox">
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="lySearch" dir="auto" placeholder="A song's name or words: اشتياق" aria-label="Search the songs">
         </label>
-      </div>
-      <form id="ytForm" class="search yt-search">
-        <input id="ytInput" dir="auto" placeholder="Search all of YouTube… (ترنيمة, a song, a sermon)">
-        <button class="btn btn-small" type="submit" id="ytGo">Search YouTube</button>
-      </form>
-      <!-- while the search is being typed: words most hymn searches need, put in where the cursor is -->
-      <div id="ytWords" class="yt-words" hidden><span>Add</span><button type="button" class="btn btn-small" data-w="ترنيمه">ترنيمه</button><button type="button" class="btn btn-small" data-w="كلمه ولحن">كلمه ولحن</button></div>
-      <div id="ytResults" class="yt-results" hidden></div>
-      <div id="videoMentioned" class="video-mentioned" hidden><h3 class="picker-group">Just mentioned</h3><div id="videoMentionedList"></div></div>
-      <div id="playlists" class="playlists"></div>
-      <details id="songDb" class="song-db" hidden><summary></summary><div id="songSources" class="playlists"></div></details>
-      <input id="videoFilter" class="video-filter" dir="auto" placeholder="Search your playlists and the song database…">
-      <div id="videoList" class="video-list">
-        <p class="empty">Paste a YouTube playlist link above. Its titles are saved on this PC, and when the speaker says one of them it shows up highlighted.</p>
-      </div>
+        <div class="ly-sum" id="lySum"></div>
+        <div class="ly-results" id="lyResults"></div>
+      </section>
+      <section class="panel lyrics-song" aria-label="The song">
+        <div class="panel-head wrap ly-head">
+          <div class="ly-title"><h2 id="lyTitle" dir="auto">No song chosen</h2><span class="dim" id="lyMeta"></span></div>
+          <div class="sp"></div>
+          <button type="button" class="btn btn-small" id="lyYoutube" disabled title="Find it on YouTube by its name and «كلمه ولحن»">YouTube: كلمه ولحن</button>
+          <button type="button" class="btn btn-small btn-primary" id="lyStart" disabled>Show from the start</button>
+        </div>
+        <div class="ly-slides" id="lySlides">
+          <p class="empty">Choose a song on the left. Its slides are listed here in the order they are sung, the chorus after each verse. Click one to put it on screen; then <kbd>←</kbd> <kbd>→</kbd> move between them.</p>
+        </div>
+      </section>
     </div>
-    <div class="tabpane" id="paneHistory" hidden>
-      <div class="history-head">
-        <select id="historyDay"></select>
-        <button class="btn btn-small" id="historyExport" title="Save this service's verses and transcript as a text file">Save as text…</button>
-        <button class="btn btn-small btn-ghost" id="historyFolder" title="Open the folder with all the services">Open folder</button>
-      </div>
-      <div id="historyBody" class="history-body"></div>
+
+    <!-- Videos: YouTube, our playlists, the video database -->
+    <div class="view" id="viewHymns" hidden>
+      <section class="panel" aria-label="Videos">
+        <div class="panel-head wrap">
+          <h2 class="big">Videos</h2>
+          <div class="choose" id="hymnScope" role="group" aria-label="Where to look">
+            <button type="button" data-scope="yt">YouTube</button><button type="button" data-scope="lists">Our playlists <span class="dim" id="videoCount"></span></button><button type="button" data-scope="db">Video database <span class="dim" id="songCount"></span></button>
+          </div>
+          <div class="sp"></div>
+          <label class="check inline" title="Notice when a title from our playlists is said"><input type="checkbox" id="videoDetect"><span>Listen for our playlists' titles</span></label>
+          <button type="button" class="btn btn-small" id="hymnListsBtn" aria-expanded="false"><svg class="ic sm" aria-hidden="true"><use href="#i-plus"/></svg>Playlists and channels</button>
+        </div>
+        <div class="hymn-lists" id="hymnLists" hidden>
+          <form id="playlistForm" class="row-form">
+            <input id="playlistInput" dir="ltr" placeholder="Paste a YouTube playlist, video or channel link" aria-label="A YouTube link">
+            <button class="btn btn-small" type="submit" id="playlistAdd" title="Add it to our playlists: these titles are listened for, and a hymn from them plays when it is announced">Add to our playlists</button>
+            <button class="btn btn-small btn-ghost" type="button" id="songsAdd" title="Add every title of this playlist or channel to the video database. Nothing in the database plays by itself: it is searched when an announced hymn is not in our playlists, and by the search box.">Add to the video database</button>
+          </form>
+          <div id="playlists" class="playlists"></div>
+          <details id="songDb" class="song-db" hidden><summary></summary><div id="songSources" class="playlists"></div></details>
+        </div>
+        <form id="ytForm" class="hymn-search">
+          <label class="search-box big">
+            <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="ytInput" dir="auto" placeholder="Search YouTube: a hymn's name, ترنيمة…" aria-label="Search">
+            <span id="ytWords" class="yt-words"><button type="button" data-w="ترنيمه">+ ترنيمه</button><button type="button" data-w="كلمه ولحن">+ كلمه ولحن</button></span>
+          </label>
+          <button class="btn btn-primary" type="submit" id="ytGo">Search</button>
+        </form>
+        <div id="videoMentioned" class="video-mentioned" hidden>
+          <h3>Just mentioned</h3>
+          <div id="videoMentionedList" class="tile-grid"></div>
+        </div>
+        <div class="hymn-results">
+          <div id="ytResults" class="tile-area"></div>
+          <div id="videoList" class="tile-area" hidden></div>
+        </div>
+      </section>
     </div>
-  </section>
+
+    <!-- Images: pictures to show, whole or zoomed in -->
+    <div class="view" id="viewImages" hidden>
+      <section class="panel images-lib" aria-label="Images">
+        <div class="panel-head">
+          <h2>Images</h2><span class="dim" id="imgCount"></span>
+          <div class="sp"></div>
+          <button type="button" class="btn btn-small" id="imgUpload"><svg class="ic sm" aria-hidden="true"><use href="#i-upload"/></svg>Upload</button>
+        </div>
+        <div class="images-scroll">
+          <label class="drop" id="imgDrop">
+            <svg class="ic lg" aria-hidden="true"><use href="#i-upload"/></svg>
+            <span>Drop pictures here, paste one (<kbd>Ctrl</kbd>+<kbd>V</kbd>), or <u>choose files</u></span>
+            <small>Screenshots and photos: PNG, JPG, GIF, WebP. Kept on this PC.</small>
+            <input type="file" id="imgFile" accept="image/*" multiple hidden>
+          </label>
+          <div id="imgList" class="img-grid"></div>
+        </div>
+      </section>
+      <section class="panel images-frame" aria-label="What to show">
+        <div class="panel-head wrap">
+          <h2 id="imgName">No picture chosen</h2>
+          <div class="sp"></div>
+          <button type="button" class="btn btn-small btn-ghost" id="imgRemove" hidden>Remove</button>
+          <div class="choose" role="group" aria-label="How much of the picture">
+            <button type="button" id="imgWhole">Whole picture</button><button type="button" id="imgPart">Part of it</button>
+          </div>
+        </div>
+        <div class="img-stage" id="imgStage">
+          <p class="empty" id="imgEmpty">Choose a picture on the left. Drag the frame to choose the part that goes on screen, and zoom with the slider or the mouse wheel.</p>
+          <div class="img-holder" id="imgHolder" hidden>
+            <img id="imgView" alt="">
+            <div class="img-frame" id="imgFrame" title="Drag to choose the part that goes on screen"><span>On screen</span></div>
+          </div>
+        </div>
+        <div class="img-bar">
+          <button type="button" class="btn btn-small" id="imgZoomOut" aria-label="Zoom out">−</button>
+          <input type="range" id="imgZoom" min="100" max="600" step="10" value="100" aria-label="Zoom">
+          <button type="button" class="btn btn-small" id="imgZoomIn" aria-label="Zoom in">+</button>
+          <span class="img-zoom-n" id="imgZoomN">100%</span>
+          <div class="sp"></div>
+          <button type="button" class="btn btn-primary" id="imgShow" disabled>Show on screen</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Plan -->
+    <div class="view" id="viewPlan" hidden>
+      <section class="panel" aria-label="Plan">
+        <div class="panel-head"><h2>Plan</h2></div>
+        <div class="plan-head">
+          <p class="note">Before the service, list the verses (and hymns) the pastor plans to use. One click shows each one; <b>Next in plan</b> (<kbd>N</kbd>) goes down the list.</p>
+          <textarea id="planInput" dir="auto" rows="3" placeholder="One per line: يوحنا ٣: ١٦ · رومية ٨: ٢٨-٣٠ · John 14:6 · or a hymn title"></textarea>
+          <div class="btnrow">
+            <button class="btn btn-small btn-primary" id="planAdd">Add to plan</button>
+            <button class="btn btn-small" id="planNext">Next in plan</button>
+            <button class="btn btn-small btn-ghost" id="planClear">Clear the plan</button>
+          </div>
+        </div>
+        <div id="planList" class="plan-list"></div>
+      </section>
+    </div>
+
+    <!-- History -->
+    <div class="view" id="viewHistory" hidden>
+      <section class="panel" aria-label="History">
+        <div class="panel-head"><h2>History</h2></div>
+        <div class="history-head">
+          <select id="historyDay" aria-label="Which service"></select>
+          <button class="btn btn-small" id="historyExport" title="Save this service's verses and transcript as a text file">Save as text…</button>
+          <button class="btn btn-small btn-ghost" id="historyFolder" title="Open the folder with all the services">Open folder</button>
+        </div>
+        <div id="historyBody" class="history-body"></div>
+      </section>
+    </div>
+  </main>
 
   <!-- On screen -->
-  <section class="panel panel-screen">
-    <div class="panel-head">
-      <h2>On screen</h2>
-      <span class="live-pill" id="livePill">Nothing showing</span>
-    </div>
-    <div class="preview-wrap"><iframe id="preview" src="/display?obs=1&amp;embed=1" title="Display preview" tabindex="-1"></iframe></div>
-    <div class="screen-controls video-controls" id="videoControls" hidden>
-      <button class="btn" id="vidPause">⏸ Pause</button>
-      <button class="btn" id="vidRestart">⟲ Restart</button>
-      <button class="btn btn-danger" id="vidStop">■ Stop video</button>
-    </div>
-    <div class="video-progress" id="videoProgress" hidden>
-      <div class="vp-row">
-        <span class="vp-time" id="vidTime">0:00</span>
-        <input type="range" id="vidPos" min="0" max="0" step="1" value="0" aria-label="Video position" title="Drag to go to another part of the video">
-        <span class="vp-time" id="vidDur">0:00</span>
+  <aside class="screen" aria-label="On screen">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>On screen</h2><div class="sp"></div>
+        <span class="live-pill" id="livePill">Nothing showing</span>
       </div>
-      <div class="vp-row">
-        <button class="btn btn-small" id="vidBack" title="Back 10 seconds">⏪ 10s</button>
-        <button class="btn btn-small" id="vidFwd" title="Forward 10 seconds">10s ⏩</button>
-        <span class="vp-state" id="vidState"></span>
-        <button class="btn btn-small" id="vidMute" title="Mute / unmute the video">🔊</button>
-        <input type="range" id="vidVol" min="0" max="100" step="1" value="100" aria-label="Volume" title="Video volume">
-        <span class="vp-time" id="vidVolN">100%</span>
+      <div class="preview-pad"><div class="preview-wrap"><iframe id="preview" src="/display?obs=1&amp;embed=1" title="Display preview" tabindex="-1"></iframe></div></div>
+
+      <div class="video-progress" id="videoProgress" hidden>
+        <div class="vp-row">
+          <span class="vp-time" id="vidTime">0:00</span>
+          <input type="range" id="vidPos" min="0" max="0" step="1" value="0" aria-label="Video position" title="Drag to go to another part of the video">
+          <span class="vp-time" id="vidDur">0:00</span>
+        </div>
+        <div class="vp-state" id="vidState"></div>
       </div>
-    </div>
-    <div class="screen-controls">
-      <button class="btn" id="prevBtn" title="Previous verse (←)">◀ Prev</button>
-      <button class="btn" id="nextBtn" title="Next verse (→)">Next ▶</button>
-      <button class="btn" id="backBtn" title="Back to what was on screen before: undoes a wrong change (Backspace)">⟲ Back</button>
-      <button class="btn btn-danger" id="clearBtn" title="Clear the screen (Esc)">Clear screen</button>
-    </div>
-    <details class="howto message-box" id="messageBox">
-      <summary>✎ Put a message on screen</summary>
-      <input id="msgTitle" dir="auto" placeholder="Title (optional) — e.g. إعلانات · Announcements">
-      <textarea id="msgText" dir="auto" rows="3" placeholder="The message: a sermon title, prayer points, an announcement…"></textarea>
-      <div class="btnrow"><button class="btn btn-small btn-primary" id="msgShow">Show on screen</button></div>
-    </details>
-    <div class="hint">
-      <b>Keys</b>: <kbd>Enter</kbd> show newest · <kbd>←</kbd>/<kbd>→</kbd> verse · <kbd>⌫</kbd> back · <kbd>Esc</kbd> clear · <kbd>H</kbd> hold · <kbd>L</kbd> listen · <kbd>N</kbd> next in plan · <kbd>B</kbd> Bible · <kbd>/</kbd> find
-    </div>
-    <details class="howto">
-      <summary>Display links for OBS / ProPresenter / another PC</summary>
-      <p>The look (font, background, layout, English) comes from <a href="/settings" target="vf-settings">Settings</a> and applies to every screen.
-         A link built here overrides it for one screen only, e.g. a lower third in OBS while the projector stays full screen.</p>
-      <div class="link-builder">
-        <select id="lbLayout"><option value="">Layout: from Settings</option><option value="full">Full screen</option><option value="lower">Lower third</option></select>
-        <select id="lbBg"><option value="">Background: from Settings</option><option value="dark">Dark</option><option value="black">Black</option><option value="light">Light</option><option value="transparent">Transparent</option><option value="green">Green screen</option></select>
-        <label><input type="checkbox" id="lbEn"> English</label>
-        <input id="lbUrl" readonly title="Click to select, then copy">
+      <div class="screen-block" id="videoControls" hidden>
+        <div class="grid4">
+          <button class="btn" id="vidBack" title="Back 10 seconds">−10 s</button>
+          <button class="btn btn-strong" id="vidPause">Pause</button>
+          <button class="btn" id="vidFwd" title="Forward 10 seconds">+10 s</button>
+          <button class="btn" id="vidRestart"><svg class="ic sm" aria-hidden="true"><use href="#i-restart"/></svg>Restart</button>
+        </div>
+        <div class="vp-row">
+          <button class="btn btn-small" id="vidMute" title="Mute / unmute the video"><svg class="ic sm" aria-hidden="true"><use href="#i-volume"/></svg><span>Mute</span></button>
+          <input type="range" id="vidVol" min="0" max="100" step="1" value="100" aria-label="Volume" title="Video volume">
+          <span class="vp-time" id="vidVolN">100%</span>
+        </div>
+        <button class="btn btn-danger wide" id="vidStop">Stop video</button>
       </div>
-      <p class="note" id="lanNote"></p>
-    </details>
-  </section>
-</main>
+      <div class="screen-block" id="lyricsControls" hidden>
+        <div class="grid2">
+          <button class="btn" id="lyPrev" title="The slide before (←)">Previous slide</button>
+          <button class="btn btn-strong" id="lyNext" title="The next slide (→)">Next slide</button>
+        </div>
+        <p class="note" id="lyWhere"></p>
+      </div>
+      <div class="screen-block" id="imageControls" hidden>
+        <div class="grid3">
+          <button class="btn" id="imgOut" title="Zoom out (−)">Zoom −</button>
+          <button class="btn" id="imgIn" title="Zoom in (+)">Zoom +</button>
+          <button class="btn" id="imgAll" title="The whole picture (0)">Whole</button>
+        </div>
+        <p class="note">The arrow keys move the zoomed part while the picture is up.</p>
+      </div>
+
+      <div class="screen-block grid4" id="screenNav">
+        <button class="btn" id="prevBtn" title="Previous verse (←)"><svg class="ic sm" aria-hidden="true"><use href="#i-left"/></svg>Prev</button>
+        <button class="btn" id="nextBtn" title="Next verse (→)">Next<svg class="ic sm" aria-hidden="true"><use href="#i-right"/></svg></button>
+        <button class="btn" id="backBtn" title="Back to what was on screen before: undoes a wrong change (Backspace)"><svg class="ic sm" aria-hidden="true"><use href="#i-back"/></svg>Back</button>
+        <button class="btn btn-danger" id="clearBtn" title="Clear the screen (Esc)"><svg class="ic sm" aria-hidden="true"><use href="#i-x"/></svg>Clear</button>
+      </div>
+
+      <details class="sect" id="messageBox">
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-message"/></svg><span>Put a message on screen</span><svg class="ic sm chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+        <div class="sect-body">
+          <input id="msgTitle" dir="auto" placeholder="Title (optional): إعلانات · Announcements" aria-label="Title">
+          <textarea id="msgText" dir="auto" rows="3" placeholder="The message: a sermon title, prayer points, an announcement…" aria-label="Message"></textarea>
+          <div class="btnrow"><button class="btn btn-small btn-primary" id="msgShow">Show on screen</button></div>
+        </div>
+      </details>
+      <details class="sect">
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span>Display links: OBS, another PC</span><svg class="ic sm chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+        <div class="sect-body">
+          <p class="note">The look (font, background, layout, English) comes from <a href="/settings" target="vf-settings">Settings</a> and applies to every screen.
+             A link built here overrides it for one screen only, for example a lower third in OBS while the projector stays full screen.</p>
+          <div class="link-builder">
+            <select id="lbLayout" aria-label="Layout"><option value="">Layout: from Settings</option><option value="full">Full screen</option><option value="lower">Lower third</option></select>
+            <select id="lbBg" aria-label="Background"><option value="">Background: from Settings</option><option value="dark">Dark</option><option value="black">Black</option><option value="light">Light</option><option value="transparent">Transparent</option><option value="green">Green screen</option></select>
+            <label class="check inline"><input type="checkbox" id="lbEn"><span>English</span></label>
+            <input id="lbUrl" readonly aria-label="The link" title="Click to select, then copy">
+          </div>
+          <p class="note" id="lanNote"></p>
+        </div>
+      </details>
+      <div class="keys">
+        <span><kbd>Enter</kbd> show newest</span><span><kbd>←</kbd><kbd>→</kbd> verse</span><span><kbd>⌫</kbd> back</span><span><kbd>Esc</kbd> clear</span>
+        <span><kbd>H</kbd> hold</span><span><kbd>L</kbd> listen</span><span><kbd>N</kbd> next in plan</span><span><kbd>B</kbd> Bible</span><span><kbd>/</kbd> search</span>
+      </div>
+    </section>
+  </aside>
+</div>
 
 <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.aac,.ogg,.webm,.mkv,.mov,.wma" hidden>
+
+<template id="songCardTpl">
+  <article class="card song-card">
+    <div class="card-top">
+      <span class="badge song">Song heard</span>
+      <span class="time"></span>
+      <button class="x" title="Dismiss" aria-label="Dismiss"><svg class="ic sm" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="card-heading">
+      <div class="card-label so-title" dir="rtl" lang="ar"></div>
+      <div class="card-label-en so-meta"></div>
+    </div>
+    <div class="card-note so-heard"></div>
+    <div class="so-opt">
+      <div class="so-mini" dir="rtl" lang="ar"></div>
+      <div class="so-text"><b>The words, a slide at a time</b><small class="so-sub"></small></div>
+      <button class="btn btn-small btn-primary so-show">Show the words</button>
+    </div>
+    <div class="so-opt">
+      <div class="so-thumb"><img alt="" loading="lazy"></div>
+      <div class="so-text"><b class="so-vt" dir="auto">Looking on YouTube…</b><small>YouTube: its name and «كلمه ولحن»</small></div>
+      <button class="btn btn-small btn-strong so-play" disabled>Play</button>
+    </div>
+    <div class="card-actions">
+      <button class="btn btn-small btn-ghost so-more">Other videos</button>
+      <button class="btn btn-small btn-ghost so-open">Open in Lyrics</button>
+    </div>
+  </article>
+</template>
 
 <template id="songsCardTpl">
   <article class="card video-card songs-card">
     <div class="card-top">
       <span class="badge video">Hymn announced</span>
       <span class="time"></span>
-      <button class="x" title="Dismiss">×</button>
+      <button class="x" title="Dismiss" aria-label="Dismiss"><svg class="ic sm" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="card-note"></div>
     <div class="sc-list"></div>
     <div class="card-actions">
-      <button class="btn btn-small btn-ghost sc-yt" title="Look for it on YouTube (Videos tab)">Search YouTube for it</button>
+      <button class="btn btn-small btn-ghost sc-yt" title="Look for it on YouTube (Hymns)">Search YouTube for it</button>
     </div>
   </article>
 </template>
@@ -245,9 +472,9 @@
 <template id="videoCardTpl">
   <article class="card video-card">
     <div class="card-top">
-      <span class="badge video">Hymn / video</span>
+      <span class="badge video">Hymn</span>
       <span class="time"></span>
-      <button class="x" title="Dismiss">×</button>
+      <button class="x" title="Dismiss" aria-label="Dismiss"><svg class="ic sm" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="vc-body">
       <img class="vc-thumb" alt="" loading="lazy">
@@ -257,8 +484,8 @@
       </div>
     </div>
     <div class="card-actions">
-      <a class="btn btn-small btn-ghost vc-open" target="_blank" rel="noopener">Open on YouTube ↗</a>
-      <button class="btn btn-primary btn-play">▶ Play on screen</button>
+      <a class="btn btn-small btn-ghost vc-open" target="_blank" rel="noopener">Open on YouTube</a>
+      <button class="btn btn-small btn-primary btn-play">Play</button>
     </div>
   </article>
 </template>
@@ -268,18 +495,20 @@
     <div class="card-top">
       <span class="badge"></span>
       <span class="time"></span>
-      <button class="x" title="Dismiss">×</button>
+      <button class="x" title="Dismiss" aria-label="Dismiss"><svg class="ic sm" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
-    <div class="card-label" dir="rtl" lang="ar"></div>
-    <div class="card-label-en"></div>
+    <div class="card-heading">
+      <div class="card-label" dir="rtl" lang="ar"></div>
+      <div class="card-label-en"></div>
+    </div>
     <div class="card-text" dir="rtl" lang="ar"></div>
     <div class="card-note"></div>
     <div class="card-also"></div>
     <div class="verse-grid" hidden></div>
     <div class="card-actions">
       <button class="btn btn-small btn-ghost btn-never" hidden title="Card only: quoted words will never put this verse on screen by themselves (for a line that is said every week). A spoken reference still does.">Card only</button>
-      <button class="btn btn-small btn-ghost btn-plan" title="Add to the service plan">＋ Plan</button>
-      <button class="btn btn-primary btn-show">Show</button>
+      <button class="btn btn-small btn-ghost btn-plan" title="Add to the service plan">Add to plan</button>
+      <button class="btn btn-small btn-primary btn-show">Show</button>
     </div>
   </article>
 </template>

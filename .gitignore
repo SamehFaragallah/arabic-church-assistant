@@ -8,6 +8,10 @@ data/history/
 data/logs/
 data/recordings/
 data/uploads/
+data/images/
+data/lyrics.json
+data/lyrics-info.json
+data/lyrics-source.sqlite
 data/plan.json
 data/usage.json
 data/videos.json

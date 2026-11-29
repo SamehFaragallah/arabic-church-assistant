@@ -38,6 +38,10 @@
   /* the reference, after the verse's last word (a line of its own above the verse took room from the verse) */
   .ref { color: var(--label); font-size: .52em; font-weight: 700; white-space: nowrap; margin-inline-start: .55em; unicode-bidi: isolate; }
   .entext .ref { font-size: .78em; font-weight: 600; letter-spacing: .02em; }
+  /* the words of a song, a slide at a time: «×2» where a line is sung twice, the song's name small under them */
+  .text.lyrics { line-height: 1.75; }
+  .text.lyrics .rep { color: var(--label); font-size: .42em; font-weight: 700; margin-inline-start: .45em; vertical-align: .4em; }
+  .songfoot { color: var(--label); font-weight: 700; font-size: calc(var(--fs, 7vh) * .34 * var(--scale)); margin-top: 2.2vh; direction: rtl; }
   .text.msg { white-space: pre-line; font-family: var(--ar); unicode-bidi: plaintext; }
   .label.msg { unicode-bidi: plaintext; }
   .entext { direction: ltr; font-family: var(--enfont); color: var(--en); font-size: calc(var(--fs, 7vh) * .5 * var(--scale)); line-height: 1.5; margin-top: 3vh; max-width: 1600px; }
@@ -63,6 +67,10 @@
   .video.thumb .cap { width: 100%; padding: 4vh 5vw; background: linear-gradient(transparent, rgba(0,0,0,.85)); color: #fff;
                       font: 600 3.2vh/1.4 var(--ar); direction: rtl; text-align: right; }
   .video.thumb .cap small { display: block; font: 400 2.2vh "Segoe UI", system-ui, sans-serif; opacity: .8; direction: ltr; text-align: left; }
+  /* a picture (data\images): whole, or zoomed in on a part of it */
+  .picture { position: absolute; inset: 0; background: #000; overflow: hidden; }
+  .picture img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none;
+                 transition: transform .35s cubic-bezier(.2, .7, .2, 1); }
   .hint { position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); font: 15px/1.4 "Segoe UI", system-ui, sans-serif;
           background: rgba(0, 0, 0, .7); color: #fff; padding: 10px 18px; border-radius: 10px; transition: opacity .6s; direction: ltr; }
   .hint.gone { opacity: 0; pointer-events: none; }
@@ -73,8 +81,10 @@
   <div class="label" id="label"></div>
   <div class="text" id="text"></div>
   <div class="entext" id="entext" hidden></div>
+  <div class="songfoot" id="songfoot" hidden></div>
 </div></div>
 <div class="video" id="video" hidden><div id="ytbox"></div></div>
+<div class="picture" id="picture" hidden><img id="pictureImg" alt=""></div>
 <div class="hint gone" id="hint">Double-click (or press F11) for full screen</div>
 <script src="fonts.js"></script>
 <script>
@@ -87,6 +97,7 @@
   const label = document.getElementById('label');
   const text = document.getElementById('text');
   const entext = document.getElementById('entext');
+  const songFoot = document.getElementById('songfoot');
   let lastAt = 0, lastScreen = null;
   let cfg = { font: 'naskh', layout: 'full', background: 'dark', showEnglish: false, textSize: 1, tashkeel: true, transition: 'rise', transitionMs: 450, showReference: true };
   // where a verse comes in from / goes out to, for each "Between verses" choice
@@ -132,7 +143,7 @@
     root.style.setProperty('--tout', Math.round(ms * 0.5) + 'ms');
     if (c.showEnglish) window.VF_loadCss('en');
     if (document.fonts) document.fonts.load(`700 40px "${f.name}"`).then(refit).catch(() => {});
-    if (lastScreen && (lastScreen.type === 'show' || lastScreen.type === 'message')) draw(lastScreen);
+    if (lastScreen && (lastScreen.type === 'show' || lastScreen.type === 'message' || lastScreen.type === 'lyrics')) draw(lastScreen);
   }
 
   // remove harakat but keep letters and hamza forms; alef wasla -> alef
@@ -172,6 +183,26 @@
 
   function draw(s) {
     const c = effective();
+    text.classList.remove('lyrics');
+    songFoot.hidden = true;
+    if (s.type === 'lyrics' && s.song) {              // the words of a song, a slide at a time
+      label.hidden = true;
+      text.dir = 'rtl';
+      text.classList.remove('msg');
+      text.classList.add('lyrics');
+      text.textContent = '';
+      for (const ln of s.song.lines || []) {
+        const m = / ×(\d+)$/.exec(ln), d = document.createElement('div');
+        d.textContent = m ? ln.slice(0, m.index) : ln;
+        if (m) { const x = document.createElement('span'); x.className = 'rep'; x.textContent = '×' + m[1]; d.appendChild(x); }
+        text.appendChild(d);
+      }
+      entext.hidden = true;
+      songFoot.textContent = [s.song.title, s.song.tag].filter(Boolean).join(' · ');
+      songFoot.hidden = !songFoot.textContent || c.showReference === false;
+      fit();
+      return;
+    }
     if (s.type === 'message') {                       // a message of the operator's own
       label.textContent = s.title || '';
       label.hidden = !s.title;
@@ -219,7 +250,7 @@
       slide.classList.remove('out');
       void slide.offsetWidth;
       slide.classList.remove('jump');
-      if (s.type !== 'show' && s.type !== 'message') return;
+      if (s.type !== 'show' && s.type !== 'message' && s.type !== 'lyrics') return;
       draw(s);
       void slide.offsetWidth;
       slide.classList.add('on');                           // … and the new verse comes in
@@ -389,12 +420,39 @@
     }, 250);
   }
 
+  // ------------------------------------------------------------------ a picture, whole or zoomed in on a part of it
+  // zoom 1: the whole picture, as large as the screen holds; more: that much larger, with the point x, y of the picture
+  // (0 to 1 across and down) in the middle of the screen, as far as the picture reaches.
+  const picBox = document.getElementById('picture'), picImg = document.getElementById('pictureImg');
+  let pic = null;
+  function placePicture() {
+    if (!pic || !picImg.naturalWidth) return;
+    const W = window.innerWidth, H = window.innerHeight, iw = picImg.naturalWidth, ih = picImg.naturalHeight;
+    const s = Math.min(W / iw, H / ih) * (pic.zoom || 1), w = iw * s, h = ih * s;
+    const at = (size, view, c) => (size <= view ? (view - size) / 2 : Math.min(0, Math.max(view - size, view / 2 - c * size)));
+    picImg.style.transform = `translate(${at(w, W, pic.x == null ? 0.5 : pic.x)}px, ${at(h, H, pic.y == null ? 0.5 : pic.y)}px) scale(${s})`;
+  }
+  function showPicture(p) {
+    slide.classList.remove('on');
+    if (effective().layout === 'lower' && !inFrame) { hidePicture(); return; }      // (overlays stay empty, as for videos)
+    const same = pic && pic.name === p.name;
+    pic = p;
+    picBox.hidden = false;
+    if (same) return placePicture();
+    picImg.style.transition = 'none';
+    picImg.onload = () => { placePicture(); void picImg.offsetWidth; picImg.style.transition = ''; };
+    picImg.src = p.url || '/images/' + encodeURIComponent(p.name);
+  }
+  function hidePicture() { pic = null; picBox.hidden = true; picImg.removeAttribute('src'); }
+
   applyConfig();
   window.addEventListener('resize', refit);
+  window.addEventListener('resize', placePicture);
   window.addEventListener('vf-font-loaded', refit);
   function onScreen(sc) {
-    if (sc.type === 'video' && sc.video) { lastScreen = null; showVideo(Object.assign({}, sc.video, { volume: sc.volume, muted: sc.muted }), sc.paused); }
-    else { stopVideo(); render(sc); }
+    if (sc.type === 'video' && sc.video) { hidePicture(); lastScreen = null; showVideo(Object.assign({}, sc.video, { volume: sc.volume, muted: sc.muted }), sc.paused); }
+    else if (sc.type === 'image' && sc.image) { stopVideo(); lastScreen = null; showPicture(sc.image); }
+    else { hidePicture(); stopVideo(); render(sc); }
   }
   // Previews inside the console / Settings page (?embed=1) are fed by that page instead of opening their
   // own connection: Chrome allows only a few live connections to the app at once.

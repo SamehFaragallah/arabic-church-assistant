@@ -1034,9 +1034,13 @@
     constructor() { this.ids = []; this.toks = []; this.post = new Map(); this.ready = false; this.N = 0; }
     get size() { return this.ids.length; }
     build(bible, chunk) {
-      chunk = chunk || 3000;
       const list = [];
       bible.books.forEach((chs, bi) => chs.forEach((vs, ci) => vs.forEach((txt, vi) => list.push([bi + 1, ci + 1, vi + 1, txt]))));
+      return this.buildFrom(list, chunk);
+    }
+    // any texts, as [a, b, c, text] (the slides of the songs: song, slide, 0); query() gives them back as book, chapter, verse
+    buildFrom(list, chunk) {
+      chunk = chunk || 3000;
       let pos = 0;
       return new Promise(resolve => {
         const step = () => {
@@ -1830,7 +1834,7 @@
   }
 
   // ------------------------------------------------------------------
-  // The song database: the titles of whole playlists and channels (thousands of hymns, data\songs.json). Too many to
+  // The video database: the titles of whole playlists and channels (thousands of hymns, data\songs.json). Too many to
   // listen for all the time, and nothing in it plays by itself. It is asked
   //   - when a hymn is announced or named («نرنم مع بعض ترنيمة …», «الترنيمة اللي بتقول …») and the service's own
   //     playlists do not have it: every song whose title begins with what was said, for a card to pick from;
@@ -2348,7 +2352,7 @@
     _quoteLive(text, seg) {
       const s = this.settings, T = this.now(), was = this.liveQ;
       this.liveQ = null;
-      if (s.quoteLive === false || !s.autoShowQuotes || this.hold || this.screenType === 'video') return;
+      if (s.quoteLive === false || !s.autoShowQuotes || this.hold || this.screenType === 'video' || this.screenType === 'lyrics') return;
       const f = this.detector.quoteLive(text, T);
       if (!f) return;
       const q = f.q, key = `${q.book}:${q.chapter}:${q.verse}`, sg = seg == null ? null : seg;
@@ -2406,7 +2410,7 @@
       let auto = ['reference', 'context', 'next', 'prev'].includes(c.source) ? !!s.autoShow
         : c.source === 'quote' ? !!(s.autoShowQuotes && strong && !(s.cardOnly || []).includes(`${c.book}:${c.chapter}:${c.verse}`))
         : c.source === 'phrase' ? !!(s.autoShowQuotes && !c.cardOnly) : false;
-      if ((opts && opts.noAuto) || c.verse == null || c.probable || this.hold || this.screenType === 'video') auto = false;
+      if ((opts && opts.noAuto) || c.verse == null || c.probable || this.hold || this.screenType === 'video' || this.screenType === 'lyrics') auto = false;
       const here = cur && cur.book === c.book && cur.chapter === c.chapter;
       // While a reading is being followed (see _reading; the screen moved on with the reader in the last 15 seconds) a
       // quote of a verse somewhere else has to be plain to pull the screen away: six words in a row, word for word. Less
@@ -2708,7 +2712,7 @@
       if (T - a.t > 60000) { this.armed = null; return false; }
       const cur = this.screenType === 'show' ? this.current : null;
       if (cur && cur.book === a.book && cur.chapter === a.chapter) { this.armed = null; return false; }
-      if (this.hold || this.screenType === 'video' || (!isEnglish(text) && !(fi && fi.ready))) return false;
+      if (this.hold || this.screenType === 'video' || this.screenType === 'lyrics' || (!isEnglish(text) && !(fi && fi.ready))) return false;
       // (in Arabic, or in English with the translations on this PC: "The hand of the Lord was upon me")
       const en = isEnglish(text), words = this._toks(text, en).slice(-30);
       if (words.length < 3) return false;

@@ -51,7 +51,7 @@
     bannerKey = null;
   }
   let statusText = '';
-  function setStatus(s) { if (s !== statusText) { statusText = s; $('#status').textContent = s; } }
+  function setStatus(s) { if (s !== statusText) { statusText = s; const el = $('#status'); el.textContent = s; el.title = s; } }
 
   // ================================================================ settings (kept by the server in settings.json)
   const DEFAULTS = { listenLang: 'auto', autoShow: false, catchQuotes: true, autoShowQuotes: false, quoteLive: true, navFollow: true, readAlong: true, readEnd: true, readLead: 1,
@@ -214,6 +214,7 @@
     const hymns = handleVideos(text);
     const { found } = director.final(text, late, seg, hymns.named ? { hymn: true } : null);    // cards and screen changes come back through addCard / putOnScreen
     addFinal(text, found, hymns.found, lang || (VE.isEnglish(text) ? 'en' : 'ar'));
+    if (!late) lyricsHeard(text);                       // the words of a song in it
   }
   function handleInterim(text, seg) {
     setInterim(text);
@@ -237,7 +238,7 @@
     const el = $('#cardTpl').content.firstElementChild.cloneNode(true);
     c.el = el;
     const badge = el.querySelector('.badge');
-    badge.textContent = (SOURCE_LABEL[c.source] || c.source) + (c.probable ? ' · not sure' : '') + (c.lang === 'en' ? ' · English' : '') + (inPlan(c) ? ' · 📋 in plan' : '');
+    badge.textContent = (SOURCE_LABEL[c.source] || c.source) + (c.probable ? ' · not sure' : '') + (c.lang === 'en' ? ' · English' : '') + (inPlan(c) ? ' · in the plan' : '');
     badge.classList.add(c.source);
     el.querySelector('.time').textContent = timeStr(c.time);
     el.querySelector('.card-label').textContent = c.label;
@@ -335,7 +336,7 @@
     for (const p of videoLib.playlists) for (const v of p.videos || []) if (!videosById.has(v.id)) videosById.set(v.id, Object.assign({ playlist: p.title }, v));
     const all = [...videosById.values()];
     videoMatcher = all.length ? new VE.VideoMatcher(all) : null;
-    $('#videoCount').textContent = all.length ? `(${all.length})` : '';
+    $('#videoCount').textContent = all.length ? String(all.length) : '';
     renderPlaylists();
     renderVideoList();
   }
@@ -343,7 +344,7 @@
   function handleVideos(text) {
     if (settings.videoDetect === false) return { found: [], named: false };
     const found = videoMatcher ? videoMatcher.process(text) : [];
-    // A hymn announced or named that is not in these playlists: what the song database has by that name, as a card to
+    // A hymn announced or named that is not in these playlists: what the video database has by that name, as a card to
     // pick from (it never plays by itself). Nothing in the database either, and it was clearly announced: the card
     // offers to look on YouTube.
     const said = songIndex ? songIndex.process(text) : null;
@@ -377,7 +378,7 @@
     if (found.length) renderVideoList();
     return { found, named: found.some(m => m.cued) || (saidShown && said.matches.length > 0) };
   }
-  // ---- the song database (data\songs.json): every title of whole playlists and channels
+  // ---- the video database (data\songs.json): every title of whole playlists and channels
   let songIndex = null, songSources = [];
   async function loadSongs() {
     try {
@@ -391,21 +392,22 @@
   }
   function renderSongSources() {
     const box = $('#songSources'), wrap = $('#songDb');
+    const n = songIndex ? songIndex.size : 0;
+    $('#songCount').textContent = n ? n.toLocaleString() : '';
     wrap.hidden = !songSources.length;
     if (!songSources.length) return;
-    const n = songIndex ? songIndex.size : 0;
-    wrap.querySelector('summary').textContent = `Song database: ${n.toLocaleString()} hymns from ${songSources.length} ${songSources.length === 1 ? 'list' : 'lists'}. Searched when an announced hymn is not in your playlists, and by the box below.`;
+    wrap.querySelector('summary').textContent = `Video database: ${n.toLocaleString()} hymns from ${songSources.length} ${songSources.length === 1 ? 'list' : 'lists'}. Searched when an announced hymn is not in your playlists, and by the box below.`;
     box.innerHTML = '';
     for (const p of songSources) {
       const row = document.createElement('div');
       row.className = 'playlist-row';
-      row.innerHTML = '<b dir="auto"></b><span class="n"></span><span class="err"></span><button title="Read the list again from YouTube">↻</button><button title="Take this list out of the song database">✕</button>';
+      row.innerHTML = '<b dir="auto"></b><span class="n"></span><span class="err"></span><button title="Read the list again from YouTube">↻</button><button title="Take this list out of the video database">✕</button>';
       row.querySelector('b').textContent = p.title;
       row.querySelector('.n').textContent = `${p.count} videos` + (p.kind === 'channel' ? ' (a channel)' : '');
       row.querySelector('.err').textContent = p.error ? '⚠ ' + p.error : '';
       const [re, rm] = row.querySelectorAll('button');
       re.onclick = async () => { re.textContent = '…'; try { await api.post('/api/songs/refresh', { id: p.id }); } catch (e) { banner(esc(e.message), 'error', 'videos'); } re.textContent = '↻'; };
-      rm.onclick = () => { if (confirm(`Take “${p.title}” out of the song database?`)) api.post('/api/songs/remove', { id: p.id }).catch(() => {}); };
+      rm.onclick = () => { if (confirm(`Take “${p.title}” out of the video database?`)) api.post('/api/songs/remove', { id: p.id }).catch(() => {}); };
       box.appendChild(row);
     }
   }
@@ -414,12 +416,12 @@
     const row = videoRow(v);
     const add = document.createElement('button');
     add.className = 'btn btn-small btn-ghost';
-    add.textContent = videosById.has(v.id) ? '✓ In my videos' : '＋ My videos';
-    add.title = 'Add it to your videos, so it is listened for and plays when it is announced';
+    add.textContent = videosById.has(v.id) ? 'In our playlists' : '+ Our playlists';
+    add.title = 'Add it to our playlists, so it is listened for and plays when it is announced';
     add.onclick = async () => {
       add.textContent = '…';
-      try { await api.post('/api/videos/add', { url: 'https://www.youtube.com/watch?v=' + v.id }); add.textContent = '✓ In my videos'; }
-      catch (e) { add.textContent = '＋ My videos'; banner(esc(e.message), 'error', 'videos', 6000); }
+      try { await api.post('/api/videos/add', { url: 'https://www.youtube.com/watch?v=' + v.id }); add.textContent = 'In our playlists'; }
+      catch (e) { add.textContent = '+ Our playlists'; banner(esc(e.message), 'error', 'videos', 6000); }
     };
     row.insertBefore(add, row.querySelector('.btn-primary'));
     return row;
@@ -440,16 +442,16 @@
     el.querySelector('.badge').textContent = a.kind === 'invite' ? 'Hymn announced' : 'Hymn mentioned';
     const n = a.matches.length;
     el.querySelector('.card-note').textContent = `Heard: “${a.heard}”. It is not in your playlists. ` +
-      (!n ? 'The song database has nothing that begins like that.'
-        : a.close ? 'Nothing in the song database begins exactly like that. The nearest: press Play if it is the one.'
-        : (n === 1 ? 'The song database has it' : `The song database has ${n} that begin like that`) + ': press Play on the one you want.');
+      (!n ? 'The video database has nothing that begins like that.'
+        : a.close ? 'Nothing in the video database begins exactly like that. The nearest: press Play if it is the one.'
+        : (n === 1 ? 'The video database has it' : `The video database has ${n} that begin like that`) + ': press Play on the one you want.');
     const list = el.querySelector('.sc-list');
     for (const m of a.matches) {
       const row = outsideRow(m.video);
       row.querySelector('.btn-primary').addEventListener('click', () => el.classList.add('shown'));
       list.appendChild(row);
     }
-    el.querySelector('.sc-yt').onclick = () => { selectTab('videos'); $('#ytInput').value = a.heard; $('#ytInput').dispatchEvent(new Event('input')); youtubeSearch(a.heard); };
+    el.querySelector('.sc-yt').onclick = () => openHymnSearch(a.heard);
     el.querySelector('.x').onclick = () => el.remove();
     cardsEl.prepend(el);
     el.classList.add('fresh');
@@ -497,53 +499,103 @@
       box.appendChild(row);
     }
   }
+  // ---- Hymns: the search box and what it finds, as tiles over the whole work area. Where it looks: YouTube, our
+  // playlists (their titles are listened for), or the video database (thousands of titles, never played by themselves).
+  let hymnScope = 'yt', ytLast = null;          // ytLast: the last YouTube search { q, videos }, kept while a list is looked at
+  const recentlyMentioned = id => Date.now() - (mentioned.get(id) || 0) < 10 * 60 * 1000;
+  function setHymnScope(s) {
+    hymnScope = s;
+    document.querySelectorAll('#hymnScope button').forEach(b => b.classList.toggle('on', b.dataset.scope === s));
+    $('#ytInput').placeholder = s === 'yt' ? 'Search YouTube: a hymn\'s name, ترنيمة…' : s === 'lists' ? 'Search our playlists…' : 'Search the video database…';
+    $('#ytGo').textContent = s === 'yt' ? 'Search' : 'Find';
+    renderVideoList();
+  }
+  function openHymnSearch(q) {
+    selectView('hymns');
+    $('#ytInput').value = q;
+    youtubeSearch(q);
+  }
+  const tileGrid = box => { const g = document.createElement('div'); g.className = 'tile-grid'; box.appendChild(g); return g; };
+  const tileHead = (box, text) => { const h = document.createElement('div'); h.className = 'tile-head'; h.textContent = text; box.appendChild(h); return h; };
   function renderVideoList() {
-    const box = $('#videoList');
     const all = [...videosById.values()];
-    const f = VE.normalize($('#videoFilter').value || '');
-    // what the song database has for the words typed (not what is in the playlists already)
-    const more = f && songIndex ? songIndex.search($('#videoFilter').value, 80).filter(v => !videosById.has(v.id)) : [];
-    if (!all.length && !more.length) {
-      $('#videoMentioned').hidden = true;
-      box.innerHTML = f ? '<p class="empty">No title matches that search.</p>'
-        : '<p class="empty">Paste a YouTube playlist link above. Its titles are saved on this PC, and when the speaker says one of them it shows up highlighted under Detected.</p>';
-      return;
-    }
-    const recent = id => Date.now() - (mentioned.get(id) || 0) < 10 * 60 * 1000;
-    const list = f ? all.filter(v => VE.normalize(v.title).includes(f)) : all.slice();
-    // "Just mentioned" has its own section, so the list below never jumps while someone is scrolling it
-    // (the newest first; the box is two rows high and scrolls, so the playlist under it keeps its place)
-    const ment = all.filter(v => recent(v.id)).sort((a, b) => mentioned.get(b.id) - mentioned.get(a.id)).slice(0, 12);
+    // "Just mentioned": titles of our playlists said a moment ago, above whatever is being looked at
+    const ment = all.filter(v => recentlyMentioned(v.id)).sort((a, b) => mentioned.get(b.id) - mentioned.get(a.id)).slice(0, 8);
     $('#videoMentioned').hidden = !ment.length;
     const mbox = $('#videoMentionedList');
     mbox.innerHTML = '';
-    for (const v of ment) mbox.appendChild(videoRow(v, recent));
-    // two rows high whatever the width of the window makes a row (the style sheet has a height for a usual window)
-    fitMentioned.ro = fitMentioned.ro || new ResizeObserver(fitMentioned);
-    fitMentioned.ro.disconnect();
-    if (mbox.children[0]) fitMentioned.ro.observe(mbox.children[0]);
-    fitMentioned();
-    const keep = box.scrollTop;
+    for (const v of ment) mbox.appendChild(videoTile(v, { recent: true }));
+    $('#ytResults').hidden = hymnScope !== 'yt';
+    $('#videoList').hidden = hymnScope === 'yt';
+    if (hymnScope === 'yt') return renderYt();
+    const box = $('#videoList');
+    const q = $('#ytInput').value.trim(), f = VE.normalize(q);
     box.innerHTML = '';
-    if (!list.length && !more.length) { box.innerHTML = '<p class="empty">No title matches that search.</p>'; return; }
-    for (const v of list.slice(0, 500)) box.appendChild(videoRow(v, recent));
-    if (more.length) {
-      const h = document.createElement('h3');
-      h.className = 'picker-group';
-      h.textContent = `From the song database (${more.length}${more.length === 80 ? '+' : ''})`;
-      box.appendChild(h);
-      for (const v of more) box.appendChild(outsideRow(v));
+    if (hymnScope === 'lists') {
+      if (!all.length) { box.innerHTML = '<p class="empty">No playlists yet. Press <b>Playlists and channels</b> above and paste a YouTube playlist link. Its titles are saved on this PC, and when one of them is said it comes up under Live.</p>'; return; }
+      const list = f ? all.filter(v => VE.normalize(v.title).includes(f)) : all;
+      tileHead(box, f ? `${list.length} of the ${all.length} in our playlists match “${q}”` : `All ${all.length} in our playlists`);
+      if (!list.length) { box.insertAdjacentHTML('beforeend', '<p class="empty">No title in our playlists matches that. Look in the video database or on YouTube.</p>'); return; }
+      const g = tileGrid(box);
+      for (const v of list.slice(0, 400)) g.appendChild(videoTile(v, { recent: recentlyMentioned(v.id) }));
+      return;
     }
-    box.scrollTop = f ? 0 : keep;
+    const n = songIndex ? songIndex.size : 0;
+    if (!n) { box.innerHTML = '<p class="empty">The video database is empty. Press <b>Playlists and channels</b> above, paste the link of a YouTube playlist or channel and choose <b>Add to the video database</b>: its titles are kept here to search, and nothing in it plays by itself.</p>'; return; }
+    if (!f) { box.innerHTML = `<p class="empty">Type a hymn's name above to search the ${n.toLocaleString()} titles in the video database.</p>`; return; }
+    const more = songIndex.search(q, 120);
+    tileHead(box, `${more.length}${more.length === 120 ? '+' : ''} in the video database for “${q}”`);
+    if (!more.length) { box.insertAdjacentHTML('beforeend', '<p class="empty">Nothing in the video database begins like that.</p>'); return; }
+    const g = tileGrid(box);
+    for (const v of more) g.appendChild(videoTile(v, { outside: !videosById.has(v.id) }));
   }
-  function fitMentioned() {
-    const box = $('#videoMentionedList'), row = box.children[0];
-    if (row && row.offsetHeight) box.style.maxHeight = (row.offsetHeight * 2 + 2) + 'px';
+  function renderYt() {
+    const box = $('#ytResults');
+    box.innerHTML = '';
+    if (!ytLast) { box.innerHTML = '<p class="empty">Search YouTube for a hymn: the results fill this space. <b>+ ترنيمه</b> and <b>+ كلمه ولحن</b> add those words to the search.</p>'; return; }
+    tileHead(box, `${ytLast.videos.length} results for “${ytLast.q}”`);
+    if (!ytLast.videos.length) { box.insertAdjacentHTML('beforeend', '<p class="empty">Nothing found.</p>'); return; }
+    const g = tileGrid(box);
+    for (const v of ytLast.videos) g.appendChild(videoTile(v, { outside: !videosById.has(v.id) }));
+  }
+  // a video as a tile: its picture (click: play it on screen), its title, and buttons
+  function videoTile(v, o) {
+    o = o || {};
+    const el = document.createElement('div');
+    el.className = 'tile' + (v.id === playingId ? ' playing' : '') + (o.recent ? ' mentioned' : '');
+    el.innerHTML = '<button type="button" class="tile-thumb" title="Play it on screen"><img loading="lazy" alt=""><span class="tile-dur"></span></button>' +
+      '<div class="tile-t" dir="auto"></div><div class="tile-foot"><span class="tile-d" dir="auto"></span></div>';
+    el.querySelector('img').src = ytThumb(v.id);
+    el.querySelector('.tile-dur').textContent = v.duration || '';
+    if (v.id === playingId) el.querySelector('.tile-thumb').insertAdjacentHTML('beforeend', '<span class="tile-on">On screen</span>');
+    el.querySelector('.tile-t').textContent = v.title;
+    el.querySelector('.tile-d').textContent = [o.recent ? 'mentioned just now' : '', v.channel || v.playlist].filter(Boolean).join(' · ');
+    const foot = el.querySelector('.tile-foot');
+    const btn = (cls, html, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn ' + cls; b.innerHTML = html;
+      if (title) { b.title = title; if (!/[a-z]/i.test(b.textContent)) b.setAttribute('aria-label', title); }
+      b.onclick = fn; foot.appendChild(b); return b;
+    };
+    btn('btn-ghost icon', '<svg class="ic sm" aria-hidden="true"><use href="#i-list"/></svg>', 'Add it to the service plan', e => {
+      addPlanItems([{ kind: 'video', id: v.id, title: v.title }]); e.currentTarget.title = 'In the plan'; e.currentTarget.classList.add('on'); });
+    if (o.outside) {
+      const add = btn('btn-ghost icon', '<svg class="ic sm" aria-hidden="true"><use href="#i-plus"/></svg>', 'Add it to our playlists, so it is listened for and plays when it is announced', async () => {
+        add.disabled = true;
+        try { await api.post('/api/videos/add', { url: 'https://www.youtube.com/watch?v=' + v.id }); add.title = 'In our playlists'; }
+        catch (e) { add.disabled = false; banner(esc(e.message), 'error', 'videos', 6000); }
+      });
+    }
+    const yt = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.id);
+    btn('btn-ghost icon', '<svg class="ic sm" aria-hidden="true"><use href="#i-external"/></svg>', 'Open it on YouTube', () => (desktop ? desktop.openExternal(yt) : window.open(yt, '_blank', 'noopener')));
+    btn('btn-strong', 'Play', 'Play it on screen', () => playVideo(v));
+    el.querySelector('.tile-thumb').onclick = () => playVideo(v);
+    return el;
   }
   function videoRow(v, recent) {
     const row = document.createElement('div');
     row.className = 'video-row' + (recent && recent(v.id) ? ' mentioned' : '') + (v.id === playingId ? ' playing' : '');
-    row.innerHTML = '<img loading="lazy" alt=""><div><div class="t" dir="auto"></div><div class="d"></div></div><button class="btn btn-small btn-ghost" title="Add to the service plan">＋</button><button class="btn btn-small btn-primary">▶ Play</button>';
+    row.innerHTML = '<img loading="lazy" alt=""><div><div class="t" dir="auto"></div><div class="d"></div></div><button class="btn btn-small btn-ghost" title="Add to the service plan" aria-label="Add to the service plan"><svg class="ic sm" aria-hidden="true"><use href="#i-list"/></svg></button><button class="btn btn-small btn-primary">Play</button>';
     row.querySelector('img').src = ytThumb(v.id);
     row.querySelector('.t').textContent = v.title;
     row.querySelector('.d').textContent = [recent && recent(v.id) ? 'mentioned just now' : '', v.duration, v.channel || v.playlist].filter(Boolean).join(' · ');
@@ -555,38 +607,19 @@
 
   // ================================================================ YouTube search: play now, add to the plan, add to my videos
   async function youtubeSearch(q) {
+    if (hymnScope !== 'yt') setHymnScope('yt');
     const box = $('#ytResults');
-    box.hidden = false;
     box.innerHTML = '<p class="empty">Searching YouTube…</p>';
     try {
       const r = await api.get('/api/youtube/search?q=' + encodeURIComponent(q));
-      box.innerHTML = '';
-      const head = document.createElement('div');
-      head.className = 'sr-head';
-      head.innerHTML = `<span>${r.videos.length} results for “${esc(q)}”</span><button class="btn btn-small btn-ghost">Close</button>`;
-      head.querySelector('button').onclick = () => { box.hidden = true; };
-      box.appendChild(head);
-      for (const v of r.videos) {
-        const row = videoRow(v);
-        const add = document.createElement('button');
-        add.className = 'btn btn-small btn-ghost';
-        add.textContent = videosById.has(v.id) ? '✓ In my videos' : '＋ My videos';
-        add.title = 'Add it to your videos (Videos tab), so it is also noticed when its title is said';
-        add.onclick = async () => {
-          add.textContent = '…';
-          try { await api.post('/api/videos/add', { url: 'https://www.youtube.com/watch?v=' + v.id }); add.textContent = '✓ In my videos'; }
-          catch (e) { add.textContent = '＋ My videos'; banner(esc(e.message), 'error', 'videos', 6000); }
-        };
-        row.insertBefore(add, row.querySelector('.btn-primary'));
-        box.appendChild(row);
-      }
-      if (!r.videos.length) box.insertAdjacentHTML('beforeend', '<p class="empty">Nothing found.</p>');
+      ytLast = { q, videos: r.videos || [] };
+      renderYt();
     } catch (e) { box.innerHTML = `<p class="empty">YouTube search didn't work: ${esc(e.message)}</p>`; }
   }
   function setPauseButton(paused) {
     const b = $('#vidPause');
     b.dataset.paused = paused ? '1' : '0';
-    b.textContent = paused ? '▶ Resume' : '⏸ Pause';
+    b.textContent = paused ? 'Resume' : 'Pause';
   }
   let vidDragging = false, volDragging = false, volTimer = null, vidMuted = false;
   function onVideoStatus(d) {
@@ -609,7 +642,7 @@
     vidMuted = muted;
     $('#vidVol').value = v;
     $('#vidVolN').textContent = muted ? 'muted' : v + '%';
-    $('#vidMute').textContent = muted || v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊';
+    $('#vidMute').querySelector('span').textContent = muted ? 'Unmute' : 'Mute';
     $('#vidMute').classList.toggle('on', muted);
   }
   function wireVideoControls() {
@@ -892,24 +925,27 @@
   }
   function renderPlan() {
     const box = $('#planList');
-    $('#planCount').textContent = plan.items.length ? `(${plan.items.length})` : '';
+    $('#planCount').textContent = plan.items.length ? String(plan.items.length) : '';
     box.innerHTML = '';
-    if (!plan.items.length) { box.innerHTML = '<p class="empty">No plan yet. Type or paste references above, or press <b>＋ Plan</b> on any card.</p>'; return; }
+    if (!plan.items.length) { box.innerHTML = '<p class="empty">No plan yet. Type or paste references above, or press <b>Add to plan</b> on any card.</p>'; return; }
     plan.items.forEach((it, i) => {
       const row = document.createElement('div');
       row.className = 'plan-row' + (i === planPos ? ' on' : '');
-      row.innerHTML = '<span class="pn"></span><div class="pt"><b dir="auto"></b><small dir="auto"></small></div><button class="btn btn-small" title="Move up">▲</button><button class="btn btn-small" title="Move down">▼</button><button class="btn btn-small btn-ghost" title="Remove">✕</button><button class="btn btn-small btn-primary"></button>';
+      row.innerHTML = '<span class="pn"></span><div class="pt"><b dir="auto"></b><small dir="auto"></small></div>' +
+        '<button class="btn btn-small btn-ghost" title="Move up" aria-label="Move up"><svg class="ic sm" aria-hidden="true"><use href="#i-up"/></svg></button>' +
+        '<button class="btn btn-small btn-ghost" title="Move down" aria-label="Move down"><svg class="ic sm" aria-hidden="true"><use href="#i-down"/></svg></button>' +
+        '<button class="btn btn-small btn-ghost" title="Remove" aria-label="Remove"><svg class="ic sm" aria-hidden="true"><use href="#i-x"/></svg></button><button class="btn btn-small btn-primary"></button>';
       row.querySelector('.pn').textContent = i + 1;
       if (it.kind === 'video') {
-        row.querySelector('b').textContent = '🎵 ' + it.title;
-        row.querySelector('small').textContent = 'Hymn / video';
+        row.querySelector('b').textContent = it.title;
+        row.querySelector('small').textContent = 'Hymn';
       } else {
         row.querySelector('b').textContent = it.label;
         const t = bible && it.verse != null ? plain(bible.verse(it.book, it.chapter, it.verse)) : '';
         row.querySelector('small').textContent = it.labelEn + (t ? ' — ' + t.slice(0, 80) + (t.length > 80 ? '…' : '') : '');
       }
       const [up, down, rm, go] = row.querySelectorAll('button');
-      go.textContent = it.kind === 'video' ? '▶ Play' : 'Show';
+      go.textContent = it.kind === 'video' ? 'Play' : 'Show';
       go.onclick = () => runPlanItem(i);
       up.disabled = i === 0; down.disabled = i === plan.items.length - 1;
       const move = d => { const a = plan.items.slice(); const [x] = a.splice(i, 1); a.splice(i + d, 0, x); savePlan(a); };
@@ -961,7 +997,7 @@
       const r = await api.get('/api/history/day?d=' + encodeURIComponent(sel.value));
       body.innerHTML = '';
       const rows = r.rows || [];
-      const shown = rows.filter(x => x.type === 'shown' || x.type === 'video' || x.type === 'message' || x.type === 'clear');
+      const shown = rows.filter(x => x.type === 'shown' || x.type === 'video' || x.type === 'message' || x.type === 'clear' || x.type === 'image' || x.type === 'song');
       const h3 = document.createElement('h3'); h3.className = 'picker-group'; h3.textContent = `On screen (${shown.length})`; body.appendChild(h3);
       if (!shown.length) body.insertAdjacentHTML('beforeend', '<p class="empty">Nothing was put on screen yet.</p>');
       for (const x of shown) {
@@ -979,11 +1015,21 @@
           b.querySelector('small').textContent = WHY[x.why] || '';
           b.disabled = true;
         } else if (x.type === 'video') {
-          b.querySelector('b').textContent = '🎵 ' + (x.title || '');
-          b.querySelector('small').textContent = WHY[x.why] || '';          // (by itself: its title was said / operator)
+          b.querySelector('b').textContent = x.title || '';
+          b.querySelector('small').textContent = 'Hymn' + (WHY[x.why] ? ' · ' + WHY[x.why] : '');          // (by itself: its title was said / operator)
           b.onclick = () => playVideo({ id: x.id, title: x.title });
+        } else if (x.type === 'song') {
+          b.querySelector('b').textContent = x.title || '';
+          b.querySelector('small').textContent = 'Song' + (WHY[x.why] ? ' · ' + WHY[x.why] : '');
+          b.title = 'Open it in Lyrics';
+          b.onclick = () => { const s = lyrics && lyrics.byId.get(x.id); if (s) { selectView('lyrics'); chooseSong(s); } };
+        } else if (x.type === 'image') {
+          b.querySelector('b').textContent = x.name || '';
+          b.querySelector('small').textContent = 'Picture' + (WHY[x.why] ? ' · ' + WHY[x.why] : '');
+          b.title = 'Show it again, whole';
+          b.onclick = () => x.name && sendImage(x.name, { zoom: 1, x: 0.5, y: 0.5 });
         } else {
-          b.querySelector('b').textContent = '✎ ' + (x.title || '');
+          b.querySelector('b').textContent = 'Message: ' + (x.title || '');
           b.querySelector('small').textContent = (x.text || '').slice(0, 80);
           b.onclick = () => api.post('/api/message', { title: x.title, text: x.text }).catch(lost);
         }
@@ -1017,15 +1063,23 @@
     toPreview({ vfScreen: s });
     if (director) director.onScreen(s.type, s.ref, !!s.back);
     const pill = $('#livePill');
-    const isVideo = s.type === 'video' && s.video;
+    const isVideo = s.type === 'video' && s.video, isImage = s.type === 'image' && s.image, isLyrics = s.type === 'lyrics' && s.song;
     pill.classList.toggle('video', !!isVideo);
     $('#videoControls').hidden = !isVideo;
+    $('#imageControls').hidden = !isImage;
+    $('#lyricsControls').hidden = !isLyrics;
+    lyOnScreen = isLyrics ? s.song : null;
+    if (isLyrics) $('#lyWhere').textContent = `Slide ${s.song.slide + 1} of ${s.song.total}. ← → move between slides; the slide being sung is followed when it is heard.`;
+    if (lySel) renderSongSlides();
+    imgOnScreen = isImage ? s.image : null;
+    if (isImage && imgSel === s.image.name && !imgDragging) { Object.assign(img, { zoom: s.image.zoom, x: s.image.x, y: s.image.y }); drawFrame(); }
+    renderImages();
     if (!isVideo) { $('#videoProgress').hidden = true; clearBanner('video'); }
     const was = playingId;
     playingId = isVideo ? s.video.id : null;
     if (was && was !== playingId) lastPlayed.set(was, Date.now());
     if (isVideo) {
-      pill.textContent = 'VIDEO · ' + (s.video.title || '');
+      pill.textContent = 'Video · ' + (s.video.title || '');
       pill.classList.add('on');
       setPauseButton(!!s.paused);
       if (was !== playingId) {
@@ -1034,14 +1088,20 @@
         $('#vidState').textContent = 'Starting…';
       }
       if (typeof s.volume === 'number') setVolumeUi(s.volume, !!s.muted);
+    } else if (isImage) {
+      pill.textContent = 'Picture · ' + s.image.name;
+      pill.classList.add('on');
+    } else if (isLyrics) {
+      pill.textContent = `${s.song.title} · ${s.song.slide + 1}/${s.song.total}`;
+      pill.classList.add('on');
     } else if (s.type === 'show') {
-      pill.textContent = 'LIVE · ' + (s.labelEn || '');
+      pill.textContent = s.labelEn || s.label || '';
       pill.classList.add('on');
       if (s.ref) current = s.ref;
-      if (!$('#paneBible').hidden) markPicker();
+      if (!$('#viewBible').hidden) markPicker();
       markPlan();
     } else if (s.type === 'message') {
-      pill.textContent = 'MESSAGE · ' + (s.title || (s.text || '').slice(0, 30));
+      pill.textContent = 'Message · ' + (s.title || (s.text || '').slice(0, 30));
       pill.classList.add('on');
     } else {
       pill.textContent = 'Nothing showing';
@@ -1075,7 +1135,8 @@
     const b = $('#listenBtn');
     b.classList.toggle('on', state === 'on');
     b.classList.toggle('wait', state === 'wait');
-    $('#listenLabel').textContent = state === 'on' ? 'Stop listening' : state === 'wait' ? 'Starting…' : 'Start listening';
+    $('#listenLabel').textContent = state === 'on' ? 'Listening' : state === 'wait' ? 'Starting…' : 'Start listening';
+    b.title = state === 'on' ? 'Listening: click to stop (L)' : 'Start listening (L)';
   }
   async function setListening(on) {
     setButton(on ? 'wait' : 'off');
@@ -1089,8 +1150,10 @@
     const lang = { auto: 'Arabic + English', ar: 'Arabic', en: 'English' }[settings.listenLang] || 'Arabic + English';
     let s = `Speech: ${lang}${where ? ' · ' + where : ''} · ${listening && st.state === 'ready' ? 'listening' : word}`;
     const inp = st.inputState;
-    if (inp && inp.name) s += ' · ' + (inp.kind === 'file' ? '📁 ' : inp.kind === 'loopback' ? '🔊 ' : '🎤 ') + inp.name + (inp.silent && listening ? ' — NO SOUND' : '');
-    if (st.recording) s += ' · ⏺ recording';
+    if (inp && inp.name) s += ' · ' + (inp.kind === 'file' ? 'testing: ' : inp.kind === 'loopback' ? 'PC sound: ' : '') + inp.name + (inp.silent && listening ? ' — NO SOUND' : '');
+    if (st.recording) s += ' · recording';
+    $('#engineName').textContent = st.device === 'cloud' ? (st.where || 'an online service')
+      : st.device === 'cuda' || st.device === 'xpu' ? 'the model on this PC (graphics card)' : st.device === 'cpu' ? 'the model on this PC (processor)' : (st.where || '…');
     s += ' · ' + (/vandyke/.test(bibleEdition) ? 'Van Dyke (with tashkeel)' : 'Van Dyke');
     if (detector && !detector.quoteIndex) s += ' · preparing quote search…';
     else if (detector && !enIndexReady) s += ' · preparing English quotes…';
@@ -1119,18 +1182,18 @@
     const add = (v, t, disabled) => opts.push({ v, t, disabled });
     const defMic = (devices.mics || []).find(m => m.default);
     add('mic:', (devices.os === 'darwin' ? 'The Mac\'s default microphone' : 'Windows default microphone') + (defMic ? ` (${defMic.name})` : ''));
-    for (const m of devices.mics || []) add('mic:' + m.name, '🎤 ' + m.name);
-    if (settings.micName && !(devices.mics || []).some(m => m.name === settings.micName)) add('mic:' + settings.micName, '🎤 ' + settings.micName + ' (not connected)');
+    for (const m of devices.mics || []) add('mic:' + m.name, m.name);
+    if (settings.micName && !(devices.mics || []).some(m => m.name === settings.micName)) add('mic:' + settings.micName, settings.micName + ' (not connected)');
     add('-', '──────────', true);
     if (devices.loopback !== false) {          // (a Mac can't listen to its own sound without extra software)
       const defSpk = (devices.speakers || []).find(s => s.default);
-      add('loop:', '🔊 This PC\'s sound (a video, YouTube, Zoom…)' + (defSpk ? ` — ${defSpk.name}` : ''));
-      for (const s of devices.speakers || []) if (!s.default) add('loop:' + s.name, '🔊 ' + s.name);
+      add('loop:', 'This PC\'s sound (a video, YouTube, Zoom…)' + (defSpk ? ` — ${defSpk.name}` : ''));
+      for (const s of devices.speakers || []) if (!s.default) add('loop:' + s.name, 'This PC\'s sound: ' + s.name);
     }
-    add('file', '📁 Test with a recording or video…');
+    add('file', 'Test with a recording or video…');
     let value;
     const f = speech.input && speech.input.kind === 'file' ? speech.file : null;
-    if (f && f.name) { add('cur', '▶ ' + f.name); value = 'cur'; }
+    if (f && f.name) { add('cur', 'Testing: ' + f.name); value = 'cur'; }
     else if (settings.inputKind === 'loopback') value = 'loop:' + (settings.speakerName || '');
     else value = 'mic:' + (settings.micName || '');
     if (sel.dataset.sig !== JSON.stringify(opts)) {
@@ -1139,6 +1202,9 @@
       sel.dataset.sig = JSON.stringify(opts);
     }
     if (document.activeElement !== sel) { sel.value = value; if (sel.value !== value) sel.value = opts[0].v; }
+    // its name on the button in the top bar
+    const cur = opts.find(o => o.v === sel.value) || opts[0];
+    $('#inputName').textContent = cur.v === 'mic:' ? cur.t.replace(/ \(.*$/, '') : cur.t;
   }
   async function onInputChange(e) {
     const v = e.target.value;
@@ -1195,7 +1261,9 @@
   let displayOpen = false;
   function onDisplayState(st) {
     displayOpen = !!(st && st.open);
-    $('#displayBtn').textContent = displayOpen ? 'Close display' : 'Open display ↗';
+    $('#displayLabel').textContent = displayOpen ? 'Projector' : 'Open the display';
+    $('#displayDot').classList.toggle('on', displayOpen);
+    $('#displayBtn').title = displayOpen ? 'The display is open on the projector: click to close it' : 'Open the display on the projector (or a window, with one screen)';
   }
   async function toggleDisplay() {
     if (desktop) {
@@ -1217,30 +1285,615 @@
   }
 
   // ================================================================ wiring
+  const LANG_NAME = { auto: 'Arabic + English', ar: 'Arabic', en: 'English' };
+  const AUTO_BOXES = ['#autoShow', '#autoShowQuotes', '#quoteToggle', '#readAlong', '#videoAutoPlay'];
   function syncControls() {
-    $('#langSel').value = settings.listenLang || 'auto';
+    const lang = settings.listenLang || 'auto';
+    document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+    $('#langName').textContent = LANG_NAME[lang] || LANG_NAME.auto;
     $('#autoShow').checked = !!settings.autoShow;
+    $('#autoShowQuotes').checked = !!settings.autoShowQuotes;
     $('#quoteToggle').checked = !!settings.catchQuotes;
     $('#readAlong').checked = settings.readAlong !== false;
     $('#holdToggle').checked = hold;
     $('#videoDetect').checked = settings.videoDetect !== false;
     $('#videoAutoPlay').checked = !!settings.videoAutoPlay;
+    updateAutoCount();
   }
-  function selectTab(name) {
-    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === name));
-    for (const [tab, pane] of [['detected', '#paneDetected'], ['bible', '#paneBible'], ['plan', '#panePlan'], ['videos', '#paneVideos'], ['history', '#paneHistory']]) $(pane).hidden = tab !== name;
+  function updateAutoCount() { $('#autoCount').textContent = AUTO_BOXES.filter(s => $(s).checked).length + ' on'; }
+
+  // ---- the views of the work area (the rail on the left): Live, Bible, Hymns, Images, Plan, History
+  let view = 'live', liveNew = 0;
+  const VIEWS = ['live', 'bible', 'lyrics', 'hymns', 'images', 'plan', 'history'];
+  function selectView(name) {
+    name = { detected: 'live', videos: 'hymns' }[name] || name;
+    if (!VIEWS.includes(name)) return;
+    view = name;
+    document.querySelectorAll('.rail-item').forEach(x => {
+      const on = x.dataset.view === name;
+      x.classList.toggle('on', on);
+      if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+    });
+    for (const v of VIEWS) $('#view' + v[0].toUpperCase() + v.slice(1)).hidden = v !== name;
+    if (name === 'live') { liveNew = 0; $('#liveBadge').textContent = ''; }
     if (name === 'bible') renderPicker();
     if (name === 'plan') renderPlan();
     if (name === 'history') loadHistory();
+    if (name === 'hymns') renderVideoList();
+    if (name === 'images') { renderImages(); requestAnimationFrame(drawFrame); }
+    if (name === 'lyrics' && lyrics && !$('#lyResults').children.length) renderLyrics();
+  }
+  const selectTab = selectView;          // (the names the rest of this file uses)
+  // the menus under the top bar's buttons: one open at a time, closed by a click elsewhere or Esc
+  function wireMenus() {
+    const pairs = [['#inputBtn', '#inputMenu'], ['#autoBtn', '#autoMenu']];
+    const close = () => { for (const [b, m] of pairs) { $(m).hidden = true; $(b).setAttribute('aria-expanded', 'false'); } };
+    for (const [b, m] of pairs) {
+      $(b).onclick = e => {
+        e.stopPropagation();
+        const open = $(m).hidden;
+        close();
+        $(m).hidden = !open;
+        $(b).setAttribute('aria-expanded', String(open));
+      };
+    }
+    document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) close(); });
+    // (Esc closes the menu, and does not also clear the screen)
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && pairs.some(([, m]) => !$(m).hidden)) { close(); e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+
+  // ================================================================ pictures (data\images): added by choosing, dropping or pasting them,
+  // shown whole or zoomed in on a part. The frame over the chosen picture is what the projector shows (16:9).
+  let images = [], imgSel = null, imgOnScreen = null, imgDragging = false;
+  const img = { zoom: 1, x: 0.5, y: 0.5 };            // the framing of the chosen picture
+  const imgUrl = name => '/images/' + encodeURIComponent(name);
+  async function loadImages() { try { setImages((await api.get('/api/images')).images); } catch { /* the list stays as it was */ } }
+  function setImages(list) {
+    images = Array.isArray(list) ? list : [];
+    if (imgSel && !images.some(i => i.name === imgSel)) selectImage(null);
+    renderImages();
+  }
+  function renderImages() {
+    $('#imgCount').textContent = images.length ? String(images.length) : '';
+    const box = $('#imgList');
+    if (!box) return;
+    box.innerHTML = '';
+    for (const it of images) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'img-tile' + (it.name === imgSel ? ' on' : '');
+      b.innerHTML = '<span class="th"><img alt="" loading="lazy"></span><span class="nm" dir="auto"></span><span class="st"></span>';
+      b.querySelector('img').src = imgUrl(it.name);
+      b.querySelector('.nm').textContent = it.name;
+      const up = imgOnScreen && imgOnScreen.name === it.name;
+      b.querySelector('.st').textContent = up ? (imgOnScreen.zoom > 1.001 ? 'On screen, zoomed in' : 'On screen') : '';
+      b.title = 'Choose it (double-click: show it whole)';
+      b.onclick = () => selectImage(it.name);
+      b.ondblclick = () => { selectImage(it.name); Object.assign(img, { zoom: 1, x: 0.5, y: 0.5 }); drawFrame(); showImage(); };
+      box.appendChild(b);
+    }
+  }
+  function selectImage(name) {
+    imgSel = name;
+    const up = name && imgOnScreen && imgOnScreen.name === name;
+    Object.assign(img, up ? { zoom: imgOnScreen.zoom, x: imgOnScreen.x, y: imgOnScreen.y } : { zoom: 1, x: 0.5, y: 0.5 });
+    $('#imgName').textContent = name || 'No picture chosen';
+    $('#imgRemove').hidden = !name;
+    $('#imgShow').disabled = !name;
+    $('#imgEmpty').hidden = !!name;
+    $('#imgHolder').hidden = !name;
+    const v = $('#imgView');
+    if (name) { v.onload = drawFrame; v.src = imgUrl(name); } else v.removeAttribute('src');
+    renderImages();
+    drawFrame();
+  }
+  // the part of a picture (in its own pixels) that the projector shows at a zoom: the whole of it at zoom 1
+  function imgRegion(zoom, iw, ih) {
+    const fit = Math.min(1920 / iw, 1080 / ih);
+    return { vw: Math.min(iw, 1920 / (fit * zoom)), vh: Math.min(ih, 1080 / (fit * zoom)) };
+  }
+  // the middle of what shows is kept where the picture still fills the screen around it
+  function fitFraming(f, iw, ih) {
+    const zoom = Math.max(1, Math.min(6, f.zoom || 1)), { vw, vh } = imgRegion(zoom, iw, ih);
+    const at = (c, v, size) => (v >= size ? 0.5 : Math.max(v / 2 / size, Math.min(1 - v / 2 / size, c)));
+    return { zoom, x: at(f.x, vw, iw), y: at(f.y, vh, ih) };
+  }
+  function drawFrame() {
+    const v = $('#imgView'), fr = $('#imgFrame'), st = $('#imgStage');
+    if (!imgSel || !v.naturalWidth || !st.clientWidth) return;
+    const iw = v.naturalWidth, ih = v.naturalHeight;
+    const k = Math.max(0.01, Math.min((st.clientWidth - 36) / iw, (st.clientHeight - 36) / ih));
+    v.style.width = Math.round(iw * k) + 'px';
+    v.style.height = Math.round(ih * k) + 'px';
+    Object.assign(img, fitFraming(img, iw, ih));
+    const { vw, vh } = imgRegion(img.zoom, iw, ih), whole = img.zoom <= 1.001;
+    fr.classList.toggle('whole', whole);
+    fr.style.left = (img.x * iw - vw / 2) * k + 'px';
+    fr.style.top = (img.y * ih - vh / 2) * k + 'px';
+    fr.style.width = vw * k + 'px';
+    fr.style.height = vh * k + 'px';
+    fr.querySelector('span').textContent = whole ? 'All of it shows' : 'This part shows';
+    $('#imgZoom').value = Math.round(img.zoom * 100);
+    $('#imgZoomN').textContent = Math.round(img.zoom * 100) + '%';
+    $('#imgWhole').classList.toggle('on', whole);
+    $('#imgPart').classList.toggle('on', !whole);
+  }
+  function sendImage(name, f) { return api.post('/api/image', { name, zoom: f.zoom, x: f.x, y: f.y }).catch(e => banner(esc(e.message), 'error', 'image', 5000)); }
+  function showImage() { if (imgSel) sendImage(imgSel, img); }
+  // while the chosen picture is on the screen, the screen follows its frame (a few times a second at most)
+  let liveTimer = null, liveAt = 0;
+  function liveImage(now) {
+    if (!imgOnScreen || imgOnScreen.name !== imgSel) return;
+    clearTimeout(liveTimer);
+    const go = () => { liveAt = Date.now(); sendImage(imgSel, img); };
+    if (now || Date.now() - liveAt > 150) go(); else liveTimer = setTimeout(go, 150);
+  }
+  // the controls under the preview, and the keys, act on the picture on the screen
+  function changeShown(f) {
+    if (!imgOnScreen) return;
+    let nf = Object.assign({ zoom: imgOnScreen.zoom, x: imgOnScreen.x, y: imgOnScreen.y }, f);
+    const v = $('#imgView');
+    if (imgSel === imgOnScreen.name && v.naturalWidth) { nf = fitFraming(nf, v.naturalWidth, v.naturalHeight); Object.assign(img, nf); drawFrame(); }
+    else nf = { zoom: Math.max(1, Math.min(6, nf.zoom)), x: Math.max(0, Math.min(1, nf.x)), y: Math.max(0, Math.min(1, nf.y)) };
+    sendImage(imgOnScreen.name, nf);
+  }
+  const zoomShown = by => imgOnScreen && changeShown({ zoom: imgOnScreen.zoom * by });
+  const panShown = (dx, dy) => imgOnScreen && changeShown({ x: imgOnScreen.x + dx * 0.12 / imgOnScreen.zoom, y: imgOnScreen.y + dy * 0.12 / imgOnScreen.zoom });
+  async function addImages(files) {
+    const list = [...files].filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name || ''));
+    if (!list.length) { banner('Only pictures can be added here: PNG, JPG, GIF, WebP or BMP.', 'info', 'image', 5000); return; }
+    let last = null;
+    for (const f of list) {
+      // (a pasted screenshot comes as "image.png": named by when it was pasted instead)
+      const name = f.name && f.name !== 'image.png' ? f.name : 'Pasted ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/:/g, '.') + '.png';
+      try {
+        const r = await fetch('/api/images', { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(name), 'Content-Type': f.type || 'application/octet-stream' }, body: f });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || 'it could not be added');
+        last = j.name;
+      } catch (e) { banner(`Could not add “${esc(name)}”: ${esc(e.message)}`, 'error', 'image', 7000); }
+    }
+    await loadImages();
+    if (last) { selectView('images'); selectImage(last); }
+  }
+  function wireImages() {
+    $('#imgUpload').onclick = () => $('#imgFile').click();
+    $('#imgFile').onchange = () => { const f = [...$('#imgFile').files]; $('#imgFile').value = ''; if (f.length) addImages(f); };
+    // dropped on the window, or pasted (Ctrl+V) when the cursor is not in a box that takes text
+    const lib = $('.images-lib');
+    const files = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+    for (const t of ['dragenter', 'dragover']) document.addEventListener(t, e => { if (files(e)) { e.preventDefault(); lib.classList.add('over'); } });
+    document.addEventListener('dragleave', e => { if (!e.relatedTarget) lib.classList.remove('over'); });
+    document.addEventListener('drop', e => {
+      lib.classList.remove('over');
+      if (!files(e)) return;
+      e.preventDefault();
+      addImages(e.dataTransfer.files);
+    });
+    document.addEventListener('paste', e => {
+      const fl = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type));
+      if (!fl.length) return;
+      e.preventDefault();
+      addImages(fl);
+    });
+    $('#imgZoom').oninput = e => { img.zoom = +e.target.value / 100; drawFrame(); liveImage(); };
+    $('#imgZoom').onchange = () => liveImage(true);
+    $('#imgZoomIn').onclick = () => { img.zoom = Math.min(6, img.zoom * 1.25); drawFrame(); liveImage(true); };
+    $('#imgZoomOut').onclick = () => { img.zoom = Math.max(1, img.zoom / 1.25); drawFrame(); liveImage(true); };
+    $('#imgWhole').onclick = () => { Object.assign(img, { zoom: 1, x: 0.5, y: 0.5 }); drawFrame(); liveImage(true); };
+    $('#imgPart').onclick = () => { if (img.zoom <= 1.001) img.zoom = 2; drawFrame(); liveImage(true); };
+    $('#imgShow').onclick = showImage;
+    $('#imgRemove').onclick = async () => {
+      if (!imgSel || !confirm(`Take “${imgSel}” out of the pictures on this PC?`)) return;
+      try { await api.post('/api/images/remove', { name: imgSel }); } catch (e) { banner(esc(e.message), 'error', 'image', 5000); }
+    };
+    $('#imgStage').addEventListener('wheel', e => {
+      if (!imgSel) return;
+      e.preventDefault();
+      img.zoom = Math.max(1, Math.min(6, img.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+      drawFrame(); liveImage();
+    }, { passive: false });
+    // the frame is dragged to the part that should show
+    const fr = $('#imgFrame');
+    fr.addEventListener('pointerdown', e => {
+      const v = $('#imgView');
+      if (img.zoom <= 1.001 || !v.naturalWidth) return;
+      e.preventDefault();
+      fr.setPointerCapture(e.pointerId);
+      imgDragging = true;
+      const k = v.clientWidth / v.naturalWidth, start = { px: e.clientX, py: e.clientY, x: img.x, y: img.y };
+      const move = ev => { img.x = start.x + (ev.clientX - start.px) / k / v.naturalWidth; img.y = start.y + (ev.clientY - start.py) / k / v.naturalHeight; drawFrame(); liveImage(); };
+      const up = () => { imgDragging = false; fr.removeEventListener('pointermove', move); fr.removeEventListener('pointerup', up); fr.removeEventListener('pointercancel', up); liveImage(true); };
+      fr.addEventListener('pointermove', move);
+      fr.addEventListener('pointerup', up);
+      fr.addEventListener('pointercancel', up);
+    });
+    $('#imgIn').onclick = () => zoomShown(1.25);
+    $('#imgOut').onclick = () => zoomShown(0.8);
+    $('#imgAll').onclick = () => changeShown({ zoom: 1, x: 0.5, y: 0.5 });
+    window.addEventListener('resize', drawFrame);
+  }
+
+  // ================================================================ song lyrics (data\lyrics.json: Tasbe7na's song database, added here)
+  // Found by a song's name or words, shown a slide at a time in the order they are sung (the chorus after each verse), and
+  // listened for: a song whose words are heard gets a card in Live, with its words and its video (YouTube: its name and
+  // «كلمه ولحن»); while its words are up, the screen follows the slide being sung.
+  let lyrics = null, lyIndex = null, lySel = null, lyOnScreen = null;
+  const lyCarded = new Map();                 // song id -> when it last got a card (one card in ten minutes)
+  const arDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const noRep = l => l.replace(/ ×\d+$/, '');
+  async function loadLyrics() {
+    let st = null;
+    try { st = await api.get('/api/lyrics/status'); } catch { return; }
+    $('#lyImport').hidden = !!st.have;
+    $('#lySearchBox').hidden = !st.have;
+    $('#lyReplace').hidden = !st.have;
+    if (!st.have) { lyrics = null; lyIndex = null; $('#lyCount').textContent = ''; renderLyrics(); return; }
+    try {
+      const j = await (await fetch('/api/lyrics', { cache: 'no-store' })).json();
+      const songs = (j.songs || []).map(([id, title, author, verses]) => ({ id, title, author, verses, key: VE.normalize(title) }));
+      lyrics = { songs, byId: new Map(songs.map(s => [s.id, s])) };
+      lyTextCache.clear();
+      $('#lyCount').textContent = songs.length.toLocaleString() + ' songs';
+    } catch (e) { banner('The song database could not be read: ' + esc(e.message), 'error', 'lyrics', 8000); return; }
+    renderLyrics();
+    // every slide's words, to notice a song being sung (built in the background: a few seconds)
+    const list = [];
+    lyrics.songs.forEach((s, si) => { let k = 0; for (const v of s.verses) for (const sl of v[1]) list.push([si, k++, 0, sl.map(noRep).join(' ')]); });
+    const fi = new VE.FuzzyQuoteIndex();
+    await fi.buildFrom(list, 4000);
+    lyIndex = fi;
+  }
+  // a song's slides in the order they are sung: the chorus after each verse (src: the slide's place in the database)
+  function songSlides(s) {
+    const out = [];
+    let k = 0, vn = 0, chorus = null;
+    const flat = s.verses.map(v => v[1].map(lines => ({ lines, src: k++ })));
+    s.verses.forEach((v, i) => {
+      const isChorus = v[0] === 1;
+      if (isChorus) chorus = flat[i]; else vn++;
+      for (const sl of flat[i]) out.push({ lines: sl.lines, src: sl.src, chorus: isChorus, tag: isChorus ? 'ق' : arDigits(vn) });
+      const next = s.verses[i + 1];
+      if (!isChorus && chorus && !(next && next[0] === 1)) for (const sl of chorus) out.push({ lines: sl.lines, src: sl.src, chorus: true, tag: 'ق' });
+    });
+    return out;
+  }
+  const lyTextCache = new Map();
+  function lyText(s) {
+    let t = lyTextCache.get(s.id);
+    if (t == null) { t = VE.normalize(s.verses.map(v => v[1].map(l => l.map(noRep).join(' ')).join(' ')).join(' ')); lyTextCache.set(s.id, t); }
+    return t;
+  }
+  function renderLyrics() {
+    const box = $('#lyResults'), sum = $('#lySum');
+    box.innerHTML = '';
+    if (!lyrics) { sum.textContent = ''; return; }
+    const q = $('#lySearch').value.trim(), f = VE.normalize(q);
+    let list;
+    if (!f) {
+      list = lyrics.songs.slice(0, 80);
+      sum.textContent = 'Type a song\'s name or a few of its words.';
+    } else {
+      const byName = lyrics.songs.filter(s => s.key.includes(f));
+      const seen = new Set(byName.map(s => s.id)), byWords = [];
+      if (f.length >= 3) for (const s of lyrics.songs) { if (!seen.has(s.id) && lyText(s).includes(f)) { byWords.push(s); if (byWords.length >= 150) break; } }
+      list = byName.concat(byWords).slice(0, 220);
+      sum.textContent = list.length ? `${byName.length} with «${q}» in the name` + (byWords.length ? `, ${byWords.length}${byWords.length >= 150 ? '+' : ''} in the words` : '')
+        : `No song has «${q}» in its name or words.`;
+    }
+    for (const s of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ly-row' + (lySel && lySel.id === s.id ? ' on' : '');
+      b.innerHTML = '<b dir="rtl" lang="ar"></b><small dir="rtl" lang="ar"></small>';
+      b.querySelector('b').textContent = s.title;
+      b.querySelector('small').textContent = ((s.verses[0] && s.verses[0][1][0]) || []).slice(0, 2).map(noRep).join(' · ');
+      b.onclick = () => chooseSong(s);
+      box.appendChild(b);
+    }
+  }
+  function chooseSong(s) {
+    lySel = Object.assign({}, s, { slides: songSlides(s) });
+    const verses = s.verses.filter(v => v[0] !== 1).length, chorus = s.verses.some(v => v[0] === 1);
+    $('#lyTitle').textContent = s.title;
+    $('#lyMeta').textContent = [s.author, `${verses} ${verses === 1 ? 'verse' : 'verses'}${chorus ? ' and a chorus' : ''}`, `${lySel.slides.length} slides`].filter(Boolean).join(' · ');
+    $('#lyYoutube').disabled = $('#lyStart').disabled = false;
+    document.querySelectorAll('#lyResults .ly-row').forEach(b => b.classList.toggle('on', b.querySelector('b').textContent === s.title));
+    renderSongSlides(true);
+  }
+  function renderSongSlides(top) {
+    const box = $('#lySlides');
+    if (!lySel) return;
+    box.innerHTML = '';
+    const up = lyOnScreen && lyOnScreen.id === lySel.id ? lyOnScreen.slide : -1;
+    lySel.slides.forEach((sl, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ly-slide' + (sl.chorus ? ' chorus' : '') + (i === up ? ' on' : '');
+      b.innerHTML = '<span class="ln" dir="rtl" lang="ar"></span><span class="tag"><b></b><span></span></span>';
+      const ln = b.querySelector('.ln');
+      for (const l of sl.lines) {
+        const m = / ×(\d+)$/.exec(l), d = document.createElement('span');
+        d.textContent = m ? l.slice(0, m.index) : l;
+        if (m) { const x = document.createElement('span'); x.className = 'rep'; x.textContent = '×' + m[1]; d.appendChild(x); }
+        ln.appendChild(d);
+      }
+      b.querySelector('.tag b').textContent = sl.tag;
+      b.querySelector('.tag span').textContent = i + 1;
+      if (i === up) b.insertAdjacentHTML('beforeend', '<span class="on-chip">On screen</span>');
+      b.onclick = () => showSlide(lySel, i);
+      box.appendChild(b);
+    });
+    if (top) box.scrollTop = 0;
+    else if (up >= 0 && box.children[up]) box.children[up].scrollIntoView({ block: 'nearest' });
+  }
+  function showSlide(song, i, why) {
+    const slides = song.slides || songSlides(song), sl = slides[i];
+    if (!sl) return;
+    api.post('/api/lyrics/show', { id: song.id, title: song.title, slide: i, total: slides.length, lines: sl.lines, tag: sl.chorus ? 'القرار' : '', why: why || 'operator' })
+      .catch(e => banner(esc(e.message), 'error', 'lyrics', 5000));
+  }
+  function stepSlide(d) {
+    const s = lyOnScreen && lyrics && lyrics.byId.get(lyOnScreen.id);
+    if (!s) return;
+    const slides = lySel && lySel.id === s.id ? lySel.slides : songSlides(s);
+    const i = Math.max(0, Math.min(slides.length - 1, lyOnScreen.slide + d));
+    if (i !== lyOnScreen.slide) showSlide(Object.assign({}, s, { slides }), i, 'arrows');
+  }
+  // the words of a slide heard in what was just said (five of its words, four of them in one stretch)
+  function lyricsHeard(text) {
+    if (!lyIndex || !lyIndex.ready || !lyrics) return;
+    const words = VE.qtokens(text);
+    if (words.length < 4) return;
+    const q = lyIndex.query(words, 0);
+    if (!q || q.hits < 5 || (q.block || 0) < 4) return;
+    const s = lyrics.songs[q.book];
+    if (!s) return;
+    if (lyOnScreen && lyOnScreen.id === s.id) {          // its words are up: on to the slide being sung
+      if (hold) return;
+      const slides = songSlides(s), cur = lyOnScreen.slide;
+      if (slides[cur] && slides[cur].src === q.chapter) return;
+      const after = slides.findIndex((sl, i) => i > cur && sl.src === q.chapter);
+      const to = after >= 0 ? after : slides.findIndex(sl => sl.src === q.chapter);
+      if (to >= 0) showSlide(Object.assign({}, s, { slides }), to, 'sung');
+      return;
+    }
+    if (Date.now() - (lyCarded.get(s.id) || 0) < 10 * 60 * 1000) return;
+    lyCarded.set(s.id, Date.now());
+    addSongCard(s, q.chapter, text);
+  }
+  function addSongCard(s, src, heard) {
+    const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
+    const el = $('#songCardTpl').content.firstElementChild.cloneNode(true);
+    const slides = songSlides(s), at = Math.max(0, slides.findIndex(sl => sl.src === src)), sl = slides[at] || { lines: [] };
+    el.querySelector('.time').textContent = timeStr();
+    el.querySelector('.so-title').textContent = s.title;
+    el.querySelector('.so-meta').textContent = [s.author, 'Song lyrics'].filter(Boolean).join(' · ');
+    el.querySelector('.so-heard').textContent = `Heard: “${heard.length > 90 ? heard.slice(0, 90) + '…' : heard}”` + (sl.chorus ? ', the chorus' : '');
+    const mini = el.querySelector('.so-mini');
+    for (const l of sl.lines) { const d = document.createElement('span'); d.textContent = noRep(l); mini.appendChild(d); }
+    el.querySelector('.so-sub').textContent = `From ${sl.chorus ? 'the chorus' : 'slide ' + (at + 1)} · ${slides.length} slides`;
+    el.querySelector('.so-show').onclick = () => { showSlide(Object.assign({}, s, { slides }), at, 'card'); el.classList.add('shown'); };
+    el.querySelector('.so-open').onclick = () => { selectView('lyrics'); chooseSong(s); };
+    const q = s.title + ' كلمه ولحن';
+    el.querySelector('.so-more').onclick = () => openHymnSearch(q);
+    el.querySelector('.x').onclick = () => el.remove();
+    cardsEl.prepend(el);
+    el.classList.add('fresh');
+    setTimeout(() => el.classList.remove('fresh'), 6000);
+    api.post('/api/card', { label: s.title, labelEn: 'Song: ' + s.title, source: 'lyrics' }).catch(() => {});   // (the log: for checking afterwards)
+    // its video: YouTube's first answer for its name and «كلمه ولحن» (YouTube sometimes answers with nothing: then once
+    // more, for its name alone)
+    const first = qq => api.get('/api/youtube/search?q=' + encodeURIComponent(qq)).then(r => (r.videos || [])[0]);
+    first(q).then(v => v || first(s.title)).then(v => {
+      if (!v) { el.querySelector('.so-vt').textContent = 'Nothing found on YouTube'; return; }
+      el.querySelector('.so-thumb img').src = ytThumb(v.id);
+      el.querySelector('.so-vt').textContent = v.title;
+      const play = el.querySelector('.so-play');
+      play.disabled = false;
+      play.onclick = () => { playVideo(v); el.classList.add('shown'); };
+    }).catch(() => { el.querySelector('.so-vt').textContent = 'YouTube could not be searched'; });
+  }
+  async function importLyrics(file) {
+    const note = $('#lyImportNote');
+    $('#lyImport').hidden = false;
+    note.textContent = `Adding “${file.name}” (${Math.round(file.size / 1e6)} MB): this takes a few seconds…`;
+    $('#lyImportBtn').disabled = true;
+    try {
+      const r = await fetch('/api/lyrics/import', { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(file.name) }, body: file });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'it could not be added');
+      note.textContent = '';
+      banner(`Added the song database: ${j.count.toLocaleString()} songs.`, 'info', 'lyrics', 6000);
+    } catch (e) { note.textContent = 'It could not be added: ' + e.message; }
+    finally { $('#lyImportBtn').disabled = false; }
+  }
+  function wireLyrics() {
+    $('#lyImportBtn').onclick = () => $('#lyFile').click();
+    $('#lyReplace').onclick = () => $('#lyFile').click();
+    $('#lyFile').onchange = () => { const f = $('#lyFile').files[0]; $('#lyFile').value = ''; if (f) importLyrics(f); };
+    let t = null;
+    $('#lySearch').oninput = () => { clearTimeout(t); t = setTimeout(renderLyrics, 180); };
+    $('#lyStart').onclick = () => lySel && showSlide(lySel, 0);
+    $('#lyYoutube').onclick = () => lySel && openHymnSearch(lySel.title + ' كلمه ولحن');
+    $('#lyPrev').onclick = () => stepSlide(-1);
+    $('#lyNext').onclick = () => stepSlide(1);
+  }
+
+  // ================================================================ search everything (the top bar): song lyrics, the Bible, our videos, YouTube
+  // A reference goes straight to its verse. A song's name finds its words (Lyrics), its video in our lists (the playlists
+  // and the video database) and YouTube's version of it, looked for as «… كلمه ولحن».
+  const KALIMA = 'كلمه ولحن';
+  let gsItems = [], gsPos = -1, gsSeq = 0, gsTimer = null, gsYtTimer = null;
+  const gsQuery = () => $('#gsInput').value.trim();
+  function closeSearch() { $('#gsDrop').hidden = true; }
+  function gsSection(col, title, color, note) {
+    const h = document.createElement('div');
+    h.className = 'gs-sec';
+    h.innerHTML = '<span class="gs-dot"></span><span class="gs-t"></span><div class="sp"></div><span class="gs-n"></span>';
+    h.querySelector('.gs-dot').style.background = color;
+    h.querySelector('.gs-t').textContent = title;
+    h.querySelector('.gs-n').textContent = note || '';
+    col.appendChild(h);
+    return h;
+  }
+  // a result: its line, and what Enter, a click or its button does
+  function gsRow(col, o, label, act, before) {
+    const row = document.createElement('div');
+    row.className = 'gs-row';
+    if (o.thumb) { const t = document.createElement('img'); t.className = 'gs-thumb'; t.alt = ''; t.loading = 'lazy'; t.src = o.thumb; row.appendChild(t); }
+    const m = document.createElement('div');
+    m.className = 'gs-main';
+    const a = document.createElement('span');
+    a.className = 'gs-a' + (o.verse ? ' verse' : '');
+    a.dir = 'auto'; a.textContent = o.main;
+    m.appendChild(a);
+    if (o.sub) { const s = document.createElement('small'); s.className = 'gs-s' + (o.subAr ? ' ar' : ''); s.dir = 'auto'; s.textContent = o.sub; m.appendChild(s); }
+    row.appendChild(m);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn btn-small' + (o.strong ? ' btn-strong' : ''); b.textContent = label;
+    row.appendChild(b);
+    const item = { row, act };
+    const go = e => { e.stopPropagation(); closeSearch(); $('#gsInput').blur(); act(); };
+    b.onclick = go; row.onclick = go;
+    row.onmousemove = () => { const i = gsItems.indexOf(item); if (i !== gsPos) gsMark(i); };
+    if (before) col.insertBefore(row, before); else col.appendChild(row);
+    gsItems = [...document.querySelectorAll('#gsDrop .gs-row')].map(r => r === row ? item : gsItems.find(x => x.row === r)).filter(Boolean);
+    return row;
+  }
+  function gsMark(i) {
+    gsPos = i;
+    gsItems.forEach((x, k) => x.row.classList.toggle('on', k === i));
+    if (i >= 0 && gsItems[i]) gsItems[i].row.scrollIntoView({ block: 'nearest' });
+  }
+  function runSearch() {
+    const q = gsQuery(), seq = ++gsSeq;
+    clearTimeout(gsYtTimer);
+    if (!q) { closeSearch(); return; }
+    $('#gsDrop').hidden = false;
+    const f = VE.normalize(q), left = $('#gsLeft'), right = $('#gsRight');
+    left.innerHTML = ''; right.innerHTML = '';
+    gsItems = []; gsPos = -1;
+    const forEl = $('#gsFor');
+    forEl.textContent = 'Results for ';
+    const qb = document.createElement('b'); qb.dir = 'auto'; qb.textContent = `«${q}»`; forEl.appendChild(qb);
+    const counts = [];
+    // a reference: its verse, or its chapter in the Bible view
+    const ref = bible ? VE.parseQuery(q, bible) : null;
+    const isRef = !!(ref && bible.valid(ref.book, ref.chapter, ref.verse == null ? 1 : ref.verse));
+    if (isRef) {
+      gsSection(left, 'BIBLE', 'var(--gold)', 'Enter shows it');
+      const en = VE.isEnglish(q);
+      if (ref.verse != null) {
+        const c = Object.assign({}, ref, { verseEnd: ref.verseEnd && bible.valid(ref.book, ref.chapter, ref.verseEnd) ? ref.verseEnd : null });
+        gsRow(left, { main: VE.refLabel(c) + ' · ' + VE.refLabel(c, { lang: 'en' }), sub: plain(bible.verse(c.book, c.chapter, c.verse)), subAr: true, strong: true }, 'Show', () => {
+          const card = Object.assign({}, c, { source: 'manual', lang: en ? 'en' : 'ar', time: Date.now(), label: VE.refLabel(c), labelEn: VE.refLabel(c, { lang: 'en' }) });
+          addCard(card);
+          show(card, 'search');
+        });
+      } else gsRow(left, { main: VE.refLabel(ref) + ' · ' + VE.refLabel(ref, { lang: 'en' }), sub: 'Open the chapter in the Bible view' }, 'Open', () => { pickerGo(ref.book, ref.chapter); selectView('bible'); });
+      counts.push(ref.verse != null ? 'a verse' : 'a chapter');
+    }
+    // song lyrics: by name first, then by words
+    if (lyrics && f.length >= 2) {
+      const byName = lyrics.songs.filter(s => s.key.includes(f)).slice(0, 5);
+      let list = byName;
+      if (list.length < 5 && f.length >= 3) {
+        const seen = new Set(list.map(s => s.id));
+        for (const s of lyrics.songs) { if (list.length >= 5) break; if (!seen.has(s.id) && lyText(s).includes(f)) list = list.concat([s]); }
+      }
+      if (list.length) {
+        gsSection(left, 'SONG LYRICS', '#5fb3a1', 'Enter shows the words');
+        for (const s of list) {
+          const first = ((s.verses[0] && s.verses[0][1][0]) || []).slice(0, 2).map(noRep).join(' · ');
+          gsRow(left, { main: s.title, sub: first, subAr: true, strong: true }, 'Show the words', () => { selectView('lyrics'); chooseSong(s); showSlide(lySel, 0, 'search'); });
+        }
+        counts.push(list.length + (list.length === 1 ? ' song' : ' songs'));
+      }
+    }
+    // verses with the words (when it is not a reference)
+    if (!isRef && bible && f.length >= 3) {
+      const vs = findByWords(q).slice(0, 3);
+      if (vs.length) {
+        gsSection(left, 'BIBLE', 'var(--gold)');
+        for (const r of vs) {
+          const txt = r.lang === 'en' && bibleEn ? bibleEn.verse(r.book, r.chapter, r.verse) : plain(bible.verse(r.book, r.chapter, r.verse));
+          gsRow(left, { main: txt, verse: true, sub: VE.refLabel(r) + ' · ' + VE.refLabel(r, { lang: 'en' }) }, 'Show', () => {
+            const c = Object.assign({}, r, { verseEnd: null, source: 'manual', time: Date.now(), label: VE.refLabel(r), labelEn: VE.refLabel(r, { lang: 'en' }) });
+            addCard(c);
+            show(c, 'search');
+          });
+        }
+        counts.push(vs.length + (vs.length === 1 ? ' verse' : ' verses'));
+      }
+    }
+    if (!left.children.length) left.innerHTML = '<p class="gs-empty">No song or verse has that.</p>';
+    // our videos: the playlists, then the video database (thousands of titles saved from YouTube)
+    const mine = f.length >= 2 ? [...videosById.values()].filter(v => VE.normalize(v.title).includes(f)) : [];
+    const ids = new Set(mine.map(v => v.id));
+    const more = f.length >= 2 && songIndex ? songIndex.search(q, 8).filter(v => !ids.has(v.id) && ids.add(v.id)) : [];
+    const ours = mine.concat(more).slice(0, 4);
+    if (ours.length) {
+      gsSection(right, 'OUR VIDEOS', 'var(--coral)', `our playlists${songIndex ? ' and ' + songIndex.size.toLocaleString() + ' saved titles' : ''}`);
+      for (const v of ours) gsRow(right, { main: v.title, sub: videosById.has(v.id) ? (v.playlist || 'Our playlists') : 'Video database', thumb: ytThumb(v.id), strong: true }, 'Play', () => playVideo(v));
+      counts.push(ours.length + ' of our videos');
+    }
+    // YouTube, a moment after the typing stops: a song's name with «كلمه ولحن» added
+    if (!isRef) {
+      const yq = VE.normalize(q).includes(VE.normalize(KALIMA)) ? q : q + ' ' + KALIMA;
+      const sec = gsSection(right, 'YOUTUBE', 'var(--red)', '');
+      const n = sec.querySelector('.gs-n');
+      n.textContent = `searched as «${yq}»`;
+      const wait = document.createElement('p'); wait.className = 'gs-empty'; wait.textContent = 'Looking on YouTube…'; right.appendChild(wait);
+      counts.push('YouTube');
+      gsYtTimer = setTimeout(async () => {
+        try {
+          const r = await api.get('/api/youtube/search?q=' + encodeURIComponent(yq));
+          if (seq !== gsSeq) return;
+          wait.remove();
+          const vids = (r.videos || []).filter(v => !ids.has(v.id)).slice(0, 4);
+          if (!vids.length) { wait.textContent = 'Nothing found on YouTube.'; right.appendChild(wait); }
+          for (const v of vids) gsRow(right, { main: v.title, sub: [v.channel, v.duration].filter(Boolean).join(' · '), thumb: ytThumb(v.id), strong: true }, 'Play', () => playVideo(v));
+          gsRow(right, { main: 'More on YouTube', sub: `All the results for «${yq}», in the Videos view` }, 'Open', () => openHymnSearch(yq));
+        } catch (e) { if (seq === gsSeq) wait.textContent = 'YouTube could not be searched: ' + e.message; }
+      }, 450);
+    }
+    if (!right.children.length) right.innerHTML = '<p class="gs-empty">No video matches that.</p>';
+    $('#gsCounts').textContent = counts.join(' · ');
+    if (gsItems.length) gsMark(0);
+  }
+  function wireSearch() {
+    const box = $('#gsInput');
+    box.addEventListener('input', () => { clearTimeout(gsTimer); gsTimer = setTimeout(runSearch, 140); });
+    box.addEventListener('focus', () => { if (gsQuery()) { $('#gsDrop').hidden = false; if (!gsItems.length) runSearch(); } });
+    box.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (gsItems.length) gsMark(Math.min(gsItems.length - 1, gsPos + 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (gsItems.length) gsMark(Math.max(0, gsPos - 1)); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(gsTimer);
+        if (!gsItems.length) runSearch();
+        const it = gsItems[gsPos >= 0 ? gsPos : 0];
+        if (it) it.row.click();
+      } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSearch(); box.blur(); }
+    });
+    document.addEventListener('click', e => { if (!e.target.closest('#gsWrap')) closeSearch(); });
+    // Ctrl+K (or /, from anywhere but a box that takes text): to the search
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); box.focus(); box.select(); }
+    });
   }
   function wire() {
     $('#listenBtn').onclick = () => setListening(!listening);
     $('#inputSel').onchange = onInputChange;
-    $('#langSel').onchange = e => saveSettings({ listenLang: e.target.value }).then(updateStatusLine);
+    document.querySelectorAll('#langSeg button').forEach(b => {
+      b.onclick = () => { settings.listenLang = b.dataset.lang; syncControls(); saveSettings({ listenLang: b.dataset.lang }).then(updateStatusLine); };
+    });
     $('#fileInput').onchange = () => { const f = $('#fileInput').files[0]; $('#fileInput').value = ''; if (f) uploadFile(f); };
-    $('#autoShow').onchange = e => saveSettings({ autoShow: e.target.checked });
-    $('#quoteToggle').onchange = e => { saveSettings({ catchQuotes: e.target.checked }); if (detector) detector.opts.quotes = e.target.checked; };
-    $('#readAlong').onchange = e => saveSettings({ readAlong: e.target.checked });
+    $('#autoShow').onchange = e => { saveSettings({ autoShow: e.target.checked }); updateAutoCount(); };
+    $('#autoShowQuotes').onchange = e => { saveSettings({ autoShowQuotes: e.target.checked }); updateAutoCount(); };
+    $('#quoteToggle').onchange = e => { saveSettings({ catchQuotes: e.target.checked }); if (detector) detector.opts.quotes = e.target.checked; updateAutoCount(); };
+    $('#readAlong').onchange = e => { saveSettings({ readAlong: e.target.checked }); updateAutoCount(); };
     $('#holdToggle').onchange = e => setHold(e.target.checked);
     $('#backBtn').onclick = goBack;
     $('#displayBtn').onclick = toggleDisplay;
@@ -1254,7 +1907,20 @@
       setTimeout(() => { seeking = false; }, 800);
     };
 
-    document.querySelectorAll('.tab').forEach(t => { t.onclick = () => selectTab(t.dataset.tab); });
+    document.querySelectorAll('.rail-item').forEach(t => { t.onclick = () => selectView(t.dataset.view); });
+    // new cards while another view is open: counted on Live in the rail
+    new MutationObserver(ms => {
+      if (view === 'live') return;
+      let n = 0;
+      for (const m of ms) for (const x of m.addedNodes) if (x.nodeType === 1 && x.classList.contains('card')) n++;
+      if (n) { liveNew += n; $('#liveBadge').textContent = String(liveNew); }
+    }).observe(cardsEl, { childList: true });
+    document.querySelectorAll('#hymnScope button').forEach(b => { b.onclick = () => setHymnScope(b.dataset.scope); });
+    $('#hymnListsBtn').onclick = () => {
+      const box = $('#hymnLists');
+      box.hidden = !box.hidden;
+      $('#hymnListsBtn').setAttribute('aria-expanded', String(!box.hidden));
+    };
     $('#playlistForm').onsubmit = async e => {
       e.preventDefault();
       const url = $('#playlistInput').value.trim();
@@ -1266,26 +1932,17 @@
         $('#playlistInput').value = '';
         banner(`Added “${esc(r.playlist.title)}”: ${r.playlist.count} videos.` + (r.playlist.partial ? ' (YouTube only gave the newest 15.)' : ''), 'info', 'videos', 7000);
       } catch (err) { banner(esc(err.message), 'error', 'videos'); }
-      finally { btn.disabled = false; btn.textContent = 'Add'; }
+      finally { btn.disabled = false; btn.textContent = 'Add to our playlists'; }
     };
-    $('#videoFilter').oninput = renderVideoList;
-    $('#ytForm').onsubmit = e => { e.preventDefault(); const q = $('#ytInput').value.trim(); if (q) youtubeSearch(q); };
-    // «ترنيمه» and «كلمه ولحن» while the search is typed: put in where the cursor is (the box keeps the cursor)
+    // one box for all three: YouTube is searched when asked (Enter); our playlists and the video database as it is typed
+    $('#ytForm').onsubmit = e => { e.preventDefault(); const q = $('#ytInput').value.trim(); if (hymnScope !== 'yt') renderVideoList(); else if (q) youtubeSearch(q); };
+    $('#ytInput').addEventListener('input', () => { if (hymnScope !== 'yt') renderVideoList(); });
+    // «ترنيمه» and «كلمه ولحن»: put in where the cursor is (the box keeps the cursor)
     {
       const box = $('#ytInput'), words = $('#ytWords');
-      const show = () => { words.hidden = !(document.activeElement === box || box.value.trim()); };
-      box.addEventListener('focus', show);
-      box.addEventListener('input', show);
-      box.addEventListener('blur', () => setTimeout(show, 200));
       words.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
-      words.addEventListener('click', e => { const b = e.target.closest('button[data-w]'); if (b) insertAtCursor(box, b.dataset.w); });
+      words.addEventListener('click', e => { const b = e.target.closest('button[data-w]'); if (b) { insertAtCursor(box, b.dataset.w); if (hymnScope !== 'yt') renderVideoList(); } });
     }
-    $('#videoFilter').onkeydown = e => {
-      const f = VE.normalize(e.target.value || '');
-      if (e.key !== 'Enter' || !f) return;
-      const v = [...videosById.values()].find(x => VE.normalize(x.title).includes(f)) || (songIndex && songIndex.search(e.target.value, 1)[0]);
-      if (v) playVideo(v);
-    };
     $('#songsAdd').onclick = async () => {
       const url = $('#playlistInput').value.trim();
       if (!url) { banner('Paste the link of a YouTube playlist or channel first.', 'info', 'videos', 5000); return; }
@@ -1294,12 +1951,12 @@
       try {
         const r = await api.post('/api/songs/add', { url });
         $('#playlistInput').value = '';
-        banner(`Added “${esc(r.source.title)}” to the song database: ${r.source.count} videos.`, 'info', 'videos', 7000);
+        banner(`Added “${esc(r.source.title)}” to the video database: ${r.source.count} videos.`, 'info', 'videos', 7000);
       } catch (err) { banner(esc(err.message), 'error', 'videos'); }
-      finally { btn.disabled = false; btn.textContent = '＋ Song database'; }
+      finally { btn.disabled = false; btn.textContent = 'Add to the video database'; }
     };
     $('#videoDetect').onchange = e => saveSettings({ videoDetect: e.target.checked });
-    $('#videoAutoPlay').onchange = e => saveSettings({ videoAutoPlay: e.target.checked });
+    $('#videoAutoPlay').onchange = e => { saveSettings({ videoAutoPlay: e.target.checked }); updateAutoCount(); };
 
     // plan
     $('#planAdd').onclick = () => {
@@ -1351,6 +2008,19 @@
         return;
       }
       const k = e.key;
+      // the words of a song on the screen: the arrows go from slide to slide
+      if (lyOnScreen) {
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[k];
+        if (d) { stepSlide(d); e.preventDefault(); return; }
+      }
+      // a picture on the screen: the arrows move the zoomed part, + and − zoom, 0 shows all of it
+      if (imgOnScreen) {
+        const pan = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+        if (pan && imgOnScreen.zoom > 1.001) { panShown(pan[0], pan[1]); e.preventDefault(); return; }
+        if (k === '+' || k === '=') { zoomShown(1.25); e.preventDefault(); return; }
+        if (k === '-' || k === '_') { zoomShown(0.8); e.preventDefault(); return; }
+        if (k === '0') { changeShown({ zoom: 1, x: 0.5, y: 0.5 }); e.preventDefault(); return; }
+      }
       if (k === 'Escape') clearScreen();
       else if (k === 'Backspace') goBack();
       else if (k === 'h' || k === 'H') setHold(!hold);
@@ -1359,8 +2029,8 @@
       else if (k === 'Enter') showNewest();
       else if (k === 'l' || k === 'L') setListening(!listening);
       else if (k === 'n' || k === 'N') $('#planNext').click();
-      else if (k === 'b' || k === 'B') selectTab('bible');
-      else if (k === '/') { e.preventDefault(); selectTab('detected'); $('#searchInput').focus(); }
+      else if (k === 'b' || k === 'B') selectView('bible');
+      else if (k === '/') { e.preventDefault(); $('#gsInput').focus(); $('#gsInput').select(); }
       else return;
       e.preventDefault();
     });
@@ -1384,6 +2054,10 @@
       if (lastScreenState) toPreview({ vfScreen: lastScreenState });
     });
     wireVideoControls();
+    wireImages();
+    wireLyrics();
+    wireSearch();
+    wireMenus();
     $('#pickerFilter').oninput = renderPicker;
     if (desktop) {
       desktop.onDisplayState(onDisplayState);
@@ -1400,6 +2074,10 @@
     es.addEventListener('videos', e => setLibrary(JSON.parse(e.data)));
     es.addEventListener('songs', () => loadSongs());
     loadSongs();
+    es.addEventListener('images', e => setImages(JSON.parse(e.data).images));
+    loadImages();
+    es.addEventListener('lyrics', () => loadLyrics());
+    loadLyrics();
     es.addEventListener('video-status', e => onVideoStatus(JSON.parse(e.data)));
     es.addEventListener('plan', e => { plan = JSON.parse(e.data) || { items: [] }; renderPlan(); });
     es.addEventListener('speech', e => onSpeech(JSON.parse(e.data)));
@@ -1456,7 +2134,7 @@
         const m = videoMatcher.match(words, 0)[0];
         if (m) { playVideo(m.video); addVideoCard(m); message = 'Playing: ' + m.video.title; done = true; }
       }
-      // the words of a verse, and the song database (the titles of a thousand hymns)
+      // the words of a verse, and the video database (the titles of a thousand hymns)
       const q = !done && fuzzyIdx ? (detector && detector.quoteIndex && detector.quoteIndex.query(VE.qtokens(text)) || fuzzyIdx.query(VE.qtokens(text))) : null;
       const found = !done && songIndex ? findSongs(text) : [];
       if (found.length) {
@@ -1464,7 +2142,7 @@
         addSongsCard({ kind: 'cue', heard: text, matches: found, close: false, named: true, repeat: false });
         songs = found.map(m => ({ id: m.video.id, title: m.video.title }));
         api.post('/api/hymn', { heard: text, how: 'phone', found: found.length, title: found[0].video.title, songs }).catch(() => {});
-        message = found.length === 1 ? 'Found in the song database: press ▶ to play it.' : `Found ${found.length} in the song database: press ▶ on the one you want.`;
+        message = found.length === 1 ? 'Found in the video database: press ▶ to play it.' : `Found ${found.length} in the video database: press ▶ on the one you want.`;
         if (q) verse = { book: q.book, chapter: q.chapter, verse: q.verse, label: VE.refLabel(q), labelEn: VE.refLabel(q, { lang: 'en' }) };   // (the words are a verse too)
         done = true;
       } else if (q) {
@@ -1474,7 +2152,7 @@
     } catch (e) { message = 'Problem: ' + e.message; }
     api.post('/api/remote/voice-result', { id: cmd.id, message, songs, verse }).catch(() => {});
   }
-  // A hymn asked for by its title (from the phone): the song database's titles that begin with the words, or sound like
+  // A hymn asked for by its title (from the phone): the video database's titles that begin with the words, or sound like
   // them, best first; failing that, the titles that hold all the words.
   function findSongs(text) {
     const words = VE.normalize(text).split(' ').filter(Boolean);
@@ -1492,6 +2170,7 @@
     wire();
     try { settings = Object.assign({}, settings, await api.get('/api/settings')); } catch { /* the event stream brings them */ }
     syncControls();
+    setHymnScope('yt');
     connectEvents();
     refreshInputs();
     requestAnimationFrame(meterLoop);

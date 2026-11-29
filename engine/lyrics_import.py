@@ -1,0 +1,64 @@
+"""Song lyrics for Arabic Church Assistant: reads a Tasbe7na song database (.sqlite, opened read-only) and writes the
+words of its songs as JSON (data\\lyrics.json), a slide at a time, the way the database divides them. Nothing else is
+taken from it.
+    usage: python lyrics_import.py <database.sqlite> <lyrics.json>
+The JSON: {"source", "imported" (ms), "count", "songs": [[id, title, author, [[chorus 0/1, [[line, ...], ...]], ...]]]}
+A line sung more than once ends with " ×N" (N times)."""
+import json
+import os
+import pathlib
+import sqlite3
+import sys
+import time
+
+
+def main(src, out):
+    db = sqlite3.connect(pathlib.Path(src).resolve().as_uri() + "?mode=ro", uri=True)
+    tables = {r[0] for r in db.execute("select name from sqlite_master where type='table'")}
+    if not {"songs", "verses", "slides", "segments"} <= tables:
+        raise SystemExit("This is not a Tasbe7na song database: it has no songs, verses, slides and segments.")
+    authors = {}
+    if {"song_authors", "authors"} <= tables:
+        for song, name in db.execute("select sa.song, a.ar_name from song_authors sa join authors a on a.id = sa.author"):
+            if name and name != "مجهول":
+                authors.setdefault(song, name)
+    # a stretch of lines sung more than once: its last line says how many times
+    repeat = {}
+    if "repetitions" in tables:
+        for end, times in db.execute("select end_segment, repetitions from repetitions"):
+            repeat[end] = max(times, repeat.get(end, 0))
+    lines = {}
+    for seg, slide, content in db.execute("select id, slide, content from segments order by id"):
+        text = " ".join(str(content or "").split())
+        if text:
+            lines.setdefault(slide, []).append(text + (f" ×{repeat[seg]}" if repeat.get(seg, 0) > 1 else ""))
+    slides = {}
+    for slide, verse in db.execute("select id, verse from slides order by id"):
+        if slide in lines:
+            slides.setdefault(verse, []).append(lines[slide])
+    verses = {}
+    for verse, item, kind in db.execute("select id, item_id, type from verses order by id"):
+        if verse in slides:
+            verses.setdefault(item, []).append([1 if kind == 1 else 0, slides[verse]])
+    songs = []
+    for sid, item, title in db.execute("select id, item_id, title from songs order by id"):
+        if item in verses:
+            songs.append([sid, " ".join(str(title).split()), authors.get(sid, ""), verses[item]])
+    if not songs:
+        raise SystemExit("No songs with words were found in that database.")
+    data = {"source": os.path.basename(src), "imported": int(time.time() * 1000), "count": len(songs), "songs": songs}
+    tmp = out + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, out)
+    print(json.dumps({"ok": True, "count": len(songs), "bytes": os.path.getsize(out)}))
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    try:
+        main(sys.argv[1], sys.argv[2])
+    except sqlite3.DatabaseError as e:
+        raise SystemExit(f"That file could not be read as a song database: {e}")
