@@ -2009,7 +2009,7 @@ function importLyrics(src, name, done) {
 }
 // at start: the songs from the copy added here, else from data\songs.db, made ready unless they already are (from that
 // very file, by this version of engine\lyrics_import.py: LYRICS_FORMAT)
-const LYRICS_FORMAT = 2;
+const LYRICS_FORMAT = 3;
 function ensureLyrics() {
   const src = fs.existsSync(LYRICS_SOURCE) ? LYRICS_SOURCE : fs.existsSync(LYRICS_BUNDLED) ? LYRICS_BUNDLED : null;
   if (!src || lyricsImporting) return;

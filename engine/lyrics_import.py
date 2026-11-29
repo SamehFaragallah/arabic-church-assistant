@@ -2,7 +2,8 @@
 words of its songs as JSON (data\\lyrics.json), a slide at a time, the way the database divides them. Nothing else is
 taken from it (its Bible chapters are left out: the app has its own Bible).
     usage: python lyrics_import.py <database.sqlite> <lyrics.json>
-The JSON: {"format": 2, "source", "imported" (ms), "count", "songs": [[id, title, author, [[kind, [[line, ...], ...]], ...]]]}
+Only its songs in Arabic are taken.
+The JSON: {"format": 3, "source", "imported" (ms), "count", "songs": [[id, title, author, [[kind, [[line, ...], ...]], ...]]]}
 Each song's parts, slides and lines are in the database's own order (their ids). A part's kind is Tasbe7na's: 0 verse,
 1 chorus, 2 bridge, 3 translation, 4 other, null when the song does not say. A line sung more than once ends with " ×N"
 (N times). (Format 1 had only 1 for the chorus and 0 for everything else.)"""
@@ -42,9 +43,16 @@ def main(src, out):
     for verse, item, kind in db.execute("select id, item_id, type from verses order by id"):
         if verse in slides:
             verses.setdefault(item, []).append([kind if kind in (0, 1, 2, 3, 4) else None, slides[verse]])
+    # Arabic songs only (Tasbe7na has a few in English, Turkish and Kurmanji): a newer copy of their file added in the
+    # Lyrics view is taken as data\songs.db is (its Bible and other languages were removed, 29 November 2026)
+    arabic = None
+    if "languages" in tables and "language" in {r[1] for r in db.execute("pragma table_info(songs)")}:
+        row = db.execute("select id from languages where en_name = 'Arabic'").fetchone()
+        arabic = row[0] if row else None
     songs = []
-    for sid, item, title in db.execute("select id, item_id, title from songs order by id"):
-        if item in verses:
+    lang_col = "language" if arabic is not None else "null"
+    for sid, item, title, lang in db.execute(f"select id, item_id, title, {lang_col} from songs order by id"):
+        if item in verses and (arabic is None or lang == arabic):
             songs.append([sid, " ".join(str(title).split()), authors.get(sid, ""), verses[item]])
     if not songs:
         raise SystemExit("No songs with words were found in that database.")
@@ -56,7 +64,7 @@ def main(src, out):
     print(json.dumps({"ok": True, "format": FORMAT, "count": len(songs), "bytes": os.path.getsize(out)}))
 
 
-FORMAT = 2
+FORMAT = 3          # (3: Arabic songs only; 2: Tasbe7na's kinds of parts; 1: chorus or not)
 
 
 if __name__ == "__main__":

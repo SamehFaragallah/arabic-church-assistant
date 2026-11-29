@@ -206,19 +206,28 @@
   }
   // late: the sentence was heard a while ago (the speech model was loading): for the transcript and the cards, not the screen
   // seg: the engine's number for the sentence (the words still being said carry the same one)
+  // The sentence the verse rules are looking at (the engine's number for it), so that a card they make marks it: its
+  // words then make no song card (lyricsHeard). A quote goes up while it is still being said, before its sentence ends.
+  let cardSeg = null;
+  const verseSegs = [];
   function handleFinal(text, lang, late, seg) {
     text = (text || '').trim();
     if (!text || !director) return;
     setInterim('');
     // (hymns first: a hymn named in the sentence makes its verse-like words its name, not a verse quoted)
     const hymns = handleVideos(text);
-    const { found } = director.final(text, late, seg, hymns.named ? { hymn: true } : null);    // cards and screen changes come back through addCard / putOnScreen
+    let found;
+    cardSeg = seg;
+    try { found = director.final(text, late, seg, hymns.named ? { hymn: true } : null).found; }   // cards and screen changes come back through addCard / putOnScreen
+    finally { cardSeg = null; }
     addFinal(text, found, hymns.found, lang || (VE.isEnglish(text) ? 'en' : 'ar'));
-    if (!late) lyricsHeard(text);                       // the words of a song in it
+    if (!late) lyricsHeard(text, seg, found);           // the words of a song in it
   }
   function handleInterim(text, seg) {
     setInterim(text);
-    if (director && text) director.interim(text, seg);
+    if (!director || !text) return;
+    cardSeg = seg;
+    try { director.interim(text, seg); } finally { cardSeg = null; }
   }
   // (a screen that moved on at the end of a verse goes back when nothing follows: the rules look once a second)
   setInterval(() => { if (director) director.tick(); }, 1000);
@@ -234,6 +243,7 @@
   // info: from the Director for what it found ({ partial, auto }); absent for cards made by a search, the picker or the phone
   function addCard(c, info) {
     if (director) director.noteCard(c);
+    if (cardSeg != null && !verseSegs.includes(Math.floor(cardSeg))) { verseSegs.push(Math.floor(cardSeg)); if (verseSegs.length > 40) verseSegs.shift(); }
     const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
     const el = $('#cardTpl').content.firstElementChild.cloneNode(true);
     c.el = el;
@@ -1660,7 +1670,8 @@
     if (i !== lyOnScreen.slide) showSlide(Object.assign({}, s, { slides }), i, 'arrows');
   }
   // the words of a slide heard in what was just said (five of its words, four of them in one stretch)
-  function lyricsHeard(text) {
+  // seg, found: the sentence's number and the verse cards made at its end (see handleFinal)
+  function lyricsHeard(text, seg, found) {
     if (!lyIndex || !lyIndex.ready || !lyrics) return;
     const words = VE.qtokens(text);
     if (words.length < 4) return;
@@ -1677,6 +1688,11 @@
       if (to >= 0) showSlide(Object.assign({}, s, { slides }), to, 'sung');
       return;
     }
+    // The verse rules found a verse (or a set prayer) in the same sentence: the Bible was what was said, and a song made of
+    // those words is not offered. (29 November: John 3:16 quoted also brought «لأنه هكذا أحب الله العالم» as a song, with its
+    // YouTube video; John 1:1, a creed sung in a song.) Of 3,000 verses quoted, 134 made song cards and all of them
+    // are stopped; of 3,000 song slides sung, about 7% are scripture enough to make a verse card, and wait for the next one.
+    if ((found && found.length) || (seg != null && verseSegs.includes(Math.floor(seg)))) return;
     if (Date.now() - (lyCarded.get(s.id) || 0) < 10 * 60 * 1000) return;
     lyCarded.set(s.id, Date.now());
     addSongCard(s, q.chapter, text);
