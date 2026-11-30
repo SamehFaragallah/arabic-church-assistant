@@ -116,13 +116,25 @@ PYTHONDONTWRITEBYTECODE=1 "$R/engine/python/bin/python3" -c "import numpy, onnxr
 # copies are used as they are.
 "$R/engine/python/bin/python3" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$R/engine" >/dev/null || true
 
-# ---- signing: every program and library inside first, then the frameworks and helper apps, then the app
+# ---- signing, from the inside out: every program and library first, then the frameworks and helper apps, then the app.
+# A bundle's own program (an app's Contents/MacOS/…, a framework's Versions/A/…) is signed with its bundle, not before:
+# codesign takes it for the whole bundle, and that needs everything inside signed already. (Electron's Apple-chip files
+# come signed "ad hoc", so the old order got through there; its Intel files come unsigned, so it stopped.)
 echo "-- signing"
 OPTS=()
 if [ "$SIGN" != "-" ]; then OPTS=(--timestamp --options runtime --entitlements "$SRC/macos/entitlements.plist"); fi
 sign() { codesign --force --sign "$SIGN" ${OPTS[@]+"${OPTS[@]}"} "$1"; }
+bundle_program() {
+  local d; d="$(dirname "$1")"
+  case "$d" in
+    *.app/Contents/MacOS) return 0 ;;
+    *.framework/Versions/*) case "${d#*.framework/Versions/}" in */*) return 1 ;; *) return 0 ;; esac ;;
+  esac
+  return 1
+}
 find "$APP/Contents" -type f \( -perm -0100 -o -name '*.so' -o -name '*.dylib' \) -print0 |
   while IFS= read -r -d '' f; do
+    if bundle_program "$f"; then continue; fi
     case "$(file -b "$f")" in *Mach-O*) sign "$f" ;; esac
   done
 find "$APP/Contents/Frameworks" -depth -type d \( -name '*.framework' -o -name '*.app' \) -print0 |
