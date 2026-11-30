@@ -2,6 +2,8 @@
 
 Made by **Sameh Welson Faragallah**.
 
+**Website:** [samehfaragallah.github.io/arabic-church-assistant](https://samehfaragallah.github.io/arabic-church-assistant/) (عربي) · [English](https://samehfaragallah.github.io/arabic-church-assistant/en/)
+
 برنامج مجاني للكنيسة يساعد الحاضرين ومشاهدي البث المباشر على متابعة العظة والترانيم، ويخفف عمل من يدير الكمبيوتر والداتا شو. يسمع القس بالعربية أو الإنجليزية، وعندما يذكر شاهداً من الكتاب المقدس، أو يقتبس آية، أو يكمل القراءة في الآية التالية، أو يذكر ترنيمة من قوائم التشغيل على يوتيوب، يجدها البرنامج ويعرضها على الداتا شو (البروجكتور) وعلى البث المباشر، تلقائياً أو بضغطة منك. وفيه أيضاً الكتاب المقدس بترجمة فاندايك مع الإنجليزية، وكلمات أكثر من ١١ ألف ترنيمة من تسبحنا، وريموت من الموبايل. يعمل على Windows وMac، والتحميل مجاني من [آخر إصدار](https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest).
 
 Arabic Church Assistant is for churches: it helps the congregation and the livestream follow the sermon and the songs, and leaves the person at the computer much less to do. It listens to the pastor preaching in Arabic or English. When he mentions a Bible verse, quotes one, reads on into the next verse, or names a hymn from your YouTube playlists, it brings it up for the projector and the livestream.
