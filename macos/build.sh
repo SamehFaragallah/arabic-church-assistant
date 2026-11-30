@@ -81,7 +81,7 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/icon.icns"
 echo "-- the app's files"
 R="$APP/Contents/Resources/app"
 mkdir -p "$R/engine" "$R/data"
-cp "$SRC/package.json" "$SRC/server.js" "$SRC/speech.js" "$SRC/bible-keys.json" "$R/"
+cp "$SRC/package.json" "$SRC/server.js" "$SRC/speech.js" "$SRC/reports.js" "$SRC/bible-keys.json" "$R/"
 cp -R "$SRC/electron" "$SRC/public" "$R/"
 rm -f "$R/electron/shortcut.ps1" "$R/electron/icon.ico" "$R/electron/launcher.cs"
 for f in asr.py audio_io.py cloud.py engine.py live.py google.html silero_vad.onnx lyrics_import.py; do cp "$SRC/engine/$f" "$R/engine/"; done

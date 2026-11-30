@@ -19,6 +19,9 @@ data/phrases.json
 data/remote-cert.pfx
 data/remote-*.pem
 data/*.tmp
+# recordings waiting to go to the developer (reports.js), and this copy's id for them
+data/reports.json
+data/reports/
 # API.Bible's text kept on this PC (theirs: never in the code or the download), and this PC's anonymous id for their reports
 data/english-cache.json
 data/fums-device.txt

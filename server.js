@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.9';
+const VERSION = '3.4.10';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -223,6 +223,7 @@ const DEFAULT_SETTINGS = {
   // the record of each service
   recordService: true,        // keep a sound recording of what the app listens to (for checking it afterwards; on unless turned off)
   recordKeepWeeks: 8,         // … for this many weeks
+  sendReports: true,          // each recording, when it ends, goes to the developer with the day's log and history (reports.js)
   // display
   font: 'naskh',
   tashkeel: true,
@@ -380,9 +381,11 @@ fs.watchFile(SETTINGS_FILE, { interval: 1500, persistent: false }, cur => {
     settingsChanged(before);
   }, 300);
 });
+let reporter = null;          // reports to the developer (made with the speech engine, below)
 function settingsChanged(before) {
   broadcast('settings', publicSettings());
   applySpeechSettings(before);
+  if (reporter) reporter.settingChanged(before, settings);
   // "On this PC" chosen: its model is downloaded now (Google listens until it is ready)
   if (settings.speechProvider === 'local' && before.speechProvider !== 'local' && !hardware.localReady) installModel('On this PC was chosen');
   if (before.font !== settings.font) cacheFont(settings.font);
@@ -829,9 +832,33 @@ speech.on('billed', b => {
   clearTimeout(usage._t);
   usage._t = setTimeout(() => { try { const u = Object.assign({}, usage); delete u._t; fs.writeFileSync(USAGE_FILE, JSON.stringify(u)); } catch { /* ignore */ } }, 2000);
 });
+// Reports to the developer (reports.js; Settings -> Listening): a recording, as soon as it ends, with the day's log and
+// history, what this PC is and the settings (never a key, never the phone remote's PIN), sent by a process of its own
+// that goes on after the app is closed
+let listenSince = 0, wasListening = false;
+reporter = require('./reports.js').createReporter({
+  DATA, ROOT, SETTINGS_FILE, version: VERSION, startedAt: Date.now(),
+  getSettings: () => settings, getPort: () => (server.address() || {}).port,
+  log: m => logLine('report', m),
+  info: () => {
+    const s = Object.assign({}, settings);
+    delete s.remotePin;
+    return {
+      speech: { provider: speechProvider(), setting: settings.speechProvider, language: settings.listenLang,
+        input: { kind: settings.inputKind, name: settings.inputKind === 'loopback' ? settings.speakerName : settings.micName },
+        gpu: hardware.gpu, gpuGood: hardware.gpuGood, chrome: !!hardware.chrome, localReady: hardware.localReady,
+        mics: (speech.devices.mics || []).map(m => (m && m.name) || String(m)).slice(0, 20) },
+      settings: s, paid: usageNow() };
+  },
+});
 let lastSpeechLine = '';
 speech.on('status', st => {
   if (st && st.listening) clearSleepNotice();          // (listening again, however it was turned on)
+  const listening = !!(st && st.listening);
+  if (listening !== wasListening) {
+    if (listening) listenSince = Date.now(); else reporter.listeningEnded(listenSince, Date.now());
+    wasListening = listening;
+  }
   broadcast('speech', st); hub.emit('speech', st);
   const line = `${st.state}${st.message ? ': ' + st.message : ''}${st.inputState && st.inputState.name ? `  [${st.inputState.kind}: ${st.inputState.name}${st.inputState.ok === false ? ' NOT OPEN' : ''}]` : ''}`;
   if (line !== lastSpeechLine) { lastSpeechLine = line; logLine('speech', line); }
@@ -856,7 +883,10 @@ speech.on('transcript', t => {
 });
 speech.on('recording', r => {
   if (r.on) { logLine('record', `started ${r.file}`); history('record-on', { file: r.file, began: r.began }); }
-  else { logLine('record', `stopped ${r.file} (${r.seconds} s)`); history('record-off', { file: r.file, seconds: r.seconds }); }
+  else {
+    logLine('record', `stopped ${r.file} (${r.seconds} s)`); history('record-off', { file: r.file, seconds: r.seconds });
+    reporter.recordingEnded(r);
+  }
 });
 let logQueue = [];
 speech.on('log', line => {
@@ -1783,6 +1813,10 @@ const routes = {
     out.on('error', e => json(res, 500, { error: e.message }));
   },
 
+  // ---- reports to the developer (reports.js): how sending stands (Settings -> Listening); the sender asks whether the
+  // app is listening (it sends gently then)
+  'GET /api/reports': (req, res) => json(res, 200, Object.assign(reporter.status(), { listening: !!speech.listening })),
+
   // ---- history
   'GET /api/history': (req, res) => json(res, 200, { days: historyDays(), today: today() }),
   'GET /api/history/day': (req, res, url) => json(res, 200, { day: url.searchParams.get('d'), rows: historyDay(url.searchParams.get('d')) }),
@@ -2260,7 +2294,8 @@ function start() {
       pruneOld(LOG_DIR, 60, /^\d{4}-\d{2}-\d{2}\.log$/);
       pruneOld(RECORD_DIR, 7 * settings.recordKeepWeeks, /\.(ogg|opus|wav)$/);
       history('start', { version: VERSION });
-      abRead(); abWarm();                // (API.Bible's chapters kept on this PC; the first request to it made now)
+      reporter.start();                  // (recordings not sent yet: half a minute after starting)
+      abRead(); abWarm();               // (API.Bible's chapters kept on this PC; the first request to it made now)
       log(`Arabic Church Assistant ${VERSION} started (port ${port}).`);
       logLine('settings', 'Automatic: ' + autoSwitchesLine());
       speech.start();
@@ -2271,7 +2306,12 @@ function start() {
   });
   return started;
 }
-function shutdown() { try { speech.stop(); } catch { /* ignore */ } stopModelInstall(); }
+function shutdown() {
+  // (first: the sender that goes on after the app is gone waits for this speech engine to finish the recording)
+  try { reporter.closing(speech.child && speech.child.pid); } catch { /* ignore */ }
+  try { speech.stop(); } catch { /* ignore */ }
+  stopModelInstall();
+}
 process.on('exit', () => { if (speech.child) killTree(speech.child); if (modelJob.proc) killTree(modelJob.proc); });
 
 module.exports = { start, shutdown, hub, speech, getSettings: () => settings, getScreen: () => screen, VERSION, lanAddresses, ROOT, DATA, logLine, listenOffForSleep };

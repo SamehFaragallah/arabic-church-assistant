@@ -246,6 +246,12 @@
           <div class="note">On unless you turn it off. Whatever the app listens to is recorded, and the log says where in the recording each sentence is,
             so a missed or wrong verse can be checked against what was really said: about 11 MB an hour in <code>data\recordings</code>, removed after
             <input type="number" id="recordKeepWeeks" min="1" max="52" step="1" style="width:56px"> weeks. Test recordings are not recorded again.</div>
+          <label class="toggle" style="margin-top:12px"><input type="checkbox" id="sendReports"><span class="track"><span class="thumb"></span></span><span>Send each recording, its log and history to the developer</span></label>
+          <div class="note">On unless you turn it off. When a recording ends, it goes to Sameh Faragallah, who makes this app, so he can hear what went wrong and
+            make the app better: the recording, that day's log and history, the computer's name and hardware, the app's settings (never a key or the
+            phone remote's PIN), and the internet address and town it comes from. (With recording off: the log and history of each stretch of listening.)
+            It is sent as soon as the recording ends (gently while the app is listening again), and it goes on after the app is closed:
+            closing without stopping first sends it too. Only while he is taking them. <span id="reportsState"></span></div>
         </div>
       </div>
     </section>
@@ -587,8 +593,18 @@
   $('#transition').addEventListener('click', e => { if (e.target.closest('[data-v]')) setTimeout(replay, 60); });
   $('#preview').addEventListener('load', () => $('#preview').contentWindow.postMessage({ vfSettings: s }, location.origin));
   const TOGGLES = ['autoShow', 'autoShowQuotes', 'quoteLive', 'catchQuotes', 'speechHints', 'showEnglish', 'tashkeel', 'videoDetect', 'videoAutoPlay', 'videoPlayOnce', 'englishForEnglish',
-    'navFollow', 'readAlong', 'readEnd', 'recordService', 'displayAutoOpen', 'showReference'];
-  for (const k of TOGGLES) $('#' + k).onchange = e => set(k, e.target.checked);
+    'navFollow', 'readAlong', 'readEnd', 'recordService', 'sendReports', 'displayAutoOpen', 'showReference'];
+  for (const k of TOGGLES) $('#' + k).onchange = e => { set(k, e.target.checked); if (k === 'sendReports') setTimeout(reportsState, 800); };
+  // how sending recordings to the developer stands
+  async function reportsState() {
+    try {
+      const r = await (await fetch('/api/reports')).json();
+      const when = t => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      $('#reportsState').textContent = !r.on ? '' : [r.sending ? 'Sending one now.' : r.waiting ? `${r.waiting} waiting to be sent${r.error ? ` (last try: ${r.error})` : ''}.` : '',
+        r.lastSent ? `Last sent: ${when(r.lastSent)}.` : ''].filter(Boolean).join(' ');
+    } catch { /* an older server */ }
+  }
+  reportsState();
   $('#textSize').oninput = e => set('textSize', parseFloat(e.target.value));
   $('#pause').oninput = e => set('pause', parseFloat(e.target.value));
   $('#sensitivity').oninput = e => set('sensitivity', parseFloat(e.target.value));
@@ -596,7 +612,7 @@
   $('#readLead').oninput = e => { set('readLead', parseFloat(e.target.value)); $('#readLeadVal').textContent = leadText(e.target.value); };
   $('#displayId').onchange = e => set('displayId', e.target.value);
   const mark = (id, v) => document.querySelectorAll('#' + id + ' [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  const DEFAULT_ON = new Set(['catchQuotes', 'quoteLive', 'speechHints', 'videoDetect', 'videoPlayOnce', 'englishForEnglish', 'navFollow', 'readAlong', 'readEnd', 'displayAutoOpen', 'showReference', 'tashkeel']);
+  const DEFAULT_ON = new Set(['catchQuotes', 'quoteLive', 'speechHints', 'videoDetect', 'videoPlayOnce', 'englishForEnglish', 'navFollow', 'readAlong', 'readEnd', 'displayAutoOpen', 'showReference', 'tashkeel', 'sendReports']);
   $('#recordKeepWeeks').onchange = e => set('recordKeepWeeks', Math.min(52, Math.max(1, parseInt(e.target.value, 10) || 8)));
   document.querySelectorAll('#recordFolders [data-folder]').forEach(b => {
     b.onclick = () => (window.vfDesktop ? window.vfDesktop.openFolder(b.dataset.folder) : banner('It is the data\\' + b.dataset.folder + ' folder inside the Arabic Church Assistant folder.'));
