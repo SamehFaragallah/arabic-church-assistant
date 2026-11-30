@@ -4,6 +4,8 @@
 // two minutes or more), that recording, the day's log and history, and what this computer is (its name, hardware and
 // the app's settings, never a key) go to Sameh Faragallah's Raspberry Pi, https://api.samehf.com/aca, when it says it is
 // taking reports. The Pi adds the internet address and the town. Only what is recorded after sending was turned on.
+// The Pi says what it takes (GET /status: mode): all of it; statistics only (the session's numbers, the computer and
+// the app's use, counted here: no recording, log or history, nor the words of a sentence); or nothing.
 //
 // The app only writes what is to be sent into data\reports\queue\ and starts the sender: this same file, run on its own
 // (the app's program with ELECTRON_RUN_AS_NODE, `… reports.js --send …`). The sender sends at once and at full speed
@@ -125,8 +127,11 @@ function createReporter(o) {
   let timer = null, closed = false;
 
   // what the app knows of itself, kept with each report (the sender is another process)
+  let folderCreated;
+  try { folderCreated = Math.round(fs.statSync(o.ROOT).birthtimeMs) || undefined; } catch { /* not known */ }
   const snapshot = () => Object.assign({ app: { desktop: !!process.versions.electron, electron: process.versions.electron,
-    node: process.versions.node, platform: process.platform, startedAt: o.startedAt, folder: o.ROOT.split(os.homedir()).join('%USERPROFILE%') } }, o.info());
+    node: process.versions.node, platform: process.platform, startedAt: o.startedAt, folderCreated,
+    folder: o.ROOT.split(os.homedir()).join('%USERPROFILE%') } }, o.info());
   function add(item) {
     if (!on() || isKnown(F, item.key)) return false;
     Object.assign(item, { added: Date.now(), info: snapshot() });
@@ -185,7 +190,7 @@ function createReporter(o) {
     }
   }
   function status() {
-    const q = queued(F), last = doneList(F).filter(d => d.how === 'sent').pop();
+    const q = queued(F), last = doneList(F).filter(d => ['sent', 'logs', 'stats'].includes(d.how)).pop();
     return { on: on(), waiting: q.length, sending: !!lockHolder(F), lastSent: last ? last.at : null, lastFile: last ? last.file : null,
       error: (q.find(x => x.error) || {}).error || null, to: BASE.replace(/^https?:\/\//, '') };
   }
@@ -245,6 +250,7 @@ $o.gpu=@(Get-CimInstance Win32_VideoController | ForEach-Object { [ordered]@{nam
 $o.sound=@(Get-CimInstance Win32_SoundDevice | ForEach-Object { $_.Name })
 $o.disks=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { [ordered]@{drive=$_.DeviceID; sizeGB=[math]::Round($_.Size/1GB); freeGB=[math]::Round($_.FreeSpace/1GB,1)} })
 $o.board=@(Get-CimInstance Win32_BaseBoard | ForEach-Object { ($_.Manufacturer + ' ' + $_.Product).Trim() }) -join ', '
+try { $o.home=(Get-WinHomeLocation).HomeLocation; $o.culture=(Get-Culture).Name; $o.ui=(Get-UICulture).Name } catch {}
 try { Add-Type -AssemblyName System.Windows.Forms; $o.screens=@([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { '{0} x {1}{2}' -f $_.Bounds.Width,$_.Bounds.Height,$(if($_.Primary){' (main)'}else{''}) }) } catch {}
 $o | ConvertTo-Json -Depth 4 -Compress`;
     const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -341,8 +347,11 @@ function createSender(a) {
   }
 
   async function send(item) {
-    if (!(await call('GET', '/status')).accepting) return 'not taking';
-    const files = await prepare(item);
+    const st = await call('GET', '/status');
+    if (!st.accepting) return 'not taking';
+    const how = st.mode === 'stats' ? 'stats' : st.mode === 'logs' ? 'logs' : 'sent';
+    if (how === 'stats' && !item.upload) return sendStats(item);
+    const files = await prepare(item, how === 'sent');
     if (!item.upload) {
       const meta = readJson(path.join(workDir(item), 'meta.json'), null);
       if (!meta) { item.files = null; saveItem(item); throw new Error('the report was not made'); }
@@ -357,6 +366,7 @@ function createSender(a) {
     catch (e) { if (e.status === 404 || e.status === 403) { item.upload = null; saveItem(item); } throw e; }   // (made again)
     if (!have.complete) {
       for (const f of files) {
+        if (!((f.name) in (have.received || {}))) continue;     // (not in the report the Pi made)
         let at = (have.received || {})[f.name] || 0;
         if (at >= f.size) continue;
         const fh = await fsp.open(f.path, 'r');
@@ -378,17 +388,34 @@ function createSender(a) {
       }
     }
     await call('POST', `/reports/${id}/done`, {}, token);
-    return 'sent';
+    return how;                                  // (a choice made while it was half sent: the Pi kept what it takes)
+  }
+  // he takes statistics only: what the session was (how long, how much was heard and shown, the computer, the app's
+  // use that day), counted here from the history; no recording, log or history goes, nor the words of a sentence
+  async function sendStats(item) {
+    let hist = '';
+    for (const d of daysOf(item.began, item.ended)) hist += await readText(path.join(ctx.HISTORY_DIR, d + '.jsonl'));
+    const meta = await describe(item, hist);
+    delete meta.summary.first;
+    const r = await call('POST', '/reports', { meta, files: [] });
+    if (!r.accepting) return 'not taking';
+    if (!r.complete) await call('POST', `/reports/${r.id}/done`, {}, r.token);
+    return 'stats';
   }
 
   // the files, made once (so that what is sent after a break is the same): the recording itself, and the log and
   // history of the recording's days as they are now (keys taken out)
-  async function prepare(item) {
-    if (item.files && item.files.every(f => fs.existsSync(f.path))) return item.files;
+  // (withSound false: he takes no recordings now, so the recording is not read)
+  async function prepare(item, withSound) {
+    const sound = withSound !== false && item.kind === 'recording';
+    if (item.files && item.files.every(f => fs.existsSync(f.path))
+        && (!sound || item.upload || item.files.some(f => f.name === 'recording.ogg'))) {
+      return sound ? item.files : item.files.filter(f => f.name !== 'recording.ogg');
+    }
     const dir = workDir(item);
     await fsp.mkdir(dir, { recursive: true });
     const files = [];
-    if (item.kind === 'recording') {
+    if (sound) {
       const p = path.join(ctx.RECORD_DIR, item.file);
       if (!(await settled(p))) throw Object.assign(new Error('the recording is not there any more'), { gone: true });
       files.push({ name: 'recording.ogg', path: p, size: fs.statSync(p).size, sha256: await hashFile(p) });
@@ -437,6 +464,19 @@ function createSender(a) {
     if (since != null) listening.push([since, null]);
     const recordings = that.filter(r => r.type === 'record-off' && r.seconds).map(r => [Math.round(r.t - r.seconds * 1000), r.t]);
     const secs = (recordings.length ? recordings : listening).reduce((x, p) => x + ((p[1] || item.ended) - p[0]) / 1000, 0);
+    // all the app's use on this PC, from every day's history: hours recorded (or listened, with recording off),
+    // recordings, times opened (only those lines are read: a year of history is read in about a second)
+    let recSecs = 0, listenSecs = 0, recs = 0, starts = 0;
+    for (const f of histDays.slice(-400)) {
+      let on = null;
+      for (const line of (await readText(path.join(ctx.HISTORY_DIR, f))).split('\n')) {
+        if (line.includes('"type":"record-off"')) { try { recSecs += +JSON.parse(line).seconds || 0; recs++; } catch { /* cut off */ } }
+        else if (line.includes('"type":"start"')) starts++;
+        else if (line.includes('"type":"listen-on"')) { try { on = on || JSON.parse(line).t; } catch { /* cut off */ } }
+        else if (line.includes('"type":"listen-off"') && on) { try { listenSecs += (JSON.parse(line).t - on) / 1000; on = null; } catch { /* cut off */ } }
+      }
+    }
+    const all = { hours: Math.round(((recs ? recSecs : listenSecs) / 3600) * 10) / 10, recordings: recs, appStarts: starts, days: histDays.length };
     const info = item.info || readJson(F.INFO, {}) || {}, st = readJson(F.STATE, {}) || {};
     if (!details) details = await computerDetails().catch(() => ({}));
     const cpus = os.cpus() || [], ro = Intl.DateTimeFormat().resolvedOptions();
@@ -449,7 +489,7 @@ function createSender(a) {
         timeZone: ro.timeZone, utcOffsetMin: -new Date(item.began).getTimezoneOffset(), locale: ro.locale, lan: lanList(), details },
       speech: info.speech || {},
       usage: { firstDay: (histDays[0] || '').slice(0, 10), daysUsed: histDays.length, appStarts: that.filter(r => r.type === 'start').map(r => r.t),
-        listening, recordings, listeningMin: Math.round(secs / 60), paid: info.paid },
+        listening, recordings, listeningMin: Math.round(secs / 60), all, paid: info.paid },
       summary,
       settings: info.settings || {},
     };
@@ -460,9 +500,11 @@ function createSender(a) {
     try { fs.rmSync(workDir(item), { recursive: true, force: true }); } catch { /* ignore */ }
     try { writeJson(F.DONE, doneList(F).concat({ key: item.key, file: item.file, how, at: Date.now(), id: item.upload ? item.upload.id : undefined }).slice(-300)); }
     catch { /* ignore */ }
-    const bytes = (item.files || []).reduce((x, f) => x + f.size, 0);
+    const bytes = (item.files || []).filter(f => how !== 'logs' || f.name !== 'recording.ogg').reduce((x, f) => x + f.size, 0);
     log(how === 'sent' ? `Sent ${label(item)} to the developer, with its log and history (${(bytes / 1048576).toFixed(1)} MB)`
-      : how === 'not taking' ? `The developer is not taking reports now: ${label(item)} was not sent` : `${label(item)} was not sent: ${how}`);
+      : how === 'logs' ? `Sent the log and history of ${label(item)} to the developer, without the recording (he takes no recordings now; ${(bytes / 1048576).toFixed(1)} MB)`
+      : how === 'stats' ? `Sent the statistics of ${label(item)} to the developer (he takes statistics only now: no recording, log or history)`
+        : how === 'not taking' ? `The developer is not taking reports now: ${label(item)} was not sent` : `${label(item)} was not sent: ${how}`);
   }
   async function one(item) {
     touchLock(F);

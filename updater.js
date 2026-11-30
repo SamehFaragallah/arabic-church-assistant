@@ -1,0 +1,265 @@
+'use strict';
+// Updates by themselves (Settings -> About -> "Update by itself", on unless turned off). While the app runs it asks
+// GitHub for the newest release, soon after starting and then every six hours. A newer one's Update zip (the program's
+// own files, about 20 MB, the same zip a church would extract by hand) is downloaded when the app is not listening,
+// checked against the SHA-256 the release gives for it, and unpacked in data\updates. It goes in the next time the app
+// opens, before anything else is loaded (or at once with Restart now): every file it replaces is kept first and put
+// back if anything goes wrong, and the app starts again on the new files. Never in a folder that is a git checkout (the
+// developer's own), nor where the files can't be written; on a Mac (a signed app can't have its files changed) and for a
+// release with no Update zip, the console says a new version is out, with its download page.
+const fs = require('fs'), fsp = fs.promises, path = require('path'), zlib = require('zlib'), crypto = require('crypto');
+const { promisify } = require('util');
+const inflateRaw = promisify(zlib.inflateRaw);
+
+const REPO = 'SamehFaragallah/arabic-church-assistant';
+const API = (process.env.ACA_UPDATE_API || `https://api.github.com/repos/${REPO}`).replace(/\/+$/, '');
+const FIRST = 90 * 1000, EVERY = 6 * 3600000;
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const p2 = n => String(n).padStart(2, '0');
+// is version a newer than b ("3.4.10" > "3.4.9")
+function newer(a, b) {
+  const x = String(a || '').replace(/^v/, '').split(/[.-]/).map(n => parseInt(n, 10) || 0);
+  const y = String(b || '').replace(/^v/, '').split(/[.-]/).map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+function readJson(p, dflt) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch { return dflt; } }
+function writeJson(p, v) {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p + '.tmp', JSON.stringify(v, null, 1));
+  fs.renameSync(p + '.tmp', p);
+}
+const rm = p => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* gone */ } };
+function where(DATA) {
+  const U = path.join(DATA, 'updates');
+  return { U, STAGED: path.join(U, 'staged.json'), APPLIED: path.join(U, 'applied.json'), FAILED: path.join(U, 'failed.json') };
+}
+const isGit = ROOT => fs.existsSync(path.join(ROOT, '.git'));
+function versionIn(ROOT) { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '0'; } catch { return '0'; } }
+function writable(dir) {
+  const probe = path.join(dir, `.update-probe-${process.pid}`);
+  try { fs.writeFileSync(probe, ''); fs.unlinkSync(probe); return true; } catch { return false; }
+}
+// a path inside the app's folder, from the zip: never absolute, never "..", never into the data folder's own records
+function safeRel(name) {
+  const n = String(name).replace(/\\/g, '/');
+  if (!n || n.startsWith('/') || /^[a-zA-Z]:/.test(n) || n.split('/').some(s => s === '' || s === '.' || s === '..')) return null;
+  if (/^(data\/(updates|history|logs|recordings|reports|images)\/|settings\.json$|\.git\/)/i.test(n)) return null;
+  return n;
+}
+function logTo(DATA, msg) {
+  try {
+    const d = new Date(), dir = path.join(DATA, 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.log`),
+      `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}  update  ${msg}\n`);
+  } catch { /* the log is a nice-to-have */ }
+}
+
+// the zip's files (stored or deflated; our Update zips are well under 4 GB): [{ name, data }]
+async function unzip(buf) {
+  let end = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) if (buf.readUInt32LE(i) === 0x06054b50) { end = i; break; }
+  if (end < 0) throw new Error('not a zip file');
+  const count = buf.readUInt16LE(end + 10), out = [];
+  let p = buf.readUInt32LE(end + 16);
+  for (let i = 0; i < count; i++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('the zip is damaged');
+    const flags = buf.readUInt16LE(p + 8), method = buf.readUInt16LE(p + 10), crc = buf.readUInt32LE(p + 16);
+    const csize = buf.readUInt32LE(p + 20), usize = buf.readUInt32LE(p + 24);
+    const nlen = buf.readUInt16LE(p + 28), elen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), at = buf.readUInt32LE(p + 42);
+    const name = buf.toString(flags & 0x800 ? 'utf8' : 'latin1', p + 46, p + 46 + nlen);
+    p += 46 + nlen + elen + clen;
+    if (name.endsWith('/') || name.endsWith('\\')) continue;
+    if (buf.readUInt32LE(at) !== 0x04034b50) throw new Error('the zip is damaged');
+    const start = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28);
+    const raw = buf.subarray(start, start + csize);
+    const data = method === 0 ? Buffer.from(raw) : method === 8 ? await inflateRaw(raw) : null;
+    if (!data) throw new Error(`${name}: packed in a way this app can't read (${method})`);
+    if (data.length !== usize) throw new Error(`${name} came out the wrong size`);
+    if (typeof zlib.crc32 === 'function' && (zlib.crc32(data) >>> 0) !== crc) throw new Error(`${name} came out different`);
+    out.push({ name, data });
+  }
+  return out;
+}
+
+// is the file already the same as the new one
+function same(a, b) {
+  try { return fs.statSync(a).size === fs.statSync(b).size && fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; }
+}
+// a file still open in a program that is closing (the launcher that started this app): tried again for 3 seconds
+function copyWaiting(from, to) {
+  for (let i = 0; ; i++) {
+    try { return fs.copyFileSync(from, to); } catch (e) {
+      if (i >= 15 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ when the app opens
+// (electron\main.js, before anything else is loaded) an update downloaded before goes in: { from, to, relaunch } or null
+function applyStaged({ ROOT, DATA }) {
+  const F = where(DATA), st = readJson(F.STAGED, null);
+  if (!st || !st.version || !Array.isArray(st.files)) return null;
+  const cur = versionIn(ROOT), dir = path.join(F.U, st.version, 'files');
+  const drop = why => {                          // (tried again when the app next looks, three times in all)
+    logTo(DATA, `The update to ${st.version} was not put in: ${why}`);
+    const before = readJson(F.FAILED, null);
+    writeJson(F.FAILED, { version: st.version, why, at: Date.now(), tries: (before && before.version === st.version ? before.tries || 1 : 0) + 1 });
+    rm(F.STAGED); rm(path.join(F.U, st.version));
+    return null;
+  };
+  if (!newer(st.version, cur)) { rm(F.STAGED); rm(path.join(F.U, st.version)); return null; }   // (put in already, by hand)
+  if (isGit(ROOT)) return drop('this folder is a git checkout');
+  if (!writable(ROOT)) return drop("the app's folder can't be written to");
+  const files = st.files.map(safeRel);
+  if (files.some(f => !f || !fs.existsSync(path.join(dir, f)))) return drop('the downloaded files are not all there');
+  const backup = path.join(F.U, 'before-' + st.version), done = [];
+  let now = '';
+  rm(backup);
+  try {
+    for (const rel of files) {
+      const to = path.join(ROOT, rel), from = path.join(dir, rel);
+      now = rel;
+      if (same(from, to)) continue;              // (unchanged: the launcher, songs.db…)
+      if (fs.existsSync(to)) { fs.mkdirSync(path.dirname(path.join(backup, rel)), { recursive: true }); fs.copyFileSync(to, path.join(backup, rel)); }
+      done.push(rel);
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      copyWaiting(from, to);
+    }
+  } catch (e) {
+    for (const rel of done) {                    // everything back as it was
+      const b = path.join(backup, rel), to = path.join(ROOT, rel);
+      try { if (fs.existsSync(b)) fs.copyFileSync(b, to); else fs.rmSync(to, { force: true }); } catch { /* as far as it goes */ }
+    }
+    return drop(`${now} could not be replaced (${e.code || e.message}); the files it had replaced are back`);
+  }
+  writeJson(F.APPLIED, { from: cur, to: st.version, at: Date.now(), files: files.length, shown: false });
+  rm(F.STAGED); rm(path.join(F.U, st.version)); rm(F.FAILED);
+  for (const d of fs.readdirSync(F.U)) if (d.startsWith('before-') && d !== 'before-' + st.version) rm(path.join(F.U, d));   // (the last one kept)
+  logTo(DATA, `Updated from ${cur} to ${st.version} (${files.length} files); the files it replaced are in data\\updates\\before-${st.version}`);
+  return { from: cur, to: st.version, relaunch: true };
+}
+
+// ------------------------------------------------------------------------------------------------ while the app runs
+// o: { ROOT, DATA, version, desktop, log(line), isListening(), enabled(), notice(key, message, action) }
+function createUpdater(o) {
+  const F = where(o.DATA);
+  const mac = process.platform === 'darwin';
+  const canApply = !!o.desktop && process.platform === 'win32' && !isGit(o.ROOT) && writable(o.ROOT);
+  const why = !o.desktop ? 'updates go in by themselves in the desktop app' : mac ? 'a Mac app is updated by downloading the new one'
+    : isGit(o.ROOT) ? 'this folder is a git checkout: updated with git' : !canApply ? "the app's folder can't be written to" : '';
+  const S = { state: 'idle', current: o.version, latest: null, ready: null, page: null, error: null, checkedAt: null, canApply, why };
+  let busy = false, timer = null;
+  const st0 = readJson(F.STAGED, null);
+  if (st0 && newer(st0.version, o.version)) Object.assign(S, { state: 'ready', ready: st0.version });
+  const ap = readJson(F.APPLIED, null);                 // the update put in as the app opened: said once
+  if (ap && !ap.shown && ap.to === o.version) {
+    setTimeout(() => o.notice('update', `Updated to ${ap.to} (it was ${ap.from}).`), 4000).unref();
+    ap.shown = true;
+    try { writeJson(F.APPLIED, ap); } catch { /* said again next time */ }
+  }
+
+  async function get(url, json) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), json ? 30000 : 15 * 60000);
+    try {
+      const res = await fetch(url, { signal: ctl.signal, headers: { Accept: json ? 'application/vnd.github+json' : 'application/octet-stream',
+        'User-Agent': `ArabicChurchAssistant/${o.version}` } });
+      if (!res.ok) throw new Error(`${res.status} from ${new URL(url).host}`);
+      return json ? res.json() : Buffer.from(await res.arrayBuffer());
+    } catch (e) { throw new Error(e.name === 'AbortError' ? 'no answer' : (e.cause && (e.cause.code || e.cause.message)) || e.message); }
+    finally { clearTimeout(t); }
+  }
+  // the newest release for this computer: a Mac's is the newest tagged …-mac, Windows' the newest without it (GitHub's
+  // "latest" can be a Mac release, published after the Windows one)
+  async function newest() {
+    const list = await get(`${API}/releases?per_page=30`, true);
+    let best = null;
+    for (const x of Array.isArray(list) ? list : []) {
+      const tag = String(x.tag_name || '');
+      if (x.draft || x.prerelease || /-mac$/i.test(tag) !== mac) continue;
+      const version = tag.replace(/^v/i, '').replace(/-mac$/i, '');
+      if (!best || newer(version, best.version)) best = { version, assets: x.assets || [], body: x.body || '', page: x.html_url };
+    }
+    return best;
+  }
+  // where its Update zip is and what it must hash to: from the release's …-Update.json, else from its notes
+  async function plan(rel) {
+    const byName = n => rel.assets.find(a => a.name === n);
+    const manifest = rel.assets.find(a => /-Update\.json$/i.test(a.name));
+    if (manifest) {
+      const m = await get(manifest.browser_download_url, true);
+      const zip = m && byName(m.zip);
+      if (zip && /^[0-9a-f]{64}$/i.test(m.sha256 || '') && m.version === rel.version) {
+        return { url: zip.browser_download_url, name: zip.name, size: zip.size, sha256: m.sha256.toLowerCase(), from: m.from || null };
+      }
+    }
+    const zip = rel.assets.find(a => /-Update\.zip$/i.test(a.name));
+    if (!zip) return null;
+    const esc = zip.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp('`' + esc + '`\\s*:\\s*`([0-9A-Fa-f]{64})`').exec(rel.body);
+    const digest = /^sha256:([0-9a-f]{64})$/i.exec(zip.digest || '');
+    const sha = (m && m[1]) || (digest && digest[1]);
+    return sha ? { url: zip.browser_download_url, name: zip.name, size: zip.size, sha256: sha.toLowerCase(), from: null } : null;
+  }
+  function outThere(rel, how) {
+    S.state = 'manual';
+    o.notice('update', `Version ${rel.version} is out${how ? ` (${how})` : ''}. Download it from GitHub.`, { label: 'Open the download page', open: rel.page });
+  }
+
+  async function check(byHand) {
+    if (busy) return status();
+    if (!byHand && !o.enabled()) return status();
+    busy = true;
+    Object.assign(S, { state: 'checking', error: null });
+    try {
+      const rel = await newest();
+      Object.assign(S, { checkedAt: Date.now(), latest: rel ? rel.version : null, page: rel ? rel.page : null });
+      if (!rel || !newer(rel.version, o.version)) { S.state = S.ready ? 'ready' : 'current'; return status(); }
+      if (S.ready === rel.version) { S.state = 'ready'; return status(); }
+      const failed = readJson(F.FAILED, null);
+      if (failed && failed.version === rel.version && (failed.tries || 1) >= 3) { Object.assign(S, { state: 'error', error: `${rel.version} could not be put in: ${failed.why}` }); return status(); }
+      if (!canApply) { outThere(rel, mac ? 'for Mac' : ''); return status(); }
+      const p = await plan(rel);
+      if (!p) { outThere(rel, 'it has no update package'); return status(); }
+      if (p.from && newer(p.from, o.version)) { outThere(rel, `its update needs ${p.from} or newer`); return status(); }
+      while (o.isListening()) { S.state = 'waiting'; await sleep(60000); }     // (not while listening)
+      S.state = 'downloading';
+      o.log(`Downloading version ${rel.version} (${p.name}, ${(p.size / 1048576).toFixed(1)} MB)`);
+      const zip = await get(p.url, false);
+      const sha = crypto.createHash('sha256').update(zip).digest('hex');
+      if (sha !== p.sha256) throw new Error(`the download came out different from the release (${sha.slice(0, 12)}…)`);
+      const dir = path.join(F.U, rel.version, 'files'), files = [];
+      rm(path.join(F.U, rel.version));
+      for (const e of await unzip(zip)) {
+        if (/^UPDATE-[^/\\]*\.txt$/i.test(e.name)) continue;          // (what to do by hand: nothing to do here)
+        const rel2 = safeRel(e.name);
+        if (!rel2) { o.log(`Left out of the update: ${e.name}`); continue; }
+        await fsp.mkdir(path.dirname(path.join(dir, rel2)), { recursive: true });
+        await fsp.writeFile(path.join(dir, rel2), e.data);
+        files.push(rel2);
+      }
+      if (!files.length) throw new Error('the update package is empty');
+      writeJson(F.STAGED, { version: rel.version, files, at: Date.now(), sha256: sha });
+      Object.assign(S, { state: 'ready', ready: rel.version });
+      o.log(`Version ${rel.version} is ready (${files.length} files): it goes in the next time the app opens`);
+      o.notice('update', `Version ${rel.version} is ready. It goes in the next time the app opens.`, { label: 'Restart now', post: '/api/update/restart' });
+    } catch (e) {
+      Object.assign(S, { state: 'error', error: String(e.message || e).slice(0, 200) });
+      o.log('Could not update: ' + S.error);
+    } finally { busy = false; }
+    return status();
+  }
+  function status() { return Object.assign({ enabled: o.enabled() }, S); }
+  function start() {
+    const run = () => { check(false).catch(() => {}); };
+    setTimeout(run, FIRST).unref();
+    timer = setInterval(run, EVERY);
+    timer.unref();
+  }
+  return { start, check, status };
+}
+
+module.exports = { applyStaged, createUpdater, newer, unzip, safeRel };

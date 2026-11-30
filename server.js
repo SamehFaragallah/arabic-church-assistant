@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.10';
+const VERSION = '3.4.11';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -224,6 +224,7 @@ const DEFAULT_SETTINGS = {
   recordService: true,        // keep a sound recording of what the app listens to (for checking it afterwards; on unless turned off)
   recordKeepWeeks: 8,         // … for this many weeks
   sendReports: true,          // each recording, when it ends, goes to the developer with the day's log and history (reports.js)
+  autoUpdate: true,           // a new version from GitHub is downloaded and goes in when the app next opens (updater.js)
   // display
   font: 'naskh',
   tashkeel: true,
@@ -382,6 +383,7 @@ fs.watchFile(SETTINGS_FILE, { interval: 1500, persistent: false }, cur => {
   }, 300);
 });
 let reporter = null;          // reports to the developer (made with the speech engine, below)
+let updater = null;           // updates from GitHub (made when the server starts)
 function settingsChanged(before) {
   broadcast('settings', publicSettings());
   applySpeechSettings(before);
@@ -472,6 +474,14 @@ function clearSleepNotice() {
   if (!sleepNotice) return;
   sleepNotice = null;
   broadcast('notice', { key: 'sleep', clear: true });
+}
+// Other notices for the consoles (an update ready, or put in), also to a console that opens later; `action` is a
+// button: { label, post } (sent to this server) or { label, open } (a web page)
+const notices = new Map();
+function notice(key, message, action) {
+  const n = { key, message: String(message), action: action || undefined };
+  notices.set(key, n);
+  broadcast('notice', n);
 }
 setInterval(() => { for (const c of clients) { try { c.write(': ping\n\n'); } catch { /* closed */ } } }, 20000).unref();
 
@@ -847,6 +857,11 @@ reporter = require('./reports.js').createReporter({
       speech: { provider: speechProvider(), setting: settings.speechProvider, language: settings.listenLang,
         input: { kind: settings.inputKind, name: settings.inputKind === 'loopback' ? settings.speakerName : settings.micName },
         gpu: hardware.gpu, gpuGood: hardware.gpuGood, chrome: !!hardware.chrome, localReady: hardware.localReady,
+        device: settings.speechDevice, hints: settings.speechHints !== false,
+        // the engine's own word on what listens: its model, the device it runs on, and how it stands now
+        engine: Object.assign({}, speech.info, { state: speech.state, message: speech.message }),
+        // which services have a key on this PC (whether, never the key)
+        keys: Object.fromEntries(Object.entries(secrets).map(([k, v]) => [k.replace(/Key$|Token$/, ''), !!v])),
         mics: (speech.devices.mics || []).map(m => (m && m.name) || String(m)).slice(0, 20) },
       settings: s, paid: usageNow() };
   },
@@ -1588,6 +1603,7 @@ const routes = {
     send(res, 'plan', plan);
     if (speech.file) send(res, 'file', speech.file);
     if (sleepNotice) send(res, 'notice', sleepNotice);
+    for (const n of notices.values()) send(res, 'notice', n);
     clients.add(res);
     req.on('close', () => clients.delete(res));
   },
@@ -1811,6 +1827,19 @@ const routes = {
     req.pipe(out);
     out.on('finish', () => json(res, 200, { path: dest }));
     out.on('error', e => json(res, 500, { error: e.message }));
+  },
+
+  // ---- updates (updater.js; Settings -> About)
+  'GET /api/update': (req, res) => json(res, 200, updater ? updater.status() : { state: 'off' }),
+  'POST /api/update/check': async (req, res) => {     // (answers within 8 s; a long download goes on, and the page asks again)
+    if (!updater) return json(res, 200, { state: 'off' });
+    json(res, 200, await Promise.race([updater.check(true), new Promise(r => setTimeout(r, 8000)).then(() => updater.status())]));
+  },
+  'POST /api/update/restart': (req, res) => {
+    if (!isLocal(req)) return json(res, 403, { error: 'Only on this PC.' });
+    if (!updater || updater.status().state !== 'ready') return json(res, 409, { error: 'There is no update ready.' });
+    json(res, 200, { ok: true });
+    setTimeout(() => hub.emit('restart'), 300);
   },
 
   // ---- reports to the developer (reports.js): how sending stands (Settings -> Listening); the sender asks whether the
@@ -2295,6 +2324,11 @@ function start() {
       pruneOld(RECORD_DIR, 7 * settings.recordKeepWeeks, /\.(ogg|opus|wav)$/);
       history('start', { version: VERSION });
       reporter.start();                  // (recordings not sent yet: half a minute after starting)
+      try {
+        updater = require('./updater.js').createUpdater({ ROOT, DATA, version: VERSION, desktop: !!process.versions.electron,
+          log: m => logLine('update', m), isListening: () => !!speech.listening, enabled: () => settings.autoUpdate !== false, notice });
+        updater.start();                 // (GitHub asked a minute and a half after starting, then every six hours)
+      } catch (e) { logLine('update', 'Updates could not start: ' + e.message); }
       abRead(); abWarm();               // (API.Bible's chapters kept on this PC; the first request to it made now)
       log(`Arabic Church Assistant ${VERSION} started (port ${port}).`);
       logLine('settings', 'Automatic: ' + autoSwitchesLine());

@@ -33,6 +33,13 @@ if (MAC && app.isPackaged && !process.env.VF_DATA_DIR) {
   process.env.VF_DATA_DIR = dir;
 }
 
+// An update downloaded while the app last ran (updater.js) goes in now, before anything else is loaded; the app then
+// starts again on the new files.
+try {
+  const put = require(path.join(ROOT, 'updater.js')).applyStaged({ ROOT, DATA: process.env.VF_DATA_DIR || path.join(ROOT, 'data') });
+  if (put && put.relaunch) { app.releaseSingleInstanceLock(); app.relaunch(); app.exit(0); process.exit(0); }
+} catch (e) { console.error('Update: ' + e.message); }
+
 const server = require(path.join(ROOT, 'server.js'));
 let base = 'http://localhost:5050';
 let consoleWin = null, displayWin = null, tray = null, sleepBlock = null, quitting = false;
@@ -272,6 +279,8 @@ app.whenReady().then(async () => {
   });
   powerMonitor.on('resume', () => note(MAC ? 'The Mac woke up.' : 'Windows woke up.'));
   server.hub.on('settings', (s, before) => { if (before && s.displayId !== before.displayId) placeDisplay(); });
+  // Restart now (an update is ready): the app closes as usual and opens again, which puts the update in
+  server.hub.on('restart', () => { note('Restarting to put the update in.'); quitting = true; app.relaunch(); app.quit(); });
 });
 
 app.on('second-instance', () => { if (consoleWin) { if (consoleWin.isMinimized()) consoleWin.restore(); consoleWin.show(); consoleWin.focus(); } });

@@ -2283,7 +2283,18 @@
     es.addEventListener('file', e => onFile(JSON.parse(e.data)));
     es.addEventListener('speech-warn', e => banner(esc(JSON.parse(e.data).message), 'info', 'warn', 10000));
     // (listening stopped when the PC went to sleep: said until it is turned on again)
-    es.addEventListener('notice', e => { const n = JSON.parse(e.data); if (n.clear) clearBanner(n.key); else banner(esc(n.message), 'info', n.key); });
+    es.addEventListener('notice', e => {                // (a notice may carry a button: open a page, or ask the server for something)
+      const n = JSON.parse(e.data), a = n.action;
+      if (n.clear) return clearBanner(n.key);
+      banner(esc(n.message) + (a ? ` <button class="btn btn-small" id="noticeAct">${esc(a.label)}</button>` : ''), 'info', n.key);
+      if (a) $('#noticeAct').onclick = async ev => {
+        if (a.open) return desktop ? desktop.openExternal(a.open) : window.open(a.open, '_blank', 'noopener');
+        if (!/^\/api\//.test(a.post || '')) return;
+        ev.currentTarget.disabled = true;
+        const r = await fetch(a.post, { method: 'POST' }).catch(() => null);
+        if (!r || !r.ok) banner(esc(((r && await r.json().catch(() => null)) || {}).error || 'That did not work.'), 'info', n.key);
+      };
+    });
     es.addEventListener('transcript', e => {
       const d = JSON.parse(e.data);
       if (d.final) { if (d.ms != null) lastLatency = d.ms; handleFinal(d.text, d.lang, !!d.late, d.seg); updateStatusLine(); } else handleInterim(d.text, d.seg);
