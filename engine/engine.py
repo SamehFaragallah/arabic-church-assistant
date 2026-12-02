@@ -37,7 +37,7 @@ import numpy as np  # noqa: E402
 import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 
-VERSION = "3.4.12"
+VERSION = "3.4.13"
 START = time.time()
 LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
 

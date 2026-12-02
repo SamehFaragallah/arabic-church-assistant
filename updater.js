@@ -13,7 +13,9 @@ const inflateRaw = promisify(zlib.inflateRaw);
 
 const REPO = 'SamehFaragallah/arabic-church-assistant';
 const API = (process.env.ACA_UPDATE_API || `https://api.github.com/repos/${REPO}`).replace(/\/+$/, '');
-const FIRST = 90 * 1000, EVERY = 6 * 3600000;
+// asked 8 s after the app opens (1 Dec 2026: at a minute and a half, an app opened and closed again never asked, and the
+// update came only with Check now), then every 2 hours
+const FIRST = 8 * 1000, EVERY = 2 * 3600000;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const p2 = n => String(n).padStart(2, '0');
@@ -144,7 +146,9 @@ function applyStaged({ ROOT, DATA }) {
 }
 
 // ------------------------------------------------------------------------------------------------ while the app runs
-// o: { ROOT, DATA, version, desktop, log(line), isListening(), enabled(), notice(key, message, action) }
+// o: { ROOT, DATA, version, desktop, log(line), isListening(), enabled(), notice(key, message, action, ms), idle(), restart() }
+//   idle(): the app was opened a moment ago and nothing is going on (not listening, nothing on the screen): an update found
+//   then goes in at once (the app restarts by itself in about a second), instead of waiting for the next time it opens
 function createUpdater(o) {
   const F = where(o.DATA);
   const mac = process.platform === 'darwin';
@@ -157,7 +161,7 @@ function createUpdater(o) {
   if (st0 && newer(st0.version, o.version)) Object.assign(S, { state: 'ready', ready: st0.version });
   const ap = readJson(F.APPLIED, null);                 // the update put in as the app opened: said once
   if (ap && !ap.shown && ap.to === o.version) {
-    setTimeout(() => o.notice('update', `Updated to ${ap.to} (it was ${ap.from}).`), 4000).unref();
+    setTimeout(() => o.notice('update', `Updated to ${ap.to} (it was ${ap.from}).`, null, 10000), 4000).unref();
     ap.shown = true;
     try { writeJson(F.APPLIED, ap); } catch { /* said again next time */ }
   }
@@ -244,6 +248,12 @@ function createUpdater(o) {
       if (!files.length) throw new Error('the update package is empty');
       writeJson(F.STAGED, { version: rel.version, files, at: Date.now(), sha256: sha });
       Object.assign(S, { state: 'ready', ready: rel.version });
+      if (!byHand && o.idle && o.idle()) {
+        o.log(`Version ${rel.version} is ready (${files.length} files): putting it in now (the app was opened a moment ago and is not in use)`);
+        o.notice('update', `Updating to ${rel.version}…`);
+        setTimeout(() => o.restart(), 1200);
+        return status();
+      }
       o.log(`Version ${rel.version} is ready (${files.length} files): it goes in the next time the app opens`);
       o.notice('update', `Version ${rel.version} is ready. It goes in the next time the app opens.`, { label: 'Restart now', post: '/api/update/restart' });
     } catch (e) {

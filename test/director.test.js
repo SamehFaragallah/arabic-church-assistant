@@ -755,6 +755,18 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     eq('talk: no card', t.cards.length, 0);
   }
 
+  // Psalm 23 read aloud while its verses are on the screen (1 Dec 2026): the sentence is scripture (no song card from it),
+  // even when its words were taken while they were being said and the reading made no new card
+  {
+    const k = desk();
+    k.d.show({ book: 19, chapter: 23, verse: 4 }, 'operator');
+    k.hear('أيضًا إذا سرت في وادي ظل الموت');
+    k.hear('أيضًا إذا سرت في وادي ظل الموت، لا يخاف شرك');
+    const r = k.say('أيضًا إذا سرت في وادي ظل الموت، لا يخاف شرك، لأنك أنت معي.', 1);
+    eq('Psalm 23:4 read while it is up: scripture (no song card)', !!r.quoted, true);
+    eq('… talk while it is up is not', !!k.say('طب يلا نكمل كده مع بعض', 3).quoted, false);
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;
 })();

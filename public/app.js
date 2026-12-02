@@ -40,10 +40,17 @@
 
   // ================================================================ banner / status
   let bannerKey = null, bannerTimer = null;
+  // (an info bar can be closed: 1 Dec 2026, "Updated to …" stayed for good with no way to close it)
   function banner(html, kind, key, ms) {
     const b = $('#banner');
     b.className = 'banner' + (kind === 'info' ? ' info' : '');
     b.innerHTML = html;
+    if (kind === 'info') {
+      const x = document.createElement('button');
+      x.className = 'banner-x'; x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close'); x.textContent = '×';
+      x.onclick = () => clearBanner();
+      b.appendChild(x);
+    }
     b.hidden = false;
     bannerKey = key || null;
     clearTimeout(bannerTimer);
@@ -2287,7 +2294,7 @@
     es.addEventListener('notice', e => {                // (a notice may carry a button: open a page, or ask the server for something)
       const n = JSON.parse(e.data), a = n.action;
       if (n.clear) return clearBanner(n.key);
-      banner(esc(n.message) + (a ? ` <button class="btn btn-small" id="noticeAct">${esc(a.label)}</button>` : ''), 'info', n.key);
+      banner(esc(n.message) + (a ? ` <button class="btn btn-small" id="noticeAct">${esc(a.label)}</button>` : ''), 'info', n.key, n.ms);
       if (a) $('#noticeAct').onclick = async ev => {
         if (a.open) return desktop ? desktop.openExternal(a.open) : window.open(a.open, '_blank', 'noopener');
         if (!/^\/api\//.test(a.post || '')) return;

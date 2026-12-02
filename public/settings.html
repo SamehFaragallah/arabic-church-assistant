@@ -10,7 +10,7 @@
 <style>
   body { height: auto; min-height: 100%; }
   .wrap { max-width: 1200px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; align-items: start; }
-  @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; } .side { position: static !important; } }
+  @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; } .side { position: static !important; max-height: none !important; overflow: visible !important; } }
   .section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 18px; scroll-margin-top: 12px; }
   .section > h2 { margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--line); font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
   .row { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); align-items: start; }
@@ -40,7 +40,10 @@
   .range { display: flex; align-items: center; gap: 12px; }
   .range input { width: 240px; accent-color: var(--gold); }
   .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
-  .side { position: sticky; top: 18px; }
+  /* the right column scrolls by itself when it is taller than the window (1 Dec 2026: the Ideas and problems box could only be
+     reached by scrolling the whole page to its end) */
+  .side { position: sticky; top: 18px; max-height: calc(100vh - 36px); overflow-y: auto; overscroll-behavior: contain; }
+  .side > .section:last-child { margin-bottom: 0; }
   .preview { aspect-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: repeating-conic-gradient(#222 0 25%, #2a2a2a 0 50%) 0 0 / 20px 20px; }
   .preview iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
   .saved { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-top: 10px; }
@@ -979,7 +982,13 @@
   const sections = [...document.querySelectorAll('main > .section')];
   const CHEV = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const foldLabel = () => { $('#foldAll').textContent = sections.every(x => x.classList.contains('folded')) ? 'Open all' : 'Fold all'; };
+  // (which ones are folded is remembered on this PC: user, 1 Dec 2026)
+  const FOLD_KEY = 'vf-settings-folded', foldKey = sec => sec.id || sec.querySelector(':scope > h2').textContent.trim();
+  let foldedKeys = [];
+  try { foldedKeys = JSON.parse(localStorage.getItem(FOLD_KEY) || '[]') || []; } catch { foldedKeys = []; }
+  const saveFolds = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify(sections.filter(x => x.classList.contains('folded')).map(x => x.dataset.fold))); } catch { /* not kept */ } };
   for (const sec of sections) {
+    sec.dataset.fold = foldKey(sec);
     const h = sec.querySelector(':scope > h2'), inner = document.createElement('div');
     inner.className = 'sbody';
     while (h.nextSibling) inner.appendChild(h.nextSibling);
@@ -988,12 +997,14 @@
     b.type = 'button'; b.className = 'fold'; b.setAttribute('aria-expanded', 'true');
     b.innerHTML = `<span>${esc(h.textContent)}</span>${CHEV}`;
     h.textContent = ''; h.appendChild(b);
-    b.onclick = () => { b.setAttribute('aria-expanded', String(!sec.classList.toggle('folded'))); foldLabel(); };
+    b.onclick = () => { b.setAttribute('aria-expanded', String(!sec.classList.toggle('folded'))); foldLabel(); saveFolds(); };
+    if (foldedKeys.includes(sec.dataset.fold)) { sec.classList.add('folded'); b.setAttribute('aria-expanded', 'false'); }
   }
+  foldLabel();
   $('#foldAll').onclick = () => {
     const fold = !sections.every(x => x.classList.contains('folded'));
     for (const sec of sections) { sec.classList.toggle('folded', fold); sec.querySelector('.fold').setAttribute('aria-expanded', String(!fold)); }
-    foldLabel();
+    foldLabel(); saveFolds();
   };
   const wordsOf = t => String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   function findSettings() {
@@ -1028,8 +1039,22 @@
   $('#fbOpen').onclick = () => {
     $('#fbStart').hidden = true; $('#fbForm').hidden = false; $('#fbStatus').textContent = '';
     try { if (!$('#fbEmail').value) $('#fbEmail').value = localStorage.getItem('vf-feedback-email') || ''; } catch { /* not kept */ }
-    $('#fbText').focus();
+    $('#fbText').focus({ preventScroll: true });
+    // the form in view by scrolling the right column only (scrollIntoView moved the whole page to its end too)
+    const side = document.querySelector('.side'), fr = $('#fbForm').getBoundingClientRect(), sr = side.getBoundingClientRect();
+    const seen = Math.min(sr.bottom, innerHeight);
+    if (fr.bottom > seen) side.scrollTop += fr.bottom - seen + 12;
   };
+  // the right column is as tall as the part of the window it has (below the header at the top of the page, the whole
+  // height less the margins once it sticks), so its end is never under the window's edge
+  const sideFit = () => {
+    const side = document.querySelector('.side');
+    if (getComputedStyle(side).position !== 'sticky') { side.style.maxHeight = ''; return; }
+    side.style.maxHeight = Math.max(240, innerHeight - Math.max(18, side.getBoundingClientRect().top) - 18) + 'px';
+  };
+  window.addEventListener('scroll', sideFit, { passive: true });
+  window.addEventListener('resize', sideFit);
+  sideFit();
   $('#fbCancel').onclick = () => { $('#fbForm').hidden = true; $('#fbStart').hidden = false; $('#fbStatus').textContent = ''; };
   $('#fbForm').onsubmit = async e => {
     e.preventDefault();

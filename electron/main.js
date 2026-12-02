@@ -42,7 +42,7 @@ try {
 
 const server = require(path.join(ROOT, 'server.js'));
 let base = 'http://localhost:5050';
-let consoleWin = null, displayWin = null, tray = null, sleepBlock = null, quitting = false;
+let consoleWin = null, displayWin = null, settingsWin = null, tray = null, sleepBlock = null, quitting = false;
 // what happens to the app itself goes into the day's log (data\logs), next to the speech engine's
 const note = msg => { console.log(msg); try { server.logLine('app', msg); } catch { /* the log is a nice-to-have */ } };
 process.on('uncaughtExceptionMonitor', e => { try { server.logLine('app', 'ERROR ' + ((e && e.stack) || e)); } catch { /* ignore */ } });
@@ -62,9 +62,21 @@ function createConsole() {
   consoleWin.loadURL(base + '/');
   consoleWin.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(base + '/display')) { openDisplay(); return { action: 'deny' }; }
+    // Settings opens once: pressed again, the window already open comes to the front (1 Dec 2026: each press opened another)
+    if (url.startsWith(base + '/settings') && settingsWin && !settingsWin.isDestroyed()) {
+      if (url !== settingsWin.webContents.getURL()) settingsWin.loadURL(url);
+      if (settingsWin.isMinimized()) settingsWin.restore();
+      settingsWin.focus();
+      return { action: 'deny' };
+    }
     if (url.startsWith(base)) return { action: 'allow', overrideBrowserWindowOptions: { width: 1280, height: 900, title: 'Arabic Church Assistant — Settings', icon: icon(), autoHideMenuBar: true, backgroundColor: '#0f1115', webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } } };
     shell.openExternal(url);
     return { action: 'deny' };
+  });
+  consoleWin.webContents.on('did-create-window', (win, d) => {
+    if (!String(d.url || '').startsWith(base + '/settings')) return;
+    settingsWin = win;
+    win.on('closed', () => { if (settingsWin === win) settingsWin = null; });
   });
   consoleWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(base)) { e.preventDefault(); shell.openExternal(url); } });
   consoleWin.webContents.on('render-process-gone', (e, d) => {

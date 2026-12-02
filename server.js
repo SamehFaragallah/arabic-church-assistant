@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.12';
+const VERSION = '3.4.13';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -398,6 +398,7 @@ function settingsChanged(before) {
 // =====================================================================================
 const clients = new Set();
 let screen = { type: 'clear', at: Date.now() };
+const SERVER_STARTED = Date.now();
 const screenStack = [];   // what was on the screen before (videos left out): Back goes down it
 let hold = false;         // Hold: the consoles list what they find but put nothing on the screen by themselves (off at every start)
 // Every change of the screen comes through here: it goes to the displays and consoles, into the history and the log
@@ -477,10 +478,12 @@ function clearSleepNotice() {
 // Other notices for the consoles (an update ready, or put in), also to a console that opens later; `action` is a
 // button: { label, post } (sent to this server) or { label, open } (a web page)
 const notices = new Map();
-function notice(key, message, action) {
-  const n = { key, message: String(message), action: action || undefined };
+// ms: the console takes it away after that long (an update that was put in: said for 10 s)
+function notice(key, message, action, ms) {
+  const n = { key, message: String(message), action: action || undefined, ms: ms || undefined };
   notices.set(key, n);
   broadcast('notice', n);
+  if (ms) setTimeout(() => { if (notices.get(key) === n) notices.delete(key); }, ms).unref();
 }
 setInterval(() => { for (const c of clients) { try { c.write(': ping\n\n'); } catch { /* closed */ } } }, 20000).unref();
 
@@ -2332,8 +2335,9 @@ function start() {
       reporter.start();                  // (recordings not sent yet: half a minute after starting)
       try {
         updater = require('./updater.js').createUpdater({ ROOT, DATA, version: VERSION, desktop: !!process.versions.electron,
-          log: m => logLine('update', m), isListening: () => !!speech.listening, enabled: () => settings.autoUpdate !== false, notice });
-        updater.start();                 // (GitHub asked a minute and a half after starting, then every six hours)
+          log: m => logLine('update', m), isListening: () => !!speech.listening, enabled: () => settings.autoUpdate !== false, notice,
+          idle: () => Date.now() - SERVER_STARTED < 3 * 60000 && !speech.listening && screen.type === 'clear', restart: () => hub.emit('restart') });
+        updater.start();                 // (GitHub asked 8 s after starting, then every two hours)
       } catch (e) { logLine('update', 'Updates could not start: ' + e.message); }
       abRead(); abWarm();               // (API.Bible's chapters kept on this PC; the first request to it made now)
       log(`Arabic Church Assistant ${VERSION} started (port ${port}).`);

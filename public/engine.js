@@ -2430,6 +2430,23 @@
       this.runsDone = { seg, n: last };
       this._interim1(runs[runs.length - 1], seg + (last + 1) / 64);
     }
+    // Is this sentence the verse on the screen (or the one before or after it) being read? Then its words are the Bible's,
+    // even when no card came of them, and they make no song card (1 Dec 2026: Psalm 23 read aloud made two, «الرب راعي»).
+    _readsScreen(text) {
+      const cur = this.current;
+      if (!cur || this.screenType !== 'show') return false;
+      const en = isEnglish(text), words = this._toks(text, en);
+      if (words.length < 3) return false;
+      const weight = this._weight(en), eq = en ? enEq : softEq;
+      for (let v = Math.max(1, cur.verse - 1); v <= (cur.verseEnd || cur.verse) + 1; v++) {
+        for (const V of this._wordings({ book: cur.book, chapter: cur.chapter, verse: v }, en)) {
+          if (V.length < 3) continue;
+          const m = seg(alignPairs(words, V, weight, eq), 0, V.length, V, weight);
+          if (m.n >= 3 && m.n >= words.length * 0.5) return true;
+        }
+      }
+      return false;
+    }
     _final1(text, late, seg, o) {
       text = (text || '').trim();
       if (!text) return { found: [], followed: false };
@@ -2468,7 +2485,7 @@
         k.open = 0;
       }
       if (len >= 2) { this.langHist.push({ en, t: T }); if (this.langHist.length > 12) this.langHist.shift(); }
-      return { found, followed, quoted: !!this.detector.quotedSeen };
+      return { found, followed, quoted: !!this.detector.quotedSeen || followed || this._readsScreen(text) };
     }
     // «عدد ٩» with nothing else said means the chapter on the screen, however long it has been up (the detector forgets a
     // reference after four minutes; a verse still on the screen is not forgotten).
@@ -2924,6 +2941,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.12',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.13',
   };
 });
