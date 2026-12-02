@@ -41,8 +41,8 @@
   .range input { width: 240px; accent-color: var(--gold); }
   .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
   /* the right column scrolls by itself when it is taller than the window (1 Dec 2026: the Ideas and problems box could only be
-     reached by scrolling the whole page to its end) */
-  .side { position: sticky; top: 18px; max-height: calc(100vh - 36px); overflow-y: auto; overscroll-behavior: contain; }
+     reached by scrolling the whole page to its end); at its end the wheel goes on to scroll the page (2 Dec 2026) */
+  .side { position: sticky; top: 18px; max-height: calc(100vh - 36px); overflow-y: auto; }
   .side > .section:last-child { margin-bottom: 0; }
   .preview { aspect-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: repeating-conic-gradient(#222 0 25%, #2a2a2a 0 50%) 0 0 / 20px 20px; }
   .preview iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
@@ -1055,6 +1055,36 @@
   window.addEventListener('scroll', sideFit, { passive: true });
   window.addEventListener('resize', sideFit);
   sideFit();
+  // At the column's end the wheel goes straight on to the page (2 Dec 2026: the browser keeps one wheel movement on the
+  // column, so the page stood still until the next one). A box in it that can still scroll that way (the message box)
+  // goes first. The page glides there, as the browser's own wheel scrolling does.
+  const sideEl = document.querySelector('.side');
+  let pageTo = null, pageRaf = 0, pageLast = null;
+  const pageStop = () => { if (pageRaf) cancelAnimationFrame(pageRaf); pageRaf = 0; pageTo = null; pageLast = null; };
+  const pageStep = () => {
+    const y = scrollY, d = pageTo - y;
+    // there, or no longer moving (the browser rounds a position to whole screen pixels): done
+    if (Math.abs(d) <= 1 || y === pageLast) { scrollTo(0, pageTo); pageRaf = 0; pageTo = null; pageLast = null; return; }
+    pageLast = y;
+    scrollTo(0, y + d * 0.3);
+    pageRaf = requestAnimationFrame(pageStep);
+  };
+  sideEl.addEventListener('wheel', e => {
+    if (e.ctrlKey || !e.deltaY || getComputedStyle(sideEl).position !== 'sticky') return;
+    const down = e.deltaY > 0, more = n => (down ? n.scrollTop + n.clientHeight < n.scrollHeight - 1 : n.scrollTop > 0);
+    for (let n = e.target; n && n !== sideEl; n = n.parentElement)
+      if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && more(n)) return;
+    let px = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1);
+    // the column takes what it has room for (all of it: the browser's own scrolling), the rest goes to the page
+    const room = down ? sideEl.scrollHeight - sideEl.clientHeight - sideEl.scrollTop : sideEl.scrollTop;
+    if (room >= 1 && Math.abs(px) <= room) return;
+    e.preventDefault();
+    if (room >= 1) { sideEl.scrollTop += down ? room : -room; px -= down ? room : -room; }
+    const max = document.documentElement.scrollHeight - innerHeight;
+    pageTo = Math.max(0, Math.min(max, (pageTo == null ? scrollY : pageTo) + px));
+    if (!pageRaf) pageRaf = requestAnimationFrame(pageStep);
+  }, { passive: false });
+  window.addEventListener('wheel', e => { if (pageRaf && !sideEl.contains(e.target)) pageStop(); }, { passive: true });   // (the wheel elsewhere: the page is the browser's again)
   $('#fbCancel').onclick = () => { $('#fbForm').hidden = true; $('#fbStart').hidden = false; $('#fbStatus').textContent = ''; };
   $('#fbForm').onsubmit = async e => {
     e.preventDefault();
