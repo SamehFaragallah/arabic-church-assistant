@@ -39,7 +39,7 @@
   .ref { color: var(--label); font-size: .52em; font-weight: 700; white-space: nowrap; margin-inline-start: .55em; unicode-bidi: isolate; }
   .entext .ref { font-size: .78em; font-weight: 600; letter-spacing: .02em; }
   /* the words of a song, a slide at a time: «×2» where a line is sung twice, the song's name small under them */
-  .text.lyrics { line-height: 1.75; }
+  .text.lyrics { line-height: var(--lyr, 1.75); }
   .text.lyrics .rep { color: var(--label); font-size: .42em; font-weight: 700; margin-inline-start: .45em; vertical-align: .4em; }
   .songfoot { color: var(--label); font-weight: 700; font-size: calc(var(--fs, 7vh) * .34 * var(--scale)); margin-top: 2.2vh; direction: rtl; }
   .text.msg { white-space: pre-line; font-family: var(--ar); unicode-bidi: plaintext; }
@@ -99,7 +99,7 @@
   const entext = document.getElementById('entext');
   const songFoot = document.getElementById('songfoot');
   let lastAt = 0, lastScreen = null;
-  let cfg = { font: 'naskh', layout: 'full', background: 'dark', showEnglish: false, textSize: 1, tashkeel: true, transition: 'rise', transitionMs: 450, showReference: true };
+  let cfg = { font: 'naskh', layout: 'full', background: 'dark', showEnglish: false, textSize: 1, lineSpacing: 1, tashkeel: true, transition: 'rise', transitionMs: 450, showReference: true };
   // where a verse comes in from / goes out to, for each "Between verses" choice
   const TRANSITIONS = {
     rise: ['translateY(2.2vh)', 'none'],
@@ -134,7 +134,9 @@
     const f = window.VF_loadFont(c.font);
     root.style.setProperty('--ar', `"${f.name}", "Traditional Arabic", "Arabic Typesetting", "Segoe UI", serif`);
     root.style.setProperty('--fontscale', f.scale);
-    root.style.setProperty('--lh', f.lh);
+    const ls = Math.min(1.3, Math.max(0.7, +c.lineSpacing || 1));               // Settings → Display → Line spacing
+    root.style.setProperty('--lh', +(f.lh * ls).toFixed(3));
+    root.style.setProperty('--lyr', +(1.75 * ls).toFixed(3));
     root.style.setProperty('--scale', c.textSize || 1);
     const tr = TRANSITIONS[c.transition] || TRANSITIONS.rise, ms = transMs();
     root.style.setProperty('--t-in', tr[0]);
@@ -168,16 +170,16 @@
     el.appendChild(r);
   }
 
-  // as large as the screen holds: from very large, smaller until it fits (a short verse fills the screen too)
+  // as large as the screen holds (a short verse fills the screen too): the largest size that fits, found by halving the
+  // gap (steps of 7% left up to a fifth of the screen empty when one step less put a word on a line of its own)
   function fit() {
     const lower = body.classList.contains('lower');
-    let fs = lower ? 5.2 : 12;
-    const limit = lower ? window.innerHeight * 0.38 : window.innerHeight * 0.9;
-    for (let i = 0; i < 40; i++) {
-      for (const el of [slide, text, entext]) el.style.setProperty('--fs', fs + 'vh');
-      if (slide.scrollHeight <= limit || fs < 2) break;
-      fs *= 0.93;
-    }
+    const limit = window.innerHeight * (lower ? 0.38 : 0.91);
+    const fits = fs => { for (const el of [slide, text, entext]) el.style.setProperty('--fs', fs + 'vh'); return slide.scrollHeight <= limit; };
+    let lo = 1.5, hi = lower ? 5.2 : 12;
+    if (fits(hi)) return;
+    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+    fits(lo);
   }
   function refit() { if (slide.classList.contains('on')) fit(); }
 

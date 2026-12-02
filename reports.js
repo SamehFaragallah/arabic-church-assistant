@@ -194,7 +194,25 @@ function createReporter(o) {
     return { on: on(), waiting: q.length, sending: !!lockHolder(F), lastSent: last ? last.at : null, lastFile: last ? last.file : null,
       error: (q.find(x => x.error) || {}).error || null, to: BASE.replace(/^https?:\/\//, '') };
   }
-  return { recordingEnded, listeningEnded, start, closing, settingChanged, status, startSender };
+  // an idea or a problem written in Settings, with the sender's email: sent at once (whatever the statistics switch says:
+  // the person chose to send it), with what the developer needs to answer it -> throws with a message the page shows
+  async function feedback(f) {
+    const s = o.getSettings();
+    const body = { kind: f.kind, text: f.text, email: f.email,
+      app: { version: o.version, platform: process.platform, desktop: !!process.versions.electron, install: st.install, computer: os.hostname(),
+        speech: s.speechProvider, language: s.listenLang } };
+    let r;
+    try {
+      r = await fetch(BASE + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ACA-Key': APP_KEY },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    } catch (e) { throw new Error('The developer\'s server could not be reached. Is this PC on the internet?'); }
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(typeof j.detail === 'string' ? j.detail : `The developer's server answered ${r.status}.`);
+    }
+    o.log(`Sent ${f.kind === 'idea' ? 'an idea' : 'a problem'} to the developer (${f.text.length} letters).`);
+  }
+  return { recordingEnded, listeningEnded, start, closing, settingChanged, status, startSender, feedback };
 }
 
 // ------------------------------------------------------------------------------------------------ the sender

@@ -133,6 +133,29 @@ eq('"(موسيقي)" in brackets is not a title', new VE.VideoMatcher(vids).phra
   const t2 = VE.verseSimilarity(talk, bible.verse(45, 8, 29), idf);
   eq('talking about the verse is not reading the next one', t2.n >= 4 && t2.startsAt <= 2, false);
 
+  // ---- a book named for reading, other words, then chapter and verse in the next sentences (church PC, 1 Dec 2026)
+  const seq = (ctx, finals) => {
+    const d = new VE.Detector(bible, { quotes: false });
+    d.setContext(ctx[0], ctx[1], 1000);
+    return finals.flatMap((f, i) => d.processFinal(f, 3000 + i * 2000)).map(c => c.labelEn + (c.probable ? '?' : ''));
+  };
+  eq('«صموئيل الأول، هشوف. من أصحاح 1، عدد 15 لغاية 20» with Genesis 27 up', seq([1, 27], ['يعني مثلاً هنقرأ صموئيل الأول، هشوف.', 'من أصحاح 1، عدد 15 لغاية 20.']), ['1 Samuel 1:15-20']);
+  eq('«هنقرأ تكوين. من. عدد. 2 لغاية 3» with John 1 up: Genesis, chapter 1 to check', seq([43, 1], ['هنقرأ إحنا تكوين.', 'من.', 'عدد.', '2 لغاية 3.']), ['Genesis 1:2-3?']);
+  eq('the book on the screen named again: its chapter', seq([1, 27], ['نقرأ تكوين، عدد 5.']), ['Genesis 27:5']);
+  eq('a one-chapter book', seq([43, 1], ['هنقرأ يهوذا.', 'عدد 3.']), ['Jude 1:3']);
+  eq('a person, not a book: «يعقوب قال لأبوه، عدد 19»', seq([1, 27], ['فيعقوب قال لأبوه، عدد 19.']), ['Genesis 27:19']);
+  eq('a book named long before: the screen\'s chapter', seq([43, 1], ['هنقرأ تكوين.', 'كلام كتير كلام كتير كلام كتير كلام كتير', 'عدد 5.']), ['John 1:5']);
+  eq('chapter and verse with no book keep their range', seq([1, 27], ['من أصحاح 1، عدد 15 لغاية 20.']), ['Genesis 1:15-20']);
+  // «هنقرأ لغاية عدد 18» with John 3:16 on the screen: the reading goes to 18 (it is not 3:18 alone)
+  const upTo = (verse, text) => { const d = new VE.Detector(bible, { quotes: false }); d.setContext(43, 3, 1000, verse); return d.processFinal(text, 3000).map(c => c.labelEn); };
+  eq('«لغاية عدد 18» with John 3:16 up: John 3:16-18', upTo(16, 'حلو، أكيد. هنقرأ لغاية عدد 18'), ['John 3:16-18']);
+  eq('… with John 3:20 up it is verse 18', upTo(20, 'هنقرأ لغاية عدد 18'), ['John 3:18']);
+  eq('«عدد 18» alone is verse 18', upTo(16, 'عدد 18'), ['John 3:18']);
+  // a book name written as two words by the model on an Intel laptop («غلط يا» for «غلاطية»)
+  eq('«غلط يا خمسة واحد» is Galatians 5:1', refs('طيب ماشي غلط يا خمسة واحد'), ['Galatians 5:1']);
+  eq('«ده غلط يا جماعة» is not a reference', refs('ده غلط يا جماعة'), []);
+  eq('… nor «غلط يا 7 40» (Galatians has 6 chapters)', refs('غلط يا 7 40'), []);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;
 })();

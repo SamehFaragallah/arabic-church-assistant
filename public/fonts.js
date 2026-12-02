@@ -2,14 +2,16 @@
    download, so the display still looks right without internet. Shared by the display and
    settings pages. */
 (function () {
+  // lh: the line height on the display (1 Dec 2026: lowered by about a seventh, so the verse can be larger; Settings →
+  // Display → Line spacing changes it)
   const FONTS = {
-    naskh:        { name: 'Noto Naskh Arabic', scale: 1.0,  lh: 1.8,  label: 'Noto Naskh',   note: 'Classic Naskh, very readable (default)' },
-    amiri:        { name: 'Amiri',             scale: 1.0,  lh: 1.8,  label: 'Amiri',        note: 'Traditional book style' },
-    scheherazade: { name: 'Scheherazade New',  scale: 1.12, lh: 1.65, label: 'Scheherazade', note: 'Traditional, large letters' },
-    cairo:        { name: 'Cairo',             scale: 0.92, lh: 1.75, label: 'Cairo',        note: 'Modern, clean' },
-    tajawal:      { name: 'Tajawal',           scale: 1.0,  lh: 1.7,  label: 'Tajawal',      note: 'Modern, light' },
-    readex:       { name: 'Readex Pro',        scale: 0.9,  lh: 1.75, label: 'Readex Pro',   note: 'Modern, wide' },
-    kufi:         { name: 'Noto Kufi Arabic',  scale: 0.88, lh: 1.85, label: 'Noto Kufi',    note: 'Geometric Kufi' },
+    naskh:        { name: 'Noto Naskh Arabic', scale: 1.0,  lh: 1.55, label: 'Noto Naskh',   note: 'Classic Naskh, very readable (default)' },
+    amiri:        { name: 'Amiri',             scale: 1.0,  lh: 1.6,  label: 'Amiri',        note: 'Traditional book style' },
+    scheherazade: { name: 'Scheherazade New',  scale: 1.12, lh: 1.5,  label: 'Scheherazade', note: 'Traditional, large letters' },
+    cairo:        { name: 'Cairo',             scale: 0.92, lh: 1.5,  label: 'Cairo',        note: 'Modern, clean' },
+    tajawal:      { name: 'Tajawal',           scale: 1.0,  lh: 1.45, label: 'Tajawal',      note: 'Modern, light' },
+    readex:       { name: 'Readex Pro',        scale: 0.9,  lh: 1.5,  label: 'Readex Pro',   note: 'Modern, wide' },
+    kufi:         { name: 'Noto Kufi Arabic',  scale: 0.88, lh: 1.6,  label: 'Noto Kufi',    note: 'Geometric Kufi' },
   };
   // The server answers immediately (empty when the font isn't saved yet, e.g. no internet), so a
   // page never waits for fonts; we retry a few times while the server downloads them.

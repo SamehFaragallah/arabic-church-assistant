@@ -245,7 +245,7 @@ def t_service():
     engine.find_model = lambda m=None: "fake-model-folder"
     engine.Transcriber = lambda path, device=None, log=None: FakeModel()
     try:
-        for provider in ("elevenlabs", "deepgram"):
+        for provider in ("soniox",):
             e, events = new_engine(provider)
             e.load_model()
             t0 = time.time()
@@ -274,7 +274,7 @@ def t_service():
         engine.find_model = lambda m=None: None
         live.find_chrome, live.LIVE["google"] = (lambda: "chrome.exe"), FakeGoogle
         try:
-            for provider in ("soniox", "elevenlabs"):
+            for provider in ("soniox",):
                 e, events = new_engine(provider)
                 e.load_model()
                 t0 = time.time()
@@ -286,7 +286,7 @@ def t_service():
                       and any("No API key" in w and "Google listens instead" in w for w in warns), f"{e.cfg['provider']} {e.state} {warns}")
             # … and with no Chrome either, it says so plainly
             live.find_chrome = lambda: None
-            e, events = new_engine("elevenlabs")
+            e, events = new_engine("soniox")
             e.load_model()
             time.sleep(0.5)
             check("no model and no Chrome on this PC: the key problem is reported as an error", e.state == "error" and e.asr is None, f"{e.state}: {e.message}")

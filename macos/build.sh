@@ -84,7 +84,7 @@ mkdir -p "$R/engine" "$R/data"
 cp "$SRC/package.json" "$SRC/server.js" "$SRC/speech.js" "$SRC/reports.js" "$SRC/updater.js" "$SRC/bible-keys.json" "$R/"
 cp -R "$SRC/electron" "$SRC/public" "$R/"
 rm -f "$R/electron/shortcut.ps1" "$R/electron/icon.ico" "$R/electron/launcher.cs"
-for f in asr.py audio_io.py cloud.py engine.py live.py google.html silero_vad.onnx lyrics_import.py; do cp "$SRC/engine/$f" "$R/engine/"; done
+for f in asr.py audio_io.py engine.py live.py google.html silero_vad.onnx lyrics_import.py; do cp "$SRC/engine/$f" "$R/engine/"; done
 # the Bibles, the video database and the YouTube channels every one gets, and Tasbe7na's song database (songs.db, with
 # their permission: its songs are made ready on each Mac the first time the app starts)
 for f in ar_svd.json ar_vandyke.json en_asv.json en_bsb.json en_kjv.json en_web.json songs.json songs-given.json songs.db apibible-bibles.json README.txt; do

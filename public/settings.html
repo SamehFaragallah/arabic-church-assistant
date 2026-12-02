@@ -106,6 +106,23 @@
   .pinbox { font: 600 28px/1 ui-monospace, Consolas, monospace; letter-spacing: 6px; color: var(--gold); }
   .urls { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
   .urls code { font-size: 13px; padding: 4px 8px; user-select: all; }
+  /* search the settings, and fold a section by its title (all open when the page opens) */
+  .sfind { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 0 0 12px; background: var(--bg); }
+  .sfind input { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; color: var(--text); font: inherit; }
+  .nofind { margin: 0 0 14px; }
+  .section > h2 > .fold { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 100%; cursor: pointer; }
+  .section > h2 > .fold:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 3px; }
+  .section > h2 .chev { width: 14px; height: 14px; transition: transform .15s; flex: none; }
+  .section.folded > h2 .chev { transform: rotate(-90deg); }
+  .section.folded > h2 { border-bottom: 0; }
+  .section.folded > .sbody { display: none; }
+  .section.searching > .sbody { display: block; }
+  .section.searching > h2 { border-bottom: 1px solid var(--line); }
+  .section.searching > h2 .chev { visibility: hidden; }
+  .row.nomatch, .section.nomatch { display: none !important; }
+  /* ideas and problems, to the developer */
+  .fb textarea, .fb input[type=email] { display: block; width: 100%; box-sizing: border-box; margin-top: 10px; background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px; color: var(--text); font: inherit; resize: vertical; }
 </style>
 </head>
 <body>
@@ -114,7 +131,7 @@
     <span class="brand-mark">✦</span>
     <div class="brand-text">
       <div class="brand-title">Settings</div>
-      <div class="brand-sub">Changes save by themselves (to settings.json in the Arabic Church Assistant folder) and are remembered next time</div>
+      <div class="brand-sub">Changes save by themselves</div>
     </div>
   </div>
   <div class="bar-controls"><a class="btn" href="/" id="backBtn">← Back to the console</a></div>
@@ -123,10 +140,16 @@
 
 <div class="wrap">
   <main>
+    <div class="sfind">
+      <input id="setSearch" type="search" autocomplete="off" placeholder="Search settings" aria-label="Search settings">
+      <button class="btn btn-small btn-ghost" id="foldAll" type="button">Fold all</button>
+    </div>
+    <div class="note nofind" id="noFind" hidden></div>
+
     <section class="section" id="engine">
       <h2>Listening</h2>
       <div class="row">
-        <div class="k">Speech engine<small>Turns what is said into text, with the choice under Speech recognition</small></div>
+        <div class="k">Speech engine</div>
         <div>
           <div class="statusbox">
             <span class="pill" id="engPill"><span class="d"></span><span id="engState">…</span></span>
@@ -134,28 +157,26 @@
           </div>
           <div class="note" id="engMessage"></div>
           <div class="btnrow">
-            <button class="btn btn-small" id="engRestart">Restart the speech engine</button>
+            <button class="btn btn-small" id="engRestart">Restart it</button>
           </div>
-          <details style="margin-top:10px"><summary class="note" style="cursor:pointer;display:inline">Show the engine log</summary><pre class="log" id="engLog"></pre></details>
+          <details style="margin-top:10px"><summary class="note" style="cursor:pointer;display:inline">Show its log</summary><pre class="log" id="engLog"></pre></details>
         </div>
       </div>
-      <div class="row">
-        <div class="k">Speech recognition<small>Where the speech is turned into text</small></div>
+      <div class="row" id="speech">
+        <div class="k">Speech recognition</div>
         <div>
           <div class="choices" id="speechProvider">
-            <button class="choice" data-v="google"><b>Google</b><span>Free · the usual choice · online, through Google Chrome (must be installed) · hears Arabic and English at once · words appear as they are spoken · skipped more words on our livestream recordings</span></button>
-            <button class="choice" data-v="local"><b>On this PC</b><span>Free · no internet · good on Egyptian Arabic in our tests · needs an NVIDIA graphics card with 6 GB, Intel Arc graphics, or a fast processor · choosing it downloads the model: about 7 GB (4.5 GB without a graphics card)</span></button>
-            <button class="choice" data-v="auto"><b>Automatic</b><span id="autoNote">The model on this PC when it is downloaded and the graphics card is good enough, otherwise Google</span></button>
-            <button class="choice" data-v="elevenlabs"><b>ElevenLabs Scribe Live</b><span>Cloud · about $0.30 an hour while listening · most accurate in our tests · words appear as they are spoken</span></button>
-            <button class="choice" data-v="soniox"><b>Soniox</b><span>Cloud · about $0.12 an hour while listening · words appear as they are spoken · Arabic and English, also mixed in one sentence</span></button>
-            <button class="choice" data-v="deepgram"><b>Deepgram Nova-3</b><span>Cloud · about $0.26 an hour · each sentence is sent when it ends · new accounts get $200 free credit</span></button>
+            <button class="choice" data-v="google"><b>Google</b><span>Free · online · needs Google Chrome</span></button>
+            <button class="choice" data-v="local"><b>On this PC</b><span>Free · offline · needs an NVIDIA card (6 GB), Intel Arc or a fast processor · 7 GB download</span></button>
+            <button class="choice" data-v="auto"><b>Automatic</b><span id="autoNote">This PC's model when it is installed and the graphics are good enough, otherwise Google</span></button>
+            <button class="choice" data-v="soniox"><b>Soniox</b><span>Paid, about $0.12 an hour · online · Arabic and English, also mixed</span></button>
           </div>
           <div class="keybox" id="modelBox" hidden>
             <div class="note" style="margin-top:0" id="modelText"></div>
             <div id="modelTokenForm" hidden>
-              <div class="note">The model is free, but its page on Hugging Face asks everyone to sign in first:
-                1. make a free account at <a href="https://huggingface.co/join" target="_blank" rel="noopener">huggingface.co</a>;
-                2. open <a href="https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026" target="_blank" rel="noopener">the model's page</a> and accept its terms (accepted straight away);
+              <div class="note">The model is free, but Hugging Face asks for a sign-in: 1. make an account at
+                <a href="https://huggingface.co/join" target="_blank" rel="noopener">huggingface.co</a>;
+                2. accept the terms on <a href="https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026" target="_blank" rel="noopener">the model's page</a>;
                 3. make a <i>Read</i> token at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> and paste it here.</div>
               <div class="plform">
                 <input id="hfToken" type="password" autocomplete="off" placeholder="Hugging Face token">
@@ -177,48 +198,48 @@
               <input id="sttKey" type="password" autocomplete="off" placeholder="API key">
               <button class="btn btn-small" id="sttSave">Save key</button>
             </div>
-            <label class="toggle" style="margin-top:10px"><input type="checkbox" id="speechHints"><span class="track"><span class="thumb"></span></span><span>Tell it the Bible book names and hymn titles to expect</span></label>
-            <div class="note">So it spells them the way they are looked for. Soniox charges about a third of a cent for this list each time listening starts or a command is spoken on the phone (in our tests it found every reference without it). ElevenLabs charges about $0.08 an hour more while it is on.</div>
+            <label class="toggle" style="margin-top:10px"><input type="checkbox" id="speechHints"><span class="track"><span class="thumb"></span></span><span>Tell it the Bible book names and hymn titles</span></label>
+            <div class="note">About a third of a cent each time listening starts.</div>
             <div class="note" id="sttUsage"></div>
           </div>
-          <div class="note">Google and the cloud services need internet. Google, ElevenLabs and Soniox are sent the sound as it is heard, so the words appear while the pastor is still talking; Deepgram gets each sentence when it ends. If an online service stops answering and the model is installed on this PC, Arabic Church Assistant switches to it by itself.</div>
+          <div class="note">Google and Soniox need internet. If they stop answering, the model on this PC takes over when it is installed.</div>
         </div>
       </div>
       <div class="row">
-        <div class="k">Listen to<small>Speak, and watch the bar move on the right one</small></div>
+        <div class="k">Listen to<small>Speak and watch its bar move</small></div>
         <div>
           <div class="inputs">
             <h4>MICROPHONES</h4>
             <div class="mics" id="mics"></div>
-            <h4 id="speakersTitle">THIS PC'S SOUND — a video or YouTube playing here, Zoom, a stream</h4>
+            <h4 id="speakersTitle">THIS PC'S SOUND — a video, Zoom, a stream</h4>
             <div class="mics" id="speakers"></div>
           </div>
-          <div class="note">Best results: feed the pastor's microphone from the sound desk straight into this PC, rather than a microphone in the room. To test with a recording, choose <b>Test with a recording or video…</b> in the console's microphone menu.</div>
+          <div class="note">Best: a feed from the sound desk. To test with a recording: the console's microphone menu → <b>Test with a recording or video…</b></div>
         </div>
       </div>
       <div class="row">
-        <div class="k">Language<small>What the pastor speaks</small></div>
+        <div class="k">Language</div>
         <div>
           <div class="seg" id="listenLang">
             <button data-v="auto">Arabic + English</button>
             <button data-v="ar">Arabic only</button>
             <button data-v="en">English only</button>
           </div>
-          <div class="note">Arabic + English is best: each sentence is written in the language it was spoken in, so English quotes are recognized without switching anything.</div>
+          <div class="note">Arabic + English catches English quotes without switching.</div>
         </div>
       </div>
       <div class="row">
-        <div class="k">End of a sentence<small>How long a pause ends a sentence</small></div>
+        <div class="k">End of a sentence<small>The pause that ends it</small></div>
         <div>
           <div class="range"><input type="range" id="pause" min="0.3" max="1.2" step="0.05"><span id="pauseVal"></span></div>
-          <div class="note">Shorter: verses appear sooner. Longer: fewer sentences cut in two by a breath. 0.5 s suits most preachers.</div>
+          <div class="note">Shorter: verses appear sooner. Longer: fewer sentences cut by a breath.</div>
         </div>
       </div>
       <div class="row">
-        <div class="k">Voice sensitivity<small>How easily speech is picked up</small></div>
+        <div class="k">Voice sensitivity</div>
         <div>
           <div class="range"><input type="range" id="sensitivity" min="0.2" max="0.8" step="0.05"><span id="sensitivityVal"></span></div>
-          <div class="note">Raise it if quiet speech is missed; lower it if music or the congregation is taken for the pastor.</div>
+          <div class="note">Higher if quiet speech is missed; lower if music is taken for speech.</div>
         </div>
       </div>
       <div class="row">
@@ -229,23 +250,20 @@
             <button data-v="cuda">Graphics card</button>
             <button data-v="cpu">Processor</button>
           </div>
-          <div class="note">Automatic uses the graphics card when the model can run on it (NVIDIA, or Intel Arc graphics such as a Core Ultra laptop's), otherwise the processor. Changing it restarts the speech engine.</div>
+          <div class="note">Automatic: the graphics card when it can, else the processor. Changing it restarts the engine.</div>
         </div>
       </div>
       <div class="row" id="record">
-        <div class="k">Record of each service<small>What was heard, shown and when</small></div>
+        <div class="k">Records<small>Kept on this PC</small></div>
         <div>
-          <div class="note" style="margin-top:0">Always kept on this PC: every sentence heard, every verse found, everything put on screen with its time and who or what put it
-            there (<b>History</b> tab, <code>data\history</code>), and the app's and speech engine's log (<code>data\logs</code>, 60 days).</div>
+          <div class="note" style="margin-top:0">Each service's history (what was heard and shown) and the logs (60 days) are always kept.</div>
           <div class="btnrow" style="margin:8px 0" id="recordFolders">
-            <button class="btn btn-small" data-folder="history">Open the history folder</button>
-            <button class="btn btn-small" data-folder="logs">Open the log folder</button>
-            <button class="btn btn-small" data-folder="recordings">Open the recordings folder</button>
+            <button class="btn btn-small" data-folder="history">History folder</button>
+            <button class="btn btn-small" data-folder="logs">Log folder</button>
+            <button class="btn btn-small" data-folder="recordings">Recordings folder</button>
           </div>
-          <label class="toggle"><input type="checkbox" id="recordService"><span class="track"><span class="thumb"></span></span><span>Keep a sound recording of what is listened to</span></label>
-          <div class="note">On unless you turn it off. Whatever the app listens to is recorded, and the log says where in the recording each sentence is,
-            so a missed or wrong verse can be checked against what was really said: about 11 MB an hour in <code>data\recordings</code>, removed after
-            <input type="number" id="recordKeepWeeks" min="1" max="52" step="1" style="width:56px"> weeks. Test recordings are not recorded again.</div>
+          <label class="toggle"><input type="checkbox" id="recordService"><span class="track"><span class="thumb"></span></span><span>Record what is listened to</span></label>
+          <div class="note">About 11 MB an hour, kept <input type="number" id="recordKeepWeeks" min="1" max="52" step="1" style="width:56px"> weeks.</div>
           <label class="toggle" style="margin-top:12px"><input type="checkbox" id="sendReports"><span class="track"><span class="thumb"></span></span><span>Send statistics to help app development</span></label>
         </div>
       </div>
@@ -254,7 +272,7 @@
     <section class="section" id="english">
       <h2>English</h2>
       <div class="row">
-        <div class="k">English on screen<small>The translation shown under the Arabic</small></div>
+        <div class="k">English on screen<small>Under the Arabic</small></div>
         <div>
           <input class="tsearch" id="enSearch" type="search" autocomplete="off" placeholder="Search: NIV, King James, New Living…" aria-label="Search the translations">
           <div class="tlist" id="enList" role="listbox" aria-label="English translations"><div class="tempty">Getting the list…</div></div>
@@ -262,8 +280,8 @@
           <div class="note" id="builtInNote"></div>
 
           <div class="keybox" id="esvBox" hidden>
-            <div class="note" style="margin-top:0" id="esvHelp">The ESV is free for churches: create a free account at
-              <a href="https://api.esv.org/" target="_blank" rel="noopener">api.esv.org</a> → <i>Create an API application</i> → copy the key here.</div>
+            <div class="note" style="margin-top:0" id="esvHelp">Free for churches: make an account at
+              <a href="https://api.esv.org/" target="_blank" rel="noopener">api.esv.org</a> → <i>Create an API application</i> → paste the key here.</div>
             <div class="plform keysaved" id="esvSaved" hidden>
               <span class="ok">✓ ESV key saved on this PC <span class="keyhint" id="esvHint"></span></span>
               <button class="btn btn-small" id="esvTest">Test</button>
@@ -278,9 +296,9 @@
           </div>
 
           <div class="keybox" id="abBox" hidden>
-            <div class="note" style="margin-top:0" id="abHelp">NIV, NKJV and other copyrighted translations come from
-              <a href="https://api.bible/" target="_blank" rel="noopener">API.Bible</a>. Its free Starter plan (non-commercial)
-              includes up to 3 copyrighted translations: add the ones you want to your API.Bible app, then paste the key here. Every translation the key gives then appears in the list above.</div>
+            <div class="note" style="margin-top:0" id="abHelp">NIV, NKJV and others come from
+              <a href="https://api.bible/" target="_blank" rel="noopener">API.Bible</a>: its free plan gives up to 3 of them.
+              Add them to your API.Bible app and paste its key here.</div>
             <div class="plform keysaved" id="abSaved" hidden>
               <span class="ok">✓ API.Bible key saved on this PC <span class="keyhint" id="abHint"></span></span>
               <button class="btn btn-small" id="abTest">Test</button>
@@ -293,62 +311,55 @@
             </div>
             <div class="note" id="abStatus"></div>
           </div>
-          <div class="note">Whatever is chosen here, English quotes are recognized using all the built-in translations, so NIV / ESV / NKJV-style wording is still found.
-            The translation's initials are shown after each English verse, as the publishers ask.</div>
+          <div class="note">English quotes are found in any translation. Its initials show after each verse.</div>
         </div>
       </div>
       <div class="row">
-        <div class="k">English quotes<small>When the pastor quotes a verse in English</small></div>
-        <div><label class="toggle"><input type="checkbox" id="englishForEnglish"><span class="track"><span class="thumb"></span></span><span>Show the Arabic verse with the English underneath</span></label></div>
+        <div class="k">English quotes</div>
+        <div><label class="toggle"><input type="checkbox" id="englishForEnglish"><span class="track"><span class="thumb"></span></span><span>Show the Arabic verse with the English under it</span></label></div>
       </div>
     </section>
 
     <section class="section">
       <h2>Detection</h2>
       <div class="row">
-        <div class="k">Auto-show<small>Put spoken references on screen without clicking Show</small></div>
+        <div class="k">Auto-show<small>References said go up by themselves</small></div>
         <div><label class="toggle"><input type="checkbox" id="autoShow"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
       </div>
       <div class="row">
-        <div class="k">Follow the reading<small>The pastor reads on into the next verse</small></div>
+        <div class="k">Follow the reading</div>
         <div>
-          <label class="toggle"><input type="checkbox" id="readAlong"><span class="track"><span class="thumb"></span></span><span>When a verse is on screen and the next verse is being read, show it</span></label>
-          <div class="note">Works from the words themselves, so it follows a passage read straight through without anyone saying “the next verse”.
-            When one sentence runs across two verses both are shown, so no verse is skipped.</div>
+          <label class="toggle"><input type="checkbox" id="readAlong"><span class="track"><span class="thumb"></span></span><span>Show the next verse when it is read</span></label>
           <label class="toggle" style="margin-top:10px"><input type="checkbox" id="readEnd"><span class="track"><span class="thumb"></span></span><span>In a reading, move on as each verse ends</span></label>
-          <div class="note">In a passage that was announced, or after three verses in a row, the next verse goes up as the one on screen ends, so the screen keeps
-            pace with the reader instead of trailing a verse behind. If he stops reading there, the screen goes back to the verse he ended on. At the last verse of a chapter the screen stays: it does not go on into the next chapter by itself.</div>
+          <div class="note">In an announced passage, or after 3 verses in a row. It stops at the end of a chapter.</div>
           <div class="range" style="margin-top:10px"><input type="range" id="readLead" min="0" max="3" step="0.25"><span id="readLeadVal"></span></div>
-          <div class="note">How long before the end of a verse the next one goes up. At 0 it waits for the verse's last word; at 1 second it goes up about
-            two words earlier, while the last words are still being read.</div>
+          <div class="note">How early: 0 waits for the last word; 1 s is about two words before it.</div>
         </div>
       </div>
       <div class="row">
-        <div class="k">Follow “next verse”<small>«العدد اللي بعده» · «اللي بعده» · “next verse”</small></div>
+        <div class="k">Follow “next verse”<small>«العدد اللي بعده» · “next verse”</small></div>
         <div>
-          <label class="toggle"><input type="checkbox" id="navFollow"><span class="track"><span class="thumb"></span></span><span>When a verse is on screen, move to the next (or previous) one by itself</span></label>
-          <div class="note">A plain «اللي بعده» only counts while you are reading scripture, and not in sentences like «اليوم اللي بعده».</div>
+          <label class="toggle"><input type="checkbox" id="navFollow"><span class="track"><span class="thumb"></span></span><span>Move to the next or previous verse when it is said</span></label>
+          <div class="note">A bare «اللي بعده» counts only during a reading.</div>
         </div>
       </div>
       <div class="row">
-        <div class="k">Catch quotes<small>Suggest verses quoted without naming them</small></div>
+        <div class="k">Catch quotes<small>Verses quoted without a reference</small></div>
         <div><label class="toggle"><input type="checkbox" id="catchQuotes"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
       </div>
       <div class="row">
-        <div class="k">Auto-show quotes<small>Verses recognized from a quote, Arabic or English</small></div>
+        <div class="k">Auto-show quotes</div>
         <div>
-          <label class="toggle"><input type="checkbox" id="autoShowQuotes"><span class="track"><span class="thumb"></span></span><span>Put them on screen without clicking Show</span></label>
-          <div class="note">Off by default: a quote is recognized from a few words, so now and then it can be the wrong verse. Only clear quotes go on screen by themselves: about six words of the verse in a row, or five when hardly another verse has them («الرب راعي فلا يعوزني شيء»). A verse that is quoted again after it has left the screen comes back.</div>
+          <label class="toggle"><input type="checkbox" id="autoShowQuotes"><span class="track"><span class="thumb"></span></span><span>Put them on screen by themselves</span></label>
+          <div class="note">Only clear quotes, about 6 words of the verse in a row. Off by default: a few words can point to the wrong verse.</div>
           <label class="toggle" style="margin-top:10px"><input type="checkbox" id="quoteLive"><span class="track"><span class="thumb"></span></span><span>Show a quote while it is still being said</span></label>
-          <div class="note">On: a clear quote goes up as soon as enough of the verse has been said (about six words), while the speaker is still in it. Off: it goes up when he finishes the sentence. Only for quotes that go on screen by themselves (the switch above).</div>
           <div class="note" id="cardOnlyNote" hidden></div>
         </div>
       </div>
       <div class="row" id="phrases">
-        <div class="k">Set prayers<small>Words said in every service</small></div>
+        <div class="k">Set prayers<small>Said every service</small></div>
         <div>
-          <div class="note" style="margin-top:0">A formula or prayer that is said every week is not a quotation: «باسم الآب والابن والروح القدس» should not bring up Matthew 28:19.
-            List them here. Each is known by its first five words (small slips in spelling are allowed).</div>
+          <div class="note" style="margin-top:0">Not quotes: «باسم الآب والابن والروح القدس» should not bring up Matthew 28:19. Each is known by its first five words.</div>
           <div id="phraseList" class="phrase-list"></div>
           <div class="btnrow" style="margin-top:8px">
             <button class="btn btn-small" id="phraseAdd">＋ Add one</button>
@@ -356,8 +367,7 @@
             <button class="btn btn-small btn-ghost" id="phraseReset">Back to the built-in list</button>
             <span class="note" id="phraseStatus" style="margin:0 0 0 8px"></span>
           </div>
-          <div class="note"><b>Ignore</b>: its words are left out when quotes are looked for. <b>Card only</b>: a card for its verse, never on screen by itself.
-            <b>Show passage</b>: its passage goes on screen like a clear quote (when Auto-show quotes is on).</div>
+          <div class="note"><b>Ignore</b>: not a quote. <b>Card only</b>: a card, never on screen by itself. <b>Show passage</b>: goes up like a clear quote.</div>
         </div>
       </div>
     </section>
@@ -365,42 +375,38 @@
     <section class="section" id="videos">
       <h2>YouTube videos</h2>
       <div class="row">
-        <div class="k">Playlists<small>The video titles are saved on this PC</small></div>
+        <div class="k">Playlists<small>Saved on this PC</small></div>
         <div>
           <form id="plForm" class="plform">
             <input id="plInput" dir="ltr" placeholder="Paste a YouTube playlist (or single video) link">
             <button class="btn btn-small" id="plAdd" type="submit">Add</button>
           </form>
           <div id="plList" class="pllist"></div>
-          <div class="note">When the speaker says one of the titles («هنرنم ترنيمة …»), the video shows up highlighted in the console, ready to play on the display.</div>
+          <div class="note">When a title is said («هنرنم ترنيمة …»), its video is ready in the console.</div>
         </div>
       </div>
       <div class="row">
-        <div class="k">Detect titles<small>Listen for the playlist titles</small></div>
+        <div class="k">Detect titles</div>
         <div><label class="toggle"><input type="checkbox" id="videoDetect"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
       </div>
       <div class="row">
-        <div class="k">Play automatically<small>Off by default</small></div>
+        <div class="k">Play automatically</div>
         <div>
-          <label class="toggle"><input type="checkbox" id="videoAutoPlay"><span class="track"><span class="thumb"></span></span><span>Play on the display as soon as a hymn from your playlists is announced (also on the console's top bar)</span></label>
-          <div class="note">It plays by itself only when the speaker says that we are about to sing or hear it: «خلونا نرنم مع بعض ترنيمة …», «تعالوا نسبح ونقول …», «نسمع ترنيمة …», “let's sing …”.
-            A first line said in a prayer, a title on its own, or a hymn quoted in the sermon («فيه ترنيمة بتقول …») only makes a card with a Play button. A hymn that is announced but is not in your
-            playlists never plays by itself: its card lists what the video database (Videos) has by that name.</div>
-          <label class="toggle" style="margin-top:10px"><input type="checkbox" id="videoPlayOnce"><span class="track"><span class="thumb"></span></span><span>A hymn that has played by itself is not played again by itself</span></label>
-          <div class="note">When its title is mentioned again later in the service, its card comes to the top and <b>Play</b> starts it. Turn this off to have it play
-            every time it is announced. It starts afresh each time Arabic Church Assistant is opened.</div>
+          <label class="toggle"><input type="checkbox" id="videoAutoPlay"><span class="track"><span class="thumb"></span></span><span>Play a hymn on the display when it is announced</span></label>
+          <div class="note">Only when singing is announced («خلونا نرنم …», “let's sing …”). Otherwise its card has a Play button.</div>
+          <label class="toggle" style="margin-top:10px"><input type="checkbox" id="videoPlayOnce"><span class="track"><span class="thumb"></span></span><span>Play each hymn by itself only once</span></label>
         </div>
       </div>
     </section>
 
-    <section class="section">
+    <section class="section" id="display">
       <h2>Display</h2>
       <div class="row">
         <div class="k">Arabic font</div>
         <div class="choices" id="fonts"></div>
       </div>
       <div class="row">
-        <div class="k">Tashkeel<small>Diacritics, as printed in the Van Dyke Bible</small></div>
+        <div class="k">Tashkeel</div>
         <div>
           <label class="toggle"><input type="checkbox" id="tashkeel"><span class="track"><span class="thumb"></span></span><span>Show tashkeel</span></label>
           <div class="note" id="tashkeelNote"></div>
@@ -424,7 +430,7 @@
         </div>
       </div>
       <div class="row">
-        <div class="k">English underneath<small>The translation chosen under English</small></div>
+        <div class="k">English underneath</div>
         <div><label class="toggle"><input type="checkbox" id="showEnglish"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
       </div>
       <div class="row">
@@ -432,7 +438,11 @@
         <div class="range"><input type="range" id="textSize" min="0.6" max="1.6" step="0.05"><span id="textSizeVal"></span></div>
       </div>
       <div class="row">
-        <div class="k">Between verses<small>How one verse changes to the next on screen</small></div>
+        <div class="k">Line spacing</div>
+        <div class="range"><input type="range" id="lineSpacing" min="0.7" max="1.3" step="0.05"><span id="lineSpacingVal"></span></div>
+      </div>
+      <div class="row">
+        <div class="k">Between verses</div>
         <div>
           <div class="seg" id="transition">
             <button data-v="rise">Fade + rise</button>
@@ -455,34 +465,19 @@
     <section class="section" id="screens">
       <h2>Display screen</h2>
       <div class="row only-desktop">
-        <div class="k">Show the display on<small>The projector or TV</small></div>
+        <div class="k">Show the display on</div>
         <div>
           <select id="displayId"><option value="">Automatic: the second screen (projector)</option></select>
-          <div class="note">With only one screen, the display opens as a window you can move. Double-click the display to switch full screen on or off.</div>
+          <div class="note">With one screen it opens as a window. Double-click it for full screen.</div>
         </div>
       </div>
       <div class="row only-desktop">
-        <div class="k">Open the display<small>When Arabic Church Assistant starts</small></div>
+        <div class="k">Open the display<small>When the app starts</small></div>
         <div><label class="toggle"><input type="checkbox" id="displayAutoOpen"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
       </div>
       <div class="row">
-        <div class="k">Reference after the verse<small>«يوحنا ٣: ١٦», after its last word</small></div>
+        <div class="k">Reference after the verse<small>«يوحنا ٣: ١٦»</small></div>
         <div><label class="toggle"><input type="checkbox" id="showReference"><span class="track"><span class="thumb"></span></span><span>Show it</span></label></div>
-      </div>
-    </section>
-
-    <section class="section" id="remote">
-      <h2>Phone remote</h2>
-      <div class="row">
-        <div class="k">Control from a phone<small>Next / previous verse, clear the screen, listening on or off</small></div>
-        <div>
-          <div class="note" style="margin-top:0">On a phone connected to the same Wi-Fi as this PC, open:</div>
-          <div class="urls" id="remoteUrls"><code>…</code></div>
-          <div class="note">and enter this PIN:</div>
-          <div class="pinbox" id="remotePin">····</div>
-          <div class="note">The PIN keeps people on the church Wi-Fi from changing the screen. It is only shown here, on this PC.
-            The phone shows a security warning the first time (the address is this PC's own): choose <i>Advanced → Proceed</i>. It is needed for <b>Hold to speak</b>.</div>
-        </div>
       </div>
     </section>
 
@@ -491,9 +486,8 @@
       <div class="row">
         <div class="k">Arabic Church Assistant<small id="aboutVersion"></small></div>
         <div>
-          <div class="note" style="margin-top:0">Made by <b>Sameh Welson Faragallah</b>.</div>
-          <div class="note">Free to download and share with other churches. The newest version is at
-            <a href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest" target="_blank" rel="noopener">github.com/SamehFaragallah/arabic-church-assistant</a>.</div>
+          <div class="note" style="margin-top:0">Made by <b>Sameh Welson Faragallah</b>. Free to share with other churches:
+            <a href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest" target="_blank" rel="noopener">github.com/SamehFaragallah/arabic-church-assistant</a></div>
         </div>
       </div>
       <div class="row" id="updatesRow">
@@ -516,8 +510,37 @@
       <h2>Preview</h2>
       <div style="padding:14px">
         <div class="preview" id="previewBox"><iframe id="preview" src="/display?sample=1&amp;embed=1" title="Display preview" tabindex="-1"></iframe></div>
-        <div class="note">Every display (projector, OBS) changes as soon as you change a setting here.</div>
-        <div class="saved" id="saved"><span class="tick">✓</span><span>Saved to <code>settings.json</code> in the Arabic Church Assistant folder</span></div>
+        <div class="saved" id="saved"><span class="tick">✓</span><span>Saved. Every display changes as you go.</span></div>
+      </div>
+    </section>
+    <section class="section" id="remote">
+      <h2>Phone remote</h2>
+      <div style="padding:14px">
+        <div class="note" style="margin-top:0">On a phone on the same Wi-Fi, open</div>
+        <div class="urls" id="remoteUrls"><code>…</code></div>
+        <div class="note">and enter the PIN</div>
+        <div class="pinbox" id="remotePin">····</div>
+        <div class="note">The first time, the phone warns about the address: choose <i>Advanced → Proceed</i>.</div>
+      </div>
+    </section>
+    <section class="section fb" id="feedback">
+      <h2>Ideas and problems</h2>
+      <div style="padding:14px">
+        <div id="fbStart">
+          <div class="note" style="margin-top:0">Something not working, or an idea that would help?</div>
+          <div class="btnrow"><button class="btn btn-small" id="fbOpen" type="button">Write to the developer</button></div>
+        </div>
+        <form id="fbForm" hidden>
+          <div class="seg" id="fbKind"><button type="button" data-v="problem" class="on">A problem</button><button type="button" data-v="idea">An idea</button></div>
+          <textarea id="fbText" rows="5" maxlength="5000" dir="auto" placeholder="What happened, or what would help?"></textarea>
+          <input id="fbEmail" type="email" autocomplete="email" maxlength="200" dir="ltr" placeholder="Your email, for an answer">
+          <div class="btnrow">
+            <button class="btn btn-small btn-primary" id="fbSend" type="submit">Send</button>
+            <button class="btn btn-small btn-ghost" id="fbCancel" type="button">Cancel</button>
+          </div>
+          <div class="note">The app's version and this PC's name go with it.</div>
+        </form>
+        <div class="note" id="fbStatus"></div>
       </div>
     </section>
   </aside>
@@ -583,9 +606,7 @@
   wireChoices('listenLang', 'listenLang');
   wireChoices('speechDevice', 'speechDevice');
   wireChoices('speechProvider', 'speechProvider');
-  const STT = { elevenlabs: { key: 'elevenlabsKey', help: 'Create a free account at <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io</a> → API keys → Create, give it the Speech to Text permission, and paste the key here.' },
-    soniox: { key: 'sonioxKey', help: 'Create an account at <a href="https://console.soniox.com/" target="_blank" rel="noopener">console.soniox.com</a>, add funds (Billing), then API Keys → create one, and paste it here. It is charged by the hour of listening: about $0.12.' },
-    deepgram: { key: 'deepgramKey', help: 'Create a free account at <a href="https://console.deepgram.com/" target="_blank" rel="noopener">console.deepgram.com</a> (it comes with $200 of free credit) → API Keys → Create a New API Key, and paste it here.' } };
+  const STT = { soniox: { key: 'sonioxKey', help: 'Make an account at <a href="https://console.soniox.com/" target="_blank" rel="noopener">console.soniox.com</a>, add funds, then API Keys → create one and paste it here.' } };
   let sttEditing = false;
   $('#sttChange').onclick = () => { sttEditing = true; render(); $('#sttKey').focus(); };
   $('#sttSave').onclick = async () => {
@@ -643,6 +664,7 @@
   };
   loadUpdate();
   $('#textSize').oninput = e => set('textSize', parseFloat(e.target.value));
+  $('#lineSpacing').oninput = e => set('lineSpacing', parseFloat(e.target.value));
   $('#pause').oninput = e => set('pause', parseFloat(e.target.value));
   $('#sensitivity').oninput = e => set('sensitivity', parseFloat(e.target.value));
   const leadText = v => (+v ? String(+v) + ' s before the end' : 'at the last word');
@@ -721,7 +743,7 @@
     $('#cardOnlyNote').hidden = !only.length;
     if (only.length) {
       const names = only.map(k => { const [b, c, v] = k.split(':').map(Number); try { return window.VerseEngine.refLabel({ book: b, chapter: c, verse: v }, { lang: 'en' }); } catch { return k; } });
-      $('#cardOnlyNote').innerHTML = `<b>Card only</b> (quoted words never put these on screen by themselves; set with the “Card only” button on a card): ${names.map(esc).join(', ')}. <button class="btn btn-small btn-ghost" id="cardOnlyClear">Clear this list</button>`;
+      $('#cardOnlyNote').innerHTML = `<b>Card only</b> (never on screen from a quote, set on their cards): ${names.map(esc).join(', ')}. <button class="btn btn-small btn-ghost" id="cardOnlyClear">Clear this list</button>`;
       $('#cardOnlyClear').onclick = () => set('cardOnly', []);
     }
     $('#pause').value = s.pause != null ? s.pause : 0.5;
@@ -738,12 +760,14 @@
       $(`#${p}Form`).hidden = isSet && !editing;
       $(`#${p}Help`).hidden = isSet && !editing;
       $(`#${p}Cancel`).hidden = !isSet;
-      $(`#${p}Hint`).textContent = builtIn ? '(it comes with the app; Change key uses your own instead)' : hint ? `(ends in …${hint})` : '';
+      $(`#${p}Hint`).textContent = builtIn ? '(comes with the app)' : hint ? `(ends in …${hint})` : '';
       $(`#${p}Key`).placeholder = isSet ? 'Paste the new key' : (p === 'esv' ? 'ESV API key' : 'API.Bible key');
     }
     renderEnglishList();
     $('#textSize').value = s.textSize;
     $('#textSizeVal').textContent = Math.round(s.textSize * 100) + '%';
+    $('#lineSpacing').value = s.lineSpacing || 1;
+    $('#lineSpacingVal').textContent = Math.round((s.lineSpacing || 1) * 100) + '%';
     mark('transition', s.transition || 'rise');
     $('#transitionMs').value = s.transitionMs != null ? s.transitionMs : 450;
     $('#transitionMsVal').textContent = ((s.transitionMs != null ? s.transitionMs : 450) / 1000).toFixed(2).replace(/0$/, '') + ' s';
@@ -803,7 +827,7 @@
     const bits = [];
     if (st.where) bits.push(st.where);
     if (st.inputState && st.inputState.name) bits.push((st.inputState.kind === 'loopback' ? '🔊 ' : st.inputState.kind === 'file' ? '📁 ' : '🎤 ') + st.inputState.name);
-    if (st.speed && st.device !== 'cloud') bits.push(`${Math.round(1 / Math.max(st.speed, 0.001))}× faster than real time`);
+    if (st.speed) bits.push(`${Math.round(1 / Math.max(st.speed, 0.001))}× faster than real time`);
     $('#engDetail').textContent = bits.join(' · ');
     $('#engMessage').textContent = st.state === 'error' || st.state === 'loading' || st.state === 'no-model' || st.state === 'not-installed' ? (st.message || '') : '';
   }
@@ -833,7 +857,7 @@
     if (r.ok) {
       keyEditing[field === 'esvKey' ? 'esv' : 'ab'] = false;
       s = Object.assign(s, j); render();
-      statusEl.innerHTML = '<span class="ok">✓ Key saved in settings.json. The app remembers it from now on.</span>';
+      statusEl.innerHTML = '<span class="ok">✓ Key saved.</span>';
     }
     else statusEl.innerHTML = '<span class="bad">' + esc(j.error || 'Could not save the key') + '</span>';
   }
@@ -897,7 +921,7 @@
     if (chosenRow && !enScrolled) { enScrolled = true; box.scrollTop = Math.max(0, chosenRow.offsetTop - box.offsetTop - 60); }   // (the chosen one in view, once)
     const online = L.items.filter(x => x.where === 'apibible').length, when = L.apiBibleCheckedAt ? new Date(L.apiBibleCheckedAt).toLocaleDateString() : '';
     $('#enListNote').innerHTML = `${L.items.length} translations: ${L.items.filter(x => x.where === 'pc').length} on this PC, the ESV` +
-      (L.apiBibleKey ? `, and ${online} through your API.Bible key${when ? ' (list from ' + esc(when) + ')' : ''}.` : '. Add a free API.Bible key below for NIV, NKJV, NLT and many more.') +
+      (L.apiBibleKey ? `, ${online} from API.Bible${when ? ' (list of ' + esc(when) + ')' : ''}.` : '. A free API.Bible key adds NIV, NKJV, NLT and more.') +
       (L.apiBibleError ? ` <span class="bad">Could not ask API.Bible just now: ${esc(L.apiBibleError)}</span>` : '') +
       (L.apiBibleKey ? ' <a href="#" id="enRefresh">Check again</a>' : '');
     const again = $('#enRefresh');
@@ -951,15 +975,88 @@
     } finally { b.disabled = false; b.textContent = 'Add'; }
   };
 
+  // ---------------------------------------------------------------- fold a section by its title (all open at first); search them all
+  const sections = [...document.querySelectorAll('main > .section')];
+  const CHEV = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const foldLabel = () => { $('#foldAll').textContent = sections.every(x => x.classList.contains('folded')) ? 'Open all' : 'Fold all'; };
+  for (const sec of sections) {
+    const h = sec.querySelector(':scope > h2'), inner = document.createElement('div');
+    inner.className = 'sbody';
+    while (h.nextSibling) inner.appendChild(h.nextSibling);
+    sec.appendChild(inner);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'fold'; b.setAttribute('aria-expanded', 'true');
+    b.innerHTML = `<span>${esc(h.textContent)}</span>${CHEV}`;
+    h.textContent = ''; h.appendChild(b);
+    b.onclick = () => { b.setAttribute('aria-expanded', String(!sec.classList.toggle('folded'))); foldLabel(); };
+  }
+  $('#foldAll').onclick = () => {
+    const fold = !sections.every(x => x.classList.contains('folded'));
+    for (const sec of sections) { sec.classList.toggle('folded', fold); sec.querySelector('.fold').setAttribute('aria-expanded', String(!fold)); }
+    foldLabel();
+  };
+  const wordsOf = t => String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  function findSettings() {
+    const q = $('#setSearch').value.trim(), words = wordsOf(q);
+    let any = false;
+    for (const sec of sections) {
+      const title = sec.querySelector('h2').textContent;
+      let hits = 0;
+      for (const row of sec.querySelectorAll('.sbody > .row')) {
+        const hay = wordsOf(title + ' ' + row.textContent);       // (a word's beginning: «line» is not in «online»)
+        const hit = !words.length || words.every(w => hay.some(h => h.startsWith(w)));
+        row.classList.toggle('nomatch', !hit);
+        if (hit) hits++;
+      }
+      sec.classList.toggle('nomatch', !hits);
+      sec.classList.toggle('searching', !!words.length);
+      if (hits) any = true;
+    }
+    $('#noFind').hidden = !words.length || any;
+    $('#noFind').textContent = words.length && !any ? `No setting matches “${q}”.` : '';
+  }
+  $('#setSearch').addEventListener('input', findSettings);
+  $('#setSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; findSettings(); } });
+
+  // ---------------------------------------------------------------- ideas and problems, to the developer (with an email to answer)
+  let fbKind = 'problem';
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  $('#fbKind').onclick = e => {
+    const b = e.target.closest('[data-v]');
+    if (b) { fbKind = b.dataset.v; document.querySelectorAll('#fbKind [data-v]').forEach(x => x.classList.toggle('on', x === b)); }
+  };
+  $('#fbOpen').onclick = () => {
+    $('#fbStart').hidden = true; $('#fbForm').hidden = false; $('#fbStatus').textContent = '';
+    try { if (!$('#fbEmail').value) $('#fbEmail').value = localStorage.getItem('vf-feedback-email') || ''; } catch { /* not kept */ }
+    $('#fbText').focus();
+  };
+  $('#fbCancel').onclick = () => { $('#fbForm').hidden = true; $('#fbStart').hidden = false; $('#fbStatus').textContent = ''; };
+  $('#fbForm').onsubmit = async e => {
+    e.preventDefault();
+    const text = $('#fbText').value.trim(), email = $('#fbEmail').value.trim(), say = m => { $('#fbStatus').innerHTML = m; };
+    if (!text) { say('Write what happened, or your idea.'); $('#fbText').focus(); return; }
+    if (!EMAIL.test(email)) { say('Write your email address, so the developer can answer.'); $('#fbEmail').focus(); return; }
+    $('#fbSend').disabled = true; say('Sending…');
+    try {
+      const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: fbKind, text, email }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      try { localStorage.setItem('vf-feedback-email', email); } catch { /* not kept */ }
+      $('#fbText').value = ''; $('#fbForm').hidden = true; $('#fbStart').hidden = false;
+      say('<span class="ok">✓ Sent. Thank you!</span>');
+    } catch (err) { say('<span class="bad">' + esc(err.message) + '</span>'); }
+    $('#fbSend').disabled = false;
+  };
+
   // ---------------------------------------------------------------- load
   const fitPreview = () => { $('#preview').style.transform = `scale(${$('#previewBox').clientWidth / 1920})`; };
   window.addEventListener('resize', fitPreview);
   fetch('/api/status').then(r => r.json()).then(st => {
     $('#aboutVersion').textContent = 'Version ' + st.version;
     const missing = Object.entries(st.english || {}).filter(([, have]) => !have).map(([v]) => v.toUpperCase());
-    $('#builtInNote').textContent = missing.length ? `Still downloading: ${missing.join(', ')} (needs internet; restart Arabic Church Assistant if it doesn't finish).` : '';
+    $('#builtInNote').textContent = missing.length ? `Still downloading: ${missing.join(', ')} (needs internet).` : '';
     $('#tashkeelNote').textContent = st.bibles && st.bibles.ar === 'plain'
-      ? 'The Arabic text with tashkeel is still downloading (or the download failed). Restart Arabic Church Assistant with internet to get it. Until then the plain text is shown.' : '';
+      ? 'The text with tashkeel is still downloading: the plain text is shown until then (restart the app with internet).' : '';
     const urls = (st.secureAddresses && st.secureAddresses.length ? st.secureAddresses : st.addresses || []).map(a => a + '/remote');
     $('#remoteUrls').innerHTML = urls.length ? urls.map(u => `<code>${esc(u)}</code>`).join('') : '<span class="note">This PC is not on a network right now.</span>';
   }).catch(() => {});
@@ -993,11 +1090,11 @@
     if (!show) return;
     const mb = model.modelMB ? ` (the model: ${model.modelMB.toLocaleString()} of about 3,940 MB)` : '';
     $('#modelText').innerHTML =
-      st === 'running' ? `<b>Downloading the speech model for this PC…</b> ${esc(model.step || '')}${mb}. It can take 10 to 30 minutes; Google listens until it is ready.`
-      : st === 'needs-token' ? '<b>The speech model needs a Hugging Face sign-in before it can be downloaded.</b> Google listens until then.'
-      : st === 'failed' ? `<b>The model download stopped.</b> ${esc(model.error || '')} Google listens until then.`
-      : st === 'done' ? '<b>The speech model is ready.</b> It is used from the next time listening starts.'
-      : '<b>The speech model is not on this PC yet.</b> About 4 GB, plus PyTorch (3 GB with an NVIDIA card, about 2 GB with Intel Arc graphics, 0.2 GB without). Google listens until it is ready.';
+      st === 'running' ? `<b>Downloading the speech model…</b> ${esc(model.step || '')}${mb}. 10 to 30 minutes; Google listens meanwhile.`
+      : st === 'needs-token' ? '<b>The download needs a Hugging Face sign-in.</b> Google listens meanwhile.'
+      : st === 'failed' ? `<b>The download stopped.</b> ${esc(model.error || '')} Google listens meanwhile.`
+      : st === 'done' ? '<b>The speech model is ready.</b> It is used the next time listening starts.'
+      : '<b>The speech model is not on this PC yet.</b> About 4 GB, plus 0.2 to 3 GB for the graphics card. Google listens meanwhile.';
     $('#modelTokenForm').hidden = st !== 'needs-token';
     $('#modelGo').hidden = st === 'running' || st === 'needs-token' || st === 'done';
     $('#modelGo').textContent = st === 'failed' ? 'Try again' : 'Download it now';

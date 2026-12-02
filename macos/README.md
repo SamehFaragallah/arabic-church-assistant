@@ -5,7 +5,7 @@ code is the same as the Windows version's; only what is around it differs (a Mac
 
 ## What works on a Mac
 
-- Listening with **Google** (free; needs Google Chrome on the Mac) or with **ElevenLabs**, **Soniox** or **Deepgram**
+- Listening with **Google** (free; needs Google Chrome on the Mac) or with **Soniox**
   (paid, with the church's own key).
 - Everything else: the display on the projector, the phone remote, OBS and displays on other computers, the Bibles and
   hymns, Back and Hold, the history of each service.

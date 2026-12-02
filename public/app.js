@@ -220,12 +220,12 @@
     setInterim('');
     // (hymns first: a hymn named in the sentence makes its verse-like words its name, not a verse quoted)
     const hymns = handleVideos(text);
-    let found;
+    let found, quoted = false;
     cardSeg = seg;
-    try { found = director.final(text, late, seg, hymns.named ? { hymn: true } : null).found; }   // cards and screen changes come back through addCard / putOnScreen
+    try { const r = director.final(text, late, seg, hymns.named ? { hymn: true } : null); found = r.found; quoted = !!r.quoted; }   // cards and screen changes come back through addCard / putOnScreen
     finally { cardSeg = null; }
     addFinal(text, found, hymns.found, lang || (VE.isEnglish(text) ? 'en' : 'ar'));
-    if (!late) lyricsHeard(text, seg, found);           // the words of a song in it
+    if (!late) lyricsHeard(text, seg, found, quoted);   // the words of a song in it
   }
   function handleInterim(text, seg) {
     setInterim(text);
@@ -1814,15 +1814,16 @@
   // A song's words heard (VE.SongLines: the sentences of the last 20 seconds together, as a line is often sung or said in
   // pieces, with pauses between them): its card, with its words and its video. While its words are up, the screen follows
   // the slide being sung.
-  // seg, found: the sentence's number and the verse cards made at its end (see handleFinal)
-  function lyricsHeard(text, seg, found) {
+  // seg, found: the sentence's number and the verse cards made at its end (see handleFinal); quoted: its words were a verse
+  // found or shown a moment ago, so no card came of them (1 Dec: John 3:16 read while it was on the screen made a song card)
+  function lyricsHeard(text, seg, found, quoted) {
     if (!songLines || !lyrics) return;
     // The verse rules found a verse (or a set prayer) in the same sentence: the Bible was what was said, and a song made of
     // those words is not offered. (29 November: John 3:16 quoted also brought «لأنه هكذا أحب الله العالم» as a song, with its
     // YouTube video; John 1:1, a creed sung in a song.) Of 3,000 verses quoted, 134 made song cards and all of them
     // are stopped; of 3,000 song slides sung, about 7% are scripture enough to make a verse card, and wait for the next one.
     // (Its words are let go, with the sentences before them; while a song's words are up, they still move its slides.)
-    const verse = !!((found && found.length) || (seg != null && verseSegs.includes(Math.floor(seg))));
+    const verse = !!((found && found.length) || quoted || (seg != null && verseSegs.includes(Math.floor(seg))));
     const hit = songLines.heard(text, Date.now(), verse && !lyOnScreen);
     const s = hit && lyrics.songs[hit.song];
     if (!s) return;

@@ -3,8 +3,7 @@ Arabic Church Assistant speech engine.
 
 Turns live speech into text, for as long as the service lasts. By default on this computer with Cohere Transcribe
 Arabic (Arabic, Egyptian and other dialects, and English, also mixed in one sentence; no internet). Instead it can
-use Google's speech recognition through a hidden Chrome (free, online; live.py), ElevenLabs Scribe Live (paid,
-online; live.py) or Deepgram (paid, online, a sentence at a time; cloud.py).
+use Google's speech recognition through a hidden Chrome (free, online) or Soniox (paid, online; both in live.py).
 
 The app starts it and talks to it:
   stdin  : one JSON command per line   {"cmd": "listen", "on": true}
@@ -38,9 +37,9 @@ import numpy as np  # noqa: E402
 import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 
-VERSION = "3.4.11"
+VERSION = "3.4.12"
 START = time.time()
-LIVE_NAMES = ("google", "elevenlabs", "soniox")   # services sent the sound as it is heard (live.py); the others get whole sentences
+LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
 
 
 # --------------------------------------------------------------------------------------------- talking to the app
@@ -149,8 +148,6 @@ class Engine:
     def load_model(self):
         if self.cfg["provider"] in LIVE_NAMES:
             return self.load_live()
-        if self.cfg["provider"] != "local":
-            return self.load_cloud()
         path = find_model(self.args.model)
         if not path:
             self.status("no-model", "The speech model isn't on this PC yet. Settings → Listening → On this PC "
@@ -212,18 +209,6 @@ class Engine:
         t.daemon = True
         t.start()
 
-    def load_cloud(self):
-        from cloud import CloudTranscriber, PROVIDERS
-        name = self.cfg["provider"]
-        try:
-            self.asr = CloudTranscriber(name, os.environ.get("VF_STT_KEY", ""), self.cfg.get("keyterms"), log=log)
-            self.seg.configure(max_len=10.0)          # each sentence is sent off: keep them short for speed
-            self.load_tries = 0
-            self.status("listening" if self.listening else "ready",
-                        f"Ready — speech recognized by {PROVIDERS[name].label} (cloud, about ${PROVIDERS[name].price_per_hour:.2f} per hour).")
-        except Exception as e:
-            self.service_failed(e)
-
     def service_failed(self, e):
         """The online service could not be started. A lasting reason (no key, key refused, out of credit): the model on
         this PC takes over if it is installed. Anything else is tried again."""
@@ -237,7 +222,7 @@ class Engine:
             self.retry_load()
 
     def load_live(self):
-        """A service that is sent the sound as it is heard (live.py): Google through Chrome, ElevenLabs Realtime or Soniox."""
+        """A service that is sent the sound as it is heard (live.py): Google through Chrome, or Soniox."""
         name = self.cfg["provider"]
         try:
             from live import LIVE
@@ -522,8 +507,6 @@ class Engine:
             if live:
                 live.configure(language=self.cfg["language"], sensitivity=self.cfg["sensitivity"], pause=self.cfg["pause"],
                                keyterms=self.cfg.get("keyterms"))
-            elif self.asr is not None and getattr(self.asr, "device", "") == "cloud":
-                self.asr.keyterms = list(self.cfg.get("keyterms") or [])[:100]
         elif cmd == "input":
             spec = {k: c[k] for k in ("kind", "name", "path", "play", "realtime", "t") if k in c}
             if spec.get("kind") == "file":
@@ -598,9 +581,8 @@ class Engine:
             if job is None:
                 return
             sid, audio, started, queued, no_model = job
-            cloud = asr.device == "cloud"
-            if kind == "partial" and (sid in self.done_ids or backlog or cloud):
-                continue                     # (a cloud service is paid per request: finished sentences only)
+            if kind == "partial" and (sid in self.done_ids or backlog):
+                continue
             dur = len(audio) / audio_io.RATE
             late = kind == "final" and no_model and time.time() - queued > 3      # it waited for a model to load
             self.busy_since, self.busy_len = time.time(), dur
@@ -611,25 +593,12 @@ class Engine:
                             with self.lock:
                                 self.finals.insert(0, job)
                         continue
-                    more = {"both": True} if (self.interp and not cloud) else {}
+                    more = {"both": True} if self.interp else {}
                     text, lang, score, took = asr.transcribe(audio, self.cfg["language"], final=(kind == "final"), **more)
                 self.errors_in_row = 0
             except Exception as e:
                 self.errors_in_row += 1
                 log("Could not transcribe a sentence:", e)
-                if cloud:
-                    switched = False
-                    if getattr(e, "permanent", False):
-                        switched = self.fall_back_to_local(str(e), permanent=True)
-                        if not switched:
-                            self.status("error", str(e))
-                    elif self.errors_in_row >= 3:
-                        self.errors_in_row = 0
-                        switched = self.fall_back_to_local(str(e))
-                    if switched and kind == "final":     # the model on this PC does this sentence
-                        with self.lock:
-                            self.finals.insert(0, job[:4] + (True,))
-                    continue
                 log(traceback.format_exc())
                 if self.errors_in_row >= 3:
                     self.recover(e)
@@ -640,14 +609,10 @@ class Engine:
                 self.done_ids.add(sid)
                 if len(self.done_ids) > 500:
                     self.done_ids = set(sorted(self.done_ids)[-200:])
-                billed = round(asr.p.billed(dur), 2) if cloud else 0
-                if not text and cloud:
-                    self.out({"ev": "billed", "seconds": billed, "provider": self.cfg["provider"]})
                 if text:
-                    if not cloud:
-                        self.note_language(text)
+                    self.note_language(text)
                     ev = {"ev": "final", "seg": sid, "text": text, "lang": lang, "start": round(started, 2),
-                          "dur": round(dur, 2), "ms": int(took * 1000), "score": round(score, 3), "billed": billed,
+                          "dur": round(dur, 2), "ms": int(took * 1000), "score": round(score, 3), "billed": 0,
                           "provider": self.cfg["provider"]}
                     if late:
                         ev["late"] = True                # heard a while ago: for the transcript, not for the screen
@@ -842,8 +807,7 @@ def main():
     ap.add_argument("--model", help="folder of the speech model")
     ap.add_argument("--device", choices=["auto", "cuda", "xpu", "cpu"])
     ap.add_argument("--language", default="auto", choices=["auto", "ar", "en"])
-    ap.add_argument("--provider", default="local", help="local; google (through Chrome, free); or a paid service: "
-                                                        "elevenlabs | deepgram (key in VF_STT_KEY)")
+    ap.add_argument("--provider", default="local", help="local; google (through Chrome, free); or soniox (paid, key in VF_STT_KEY)")
     ap.add_argument("--managed", action="store_true", help="started by the app (JSON on stdin/stdout)")
     args = ap.parse_args()
 

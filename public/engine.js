@@ -267,6 +267,11 @@
   const END = -1;
   const BEFORE_FILLER = new Set(['رساله', 'الرساله', 'بولس', 'الرسول', 'الي', 'اهل', 'سفر', 'ل', 'في', 'من', 'و', 'انجيل', 'رسالته',
     'of', 'the', 'in', 'book', 'gospel']);
+  // "we'll read Genesis": a book named for reading. Its chapter and verse may come a few words later, after words
+  // like «هشوف» («هنقرأ صموئيل الأول، هشوف. من أصحاح 1، عدد 15»), and then they are that book's, not the screen's.
+  // (A book name with no such word before it is often a person, «يعقوب قال لأبوه، عدد 19», so it does not count.)
+  const READ_CUES = new Set(['هنقرا', 'نقرا', 'بنقرا', 'هقرا', 'اقرا', 'اقروا', 'هنفتح', 'نفتح', 'افتح', 'افتحوا', 'فاتحين',
+    'read', 'reading', 'turn', 'open']);
   // English book names that are also everyday words ("my job 2 years ago") need chapter AND verse
   const EN_RISKY = new Set([18, 41, 44, 4]);   // Job, Mark, Acts, Numbers
 
@@ -654,7 +659,7 @@
       const k = skip(t, n.end, FILLER, 2);
       if (V_KW.has(t[k])) {
         const n2 = parseNumber(t, k + 1);
-        if (n2) { r.verse = n2.value; r.end = n2.end; }
+        if (n2) { r.verse = n2.value; r.end = n2.end; takeRange(t, r); }   // («أصحاح 1، عدد 15 لغاية 20»)
       }
       return r.verse != null ? r : null;   // chapter alone is too vague without a book
     }
@@ -665,6 +670,7 @@
       const rg = parseRange(t, n.end);
       if (rangeOk(rg, r.verse)) { r.verseEnd = rg.value; r.end = rg.end; }
       else if (t[i - 1] === 'من') r.from = true;      // "هنقرأ من عدد ٣": a reading that starts there
+      else if (RANGE_KW.has(t[i - 1]) && t[i - 1] !== 'ل') r.upTo = true;   // «هنقرأ لغاية عدد 18»: where the reading on the screen ends
       // «103 عدد 3» with no book named: only the Psalms have a chapter 103 (the word «مزمور» was missed)
       const before = /^\d{2,3}$/.test(t[i - 1] || '') ? +t[i - 1] : 0;
       if (before > 66 && before <= 150) { r.psalm = before; r.start = i - 1; }
@@ -681,11 +687,24 @@
     const refs = [];
     let consumed = 0;
     const occupied = [];
+    const named = [];        // books named for reading with no chapter after them (READ_CUES)
     for (let i = 0; i < t.length; i++) {
       if (i < consumed) continue;
       let m = matchBookAt(t, i, consumed);
       if (!m) m = fuzzyBookAt(t, i, consumed);
-      if (!m) continue;
+      if (!m) {
+        // a name the speech model wrote as two words, the second a scrap of one or two letters («غلط يا خمسة واحد» for
+        // «غلاطية ٥: ١»: the model on an Intel laptop, 1 Dec 2026): read as one word, with the same rule as a misheard
+        // name (chapter and verse straight after, and that verse must exist)
+        if (!/^[ء-ي]{3,}$/.test(t[i] || '') || !/^[ء-ي]{1,2}$/.test(t[i + 1] || '')) continue;
+        const j = t.slice(0, i).concat([t[i] + t[i + 1]], t.slice(i + 2));
+        const m2 = fuzzyBookAt(j, i, consumed);
+        const r2 = m2 && m2.end === i + 1 && !m2.cued ? parseAfter(j, m2.end, m2.book, m2) : null;
+        if (!r2 || !r2.strict || r2.verse == null) continue;
+        refs.push({ book: m2.book, chapter: r2.chapter, verse: r2.verse, verseEnd: r2.verseEnd, start: i, end: r2.end + 1, kind: 'reference', strict: true });
+        consumed = r2.end + 1; occupied.push([i, r2.end + 1]); i = r2.end;
+        continue;
+      }
       let r = parseAfter(t, m.end, m.book, m.fuzzy ? m : null);
       if (r && EN_RISKY.has(m.book) && /^[a-z]/.test(t[m.start]) && r.verse == null) r = null;
       if (r && r.strict && r.verse == null && m.book !== 19) r = null;
@@ -704,6 +723,8 @@
         consumed = m.end; occupied.push([b.start, m.end]); i = m.end - 1;
         continue;
       }
+      if (!m.fuzzy && !m.probable && !(EN_RISKY.has(m.book) && /^[a-z]/.test(t[m.start])) &&
+          t.slice(Math.max(0, m.start - 3), m.start).some(w => READ_CUES.has(w) || BOOK_CUES.has(w))) named.push(m);
       i = m.end - 1;
     }
     // context refs in the gaps
@@ -712,7 +733,11 @@
       const r = parseContextAt(t, i);
       if (!r || inOcc(r.start, r.end)) continue;
       const ref = { book: null, chapter: r.chapter, verse: r.verse, verseEnd: r.verseEnd, start: r.start, end: r.end, kind: 'context' };
+      // the book named for reading a few words before («هنقرأ تكوين. من. عدد 2 لغاية 3»): that book, not the screen's
+      const nb = r.psalm ? null : named.filter(m => m.end <= r.start && r.start - m.end <= 4 && !inOcc(m.end, r.start)).pop();
+      if (nb) Object.assign(ref, { book: nb.book, kind: 'reference', named: true });
       if (r.from) ref.from = true;
+      if (r.upTo && !nb) ref.upTo = true;
       // (a guess: a card to check, unless the Psalms are what is being read: see Detector._accept)
       if (r.psalm) Object.assign(ref, { book: 19, chapter: r.psalm, kind: 'reference', strict: true, psalmGuess: true, from: false });
       refs.push(ref);
@@ -1249,7 +1274,7 @@
     setFuzzyQuoteIndex(fi) { this.fuzzyIndex = fi; }
     setEnglishQuoteIndex(qi) { this.enQuoteIndex = qi; }
     // The operator put something on screen: later "عدد ٥" means that chapter.
-    setContext(book, chapter, now) { this.context = { book, chapter, time: now || Date.now() }; this.guess = null; }
+    setContext(book, chapter, now, verse) { this.context = { book, chapter, verse: verse == null ? null : verse, time: now || Date.now() }; this.guess = null; }
     reset() { this.recent.clear(); this.guessed.clear(); this.context = null; this.guess = null; this.tail = []; this.quoteWords = []; this.enQuoteWords = []; this.part = { ar: null, en: null }; this.phraseOn = null; }
 
     _key(r) { return `${r.book}:${r.chapter}:${r.verse || 0}${r.verseEnd ? '-' + r.verseEnd : ''}`; }
@@ -1274,9 +1299,17 @@
         const fresh = x => x && now - x.time <= this.opts.contextMs;
         const ctx = fresh(this.context) ? this.context : fresh(this.guess) ? this.guess : null;
         if (!ctx) return null;
+        // «هنقرأ لغاية عدد 18» with John 3:16 on the screen: 3:16 to 18 (not 3:18 alone)
+        if (r.upTo && ctx === this.context && ctx.verse != null && r.chapter == null && r.verse > ctx.verse)
+          r = Object.assign({}, r, { verseEnd: r.verse, verse: ctx.verse });
         r = Object.assign({}, r, { book: ctx.book, chapter: r.chapter != null ? r.chapter : ctx.chapter });
         if (ctx === this.guess) r.probable = true;     // the chapter itself was a guess, so this is one too
         if (r.chapter == null) return null;
+      } else if (r.chapter == null) {
+        // a book named for reading, then a verse with no chapter («تكوين … من عدد 2 لغاية 3»): the chapter on the screen
+        // if it is that book, the only chapter of a one-chapter book, else chapter 1 as a card to check
+        const ctx = this.context && now - this.context.time <= this.opts.contextMs && this.context.book === r.book ? this.context : null;
+        r = Object.assign({}, r, ctx ? { chapter: ctx.chapter } : SINGLE_CHAPTER.has(r.book) ? { chapter: 1 } : { chapter: 1, probable: true });
       } else if (!this.bible.valid(r.book, r.chapter, null)) {
         r = this._splitJoined(r);
         if (!r) return null;
@@ -1323,6 +1356,7 @@
     processFinal(text, now) {
       now = now || Date.now();
       this.interimRefs = [];
+      this.quotedSeen = false;     // (the words were a verse found or shown a moment ago: no card, but they were scripture)
       const english = isEnglish(text);
       const lang = english ? 'en' : 'ar';
       const toks = tokenize(text);
@@ -1343,7 +1377,7 @@
       if (L.used) this.part[lang] = null;
       let words = L.words;
       const c = L.q ? this._take(L.q, now, L.grown) : null;
-      if (c) { if (c !== SEEN) { c.lang = lang; out.push(c); } this.part[lang] = { words, q: L.q, added: L.added, time: now }; words = []; }
+      if (c) { if (c !== SEEN) { c.lang = lang; out.push(c); } else this.quotedSeen = true; this.part[lang] = { words, q: L.q, added: L.added, time: now }; words = []; }
       if (english) this.enQuoteWords = words; else this.quoteWords = words;
       return out;
     }
@@ -2291,7 +2325,7 @@
     _note(r, why) {
       const T = this.now();
       this.current = r; this.screenType = 'show'; this.lastVerseAt = T;
-      this.detector.setContext(r.book, r.chapter, T);
+      this.detector.setContext(r.book, r.chapter, T, r.verse);
       // what is on the screen needs no card of its own a moment later
       for (let v = r.verse; v <= (r.verseEnd || r.verse); v++) this.detector.recent.set(`${r.book}:${r.chapter}:${v}`, T);
       this.shows.push({ ref: r, t: T, why });
@@ -2380,6 +2414,7 @@
         const r = this._final1(runs[i], late, seg == null ? null : seg + (i + 1) / 64, o);
         out.found.push(...r.found);
         out.followed = out.followed || r.followed;
+        out.quoted = out.quoted || !!r.quoted;
       }
       return out;
     }
@@ -2433,13 +2468,13 @@
         k.open = 0;
       }
       if (len >= 2) { this.langHist.push({ en, t: T }); if (this.langHist.length > 12) this.langHist.shift(); }
-      return { found, followed };
+      return { found, followed, quoted: !!this.detector.quotedSeen };
     }
     // «عدد ٩» with nothing else said means the chapter on the screen, however long it has been up (the detector forgets a
     // reference after four minutes; a verse still on the screen is not forgotten).
     _screenContext(T) {
       const cur = this.screenType === 'show' ? this.current : null, c = this.detector.context;
-      if (cur && !(c && T - c.time < this.detector.opts.contextMs)) this.detector.setContext(cur.book, cur.chapter, T);
+      if (cur && !(c && T - c.time < this.detector.opts.contextMs)) this.detector.setContext(cur.book, cur.chapter, T, cur.verse);
     }
     // Is the service in two languages, sentence by sentence (an interpreter)? The last few sentences keep changing language.
     _interp() {
@@ -2889,6 +2924,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.11',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.12',
   };
 });

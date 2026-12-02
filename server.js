@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.11';
+const VERSION = '3.4.12';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -208,7 +208,7 @@ const DEFAULT_SETTINGS = {
   speechDevice: 'auto',       // 'auto' (graphics card if there is one) | 'cuda' | 'cpu'
   speechProvider: 'google',   // 'google' (through Chrome, free; the default) | 'local' (the model on this PC, free; downloaded
                               // when it is chosen) | 'auto' (the model when it is installed and the graphics card is good,
-                              // otherwise Google) | 'elevenlabs' | 'soniox' | 'deepgram' (paid)
+                              // otherwise Google) | 'soniox' (paid)
   speechHints: true,          // the cloud services that take hints are told the Bible book names and hymn titles to expect
   // detection
   autoShow: true,             // a reference said goes on screen without clicking Show
@@ -232,6 +232,7 @@ const DEFAULT_SETTINGS = {
   background: 'dark',
   showEnglish: true,          // the English translation under the Arabic
   textSize: 1,
+  lineSpacing: 1,             // the space between the lines of a verse on the display, times the font's own (0.7 – 1.3)
   transition: 'none',         // instant: no animation
   transitionMs: 450,
   showReference: true,        // the reference (يوحنا ٣: ١٦) after the verse's last word
@@ -255,14 +256,14 @@ const ALLOWED = {
   listenLang: ['ar', 'en', 'auto'],
   inputKind: ['mic', 'loopback'],
   speechDevice: ['auto', 'cuda', 'cpu'],
-  speechProvider: ['auto', 'local', 'google', 'elevenlabs', 'soniox', 'deepgram'],
+  speechProvider: ['auto', 'local', 'google', 'soniox'],
   englishVersion: ['kjv', 'bsb', 'web', 'asv', 'esv', 'apibible'],
   font: ['naskh', 'cairo', 'tajawal', 'kufi', 'readex', 'amiri', 'scheherazade'],
   layout: ['full', 'lower'],
   transition: ['rise', 'fade', 'slideup', 'slide', 'zoom', 'none'],
   background: ['dark', 'black', 'light', 'transparent', 'green'],
 };
-const RANGES = { textSize: [0.5, 2, 1], transitionMs: [0, 3000, 450], pause: [0.25, 1.5, 0.5], sensitivity: [0.1, 0.9, 0.5], recordKeepWeeks: [1, 52, 8], readLead: [0, 3, 1] };
+const RANGES = { textSize: [0.5, 2, 1], lineSpacing: [0.7, 1.3, 1], transitionMs: [0, 3000, 450], pause: [0.25, 1.5, 0.5], sensitivity: [0.1, 0.9, 0.5], recordKeepWeeks: [1, 52, 8], readLead: [0, 3, 1] };
 function cleanSettings(input) {
   const out = {};
   if (!input || typeof input !== 'object') return out;
@@ -298,7 +299,7 @@ function migrate(raw) {
   m.settingsVersion = 5;
   return m;
 }
-let secrets = { esvKey: '', apiBibleKey: '', elevenlabsKey: '', deepgramKey: '', sonioxKey: '', hfToken: '' };
+let secrets = { esvKey: '', apiBibleKey: '', sonioxKey: '', hfToken: '' };
 // Bible keys that come with the app (bible-keys.json, part of the download), so the ESV and the API.Bible translations
 // work straight away. A church's own key in Settings is used instead when there is one. The paid speech services'
 // keys are never part of the download: they are only in settings.json.
@@ -361,8 +362,6 @@ function publicSettings() {
     esvKeyHint: hint(secrets.esvKey), apiBibleKeyHint: hint(secrets.apiBibleKey),
     esvKeyBuiltIn: !secrets.esvKey && !!BUILT_IN_KEYS.esvKey, apiBibleKeyBuiltIn: !secrets.apiBibleKey && !!BUILT_IN_KEYS.apiBibleKey,
     hfTokenSet: !!secrets.hfToken,
-    elevenlabsKeySet: !!secrets.elevenlabsKey, elevenlabsKeyHint: hint(secrets.elevenlabsKey),
-    deepgramKeySet: !!secrets.deepgramKey, deepgramKeyHint: hint(secrets.deepgramKey),
     sonioxKeySet: !!secrets.sonioxKey, sonioxKeyHint: hint(secrets.sonioxKey) });
   delete s.remotePin;                        // displays on other PCs must not learn it
   return s;
@@ -568,10 +567,9 @@ function savePlan() { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFil
 // =====================================================================================
 const speech = new Speech(ROOT);
 const liveInput = () => (settings.inputKind === 'loopback' ? { kind: 'loopback', name: settings.speakerName || '' } : { kind: 'mic', name: settings.micName || '' });
-// USD an hour. ElevenLabs Scribe v3 Live: $0.22 + $0.08 for the Bible-name hints. Deepgram Nova-3 (whole sentences): $0.258.
-// Soniox real-time (stt-rt-v6): about $0.12, charged for as long as a stream is open (it is open only while listening).
-const PRICES = { elevenlabs: 0.30, deepgram: 0.258, soniox: 0.12, google: 0 };
-const PAID = ['elevenlabs', 'deepgram', 'soniox'];
+// USD an hour. Soniox real-time (stt-rt-v6): about $0.12, charged for as long as a stream is open (it is open only while listening).
+const PRICES = { soniox: 0.12, google: 0 };
+const PAID = ['soniox'];
 
 // What this PC has for listening. Google speech through Chrome (free, needs internet) is the default. "On this PC" uses
 // the model on this PC; it is downloaded when that is chosen (installModel), and Google listens until it is ready.
@@ -832,8 +830,7 @@ const month = () => today().slice(0, 7);
 function usageNow() {
   const m = usage[month()] || {};
   const hours = Object.fromEntries(Object.entries(m).map(([k, s]) => [k, s / 3600]));
-  const price = k => (k === 'elevenlabs' && settings.speechHints === false ? 0.22 : PRICES[k] || 0);
-  const cost = Object.entries(hours).reduce((sum, [k, h]) => sum + h * price(k), 0);
+  const cost = Object.entries(hours).reduce((sum, [k, h]) => sum + h * (PRICES[k] || 0), 0);
   return { month: month(), hours, cost: Math.round(cost * 100) / 100 };
 }
 speech.on('billed', b => {
@@ -1845,6 +1842,15 @@ const routes = {
   // ---- reports to the developer (reports.js): how sending stands (Settings -> Listening); the sender asks whether the
   // app is listening (it sends gently then)
   'GET /api/reports': (req, res) => json(res, 200, Object.assign(reporter.status(), { listening: !!speech.listening })),
+  // an idea or a problem from Settings (under the preview), with the sender's email
+  'POST /api/feedback': async (req, res) => {
+    const b = await readBody(req);
+    const kind = b.kind === 'idea' ? 'idea' : 'problem', text = String(b.text || '').trim().slice(0, 5000), email = String(b.email || '').trim().slice(0, 200);
+    if (!text) return json(res, 400, { error: 'Write what happened, or your idea.' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: 'Write your email address, so the developer can answer.' });
+    try { await reporter.feedback({ kind, text, email }); json(res, 200, { ok: true }); }
+    catch (e) { json(res, 502, { error: e.message }); }
+  },
 
   // ---- history
   'GET /api/history': (req, res) => json(res, 200, { days: historyDays(), today: today() }),
