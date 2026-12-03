@@ -28,13 +28,16 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
   const qe = new VE.QuoteIndex({ tokenize: VE.enTokens });
   for (const b of enBibles) await qe.addBible(b);
   qe.finalize(); qe.ready = true;
+  const fe = new VE.FuzzyQuoteIndex({ tokenize: VE.enTokens }), enList = [];
+  for (const b of enBibles) b.books.forEach((chs, bi) => chs.forEach((vs, ci) => vs.forEach((t, vi) => enList.push([bi + 1, ci + 1, vi + 1, t]))));
+  await fe.buildFrom(enList, 1e9);
   const english = (b, c, v) => enBibles[enBibles.length - 1].verse(b, c, v);
 
   // a console without a screen: what the rules would show, and the cards they would list
   function desk(over) {
     const settings = Object.assign({ autoShow: true, autoShowQuotes: true, catchQuotes: true, navFollow: true, readAlong: true, readEnd: true, readLead: 0, cardOnly: [] }, over);
     const det = new VE.Detector(bible, { quotes: settings.catchQuotes });
-    det.setQuoteIndex(qi); det.setFuzzyQuoteIndex(fi); det.setEnglishQuoteIndex(qe);
+    det.setQuoteIndex(qi); det.setFuzzyQuoteIndex(fi); det.setEnglishQuoteIndex(qe); det.setEnglishFuzzyIndex(fe);
     const k = { t: 1000, shows: [], cards: [], held: [], settings };
     k.d = new VE.Director(bible, det, { settings: () => k.settings, now: () => k.t * 1000, english: () => enBibles,
       card: (c, info) => { k.cards.push({ label: c.labelEn + (c.probable ? '?' : ''), source: c.source, auto: !!info.auto }); if (info.held) k.held.push(info.held); },
@@ -278,6 +281,19 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     eq('("the next verse" moves on)', k.last().label, 'Matthew 28:20');
     k.say('Can you bring that back up? Matthew 28, 19.', 30);
     eq('said again when another verse is up: it comes back', k.last().label, 'Matthew 28:19');
+  }
+  // ---- 2 Dec, the demonstration at church: «هأنذا» said as «أنا ذا» / «ها أنا ذا», and Soniox's "Forgot so love the world"
+  {
+    const k = desk();
+    k.say('لأني أنا ذا صانع أمر جديدًا.');
+    k.say('الآن يمضي.', 2);
+    eq('a quote in two breaths, neither enough alone: «لأني أنا ذا صانع أمر جديدًا.» … «الآن يمضي.» is Isaiah 43:19 (a card)', k.cards.map(c => c.label), ['Isaiah 43:19']);
+    k.d.onScreen('clear');
+    k.say('ها أنا ذا واقف على الباب وأقرع', 20);
+    eq('«ها أنا ذا واقف على الباب وأقرع» is Revelation 3:20 («هنذا واقف …»)', [k.last().label, k.last().why], ['Revelation 3:20', 'auto-quote']);
+    k.d.onScreen('clear');
+    k.say('Forgot so love the world.', 20);
+    eq('"Forgot so love the world" (Soniox) is John 3:16', [k.last().label, k.last().why], ['John 3:16', 'auto-quote']);
   }
   // ---- short quotes: five words of a verse, word for word, go up when hardly another verse has them
   //      (17 Nov: «الرب راعي فلا يعوزني شيء», «ارحمني يا الله حسب رحمتك» and "He leads me in green pastures" only made cards)

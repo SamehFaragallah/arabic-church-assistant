@@ -78,6 +78,41 @@ def list_devices():
     return out
 
 
+def same_device(a, b):
+    """The same device, though Windows may have changed its name a little ("2- Microphone (...)")."""
+    if not a or not b:
+        return False
+    a, b = a.lower(), b.lower()
+    return a == b or a in b or b in a
+
+
+def has_device(names, name):
+    return any(same_device(n, name) for n in names)
+
+
+# PortAudio (the microphones open through it) reads the list of devices once, when it starts: a microphone plugged in
+# after that cannot be opened, and the default it falls back to is the one from then, until PortAudio starts again.
+def portaudio_has(name):
+    try:
+        import sounddevice as sd
+        return any(d.get("max_input_channels", 0) > 0 and (same_device(d["name"], name) or (len(d["name"]) >= 28 and name.startswith(d["name"])))
+                   for d in sd.query_devices())
+    except Exception:
+        return False
+
+
+def refresh_portaudio():
+    """Starts PortAudio again, so that it knows the devices plugged in or out since. Only while none of its streams is
+    open (the engine closes the input first). -> True, or why it could not."""
+    try:
+        import sounddevice as sd
+        sd._terminate()
+        sd._initialize()
+        return True
+    except Exception as e:
+        return str(e) or e.__class__.__name__
+
+
 def _find(devs, name):
     if not name:
         return None
@@ -113,6 +148,12 @@ class Input:
 
     def stop(self):
         self.stop_flag.set()
+
+    def join(self, timeout=2.0):
+        """Waits for its thread to finish (its stream closed)."""
+        t = self.thread
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout)
 
     def _safe_run(self):
         try:

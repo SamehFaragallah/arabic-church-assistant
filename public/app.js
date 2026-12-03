@@ -133,6 +133,11 @@
     }
     qe.finalize(); qe.ready = true;
     detector.setEnglishQuoteIndex(qe);
+    // … and the tolerant one, for an English quote with a word or two misheard (2 Dec: "Forgot so love the world")
+    const fe = new VE.FuzzyQuoteIndex({ tokenize: VE.enTokens }), list = [];
+    for (const b of kept) b.books.forEach((chs, bi) => chs.forEach((vs, ci) => vs.forEach((t, vi) => list.push([bi + 1, ci + 1, vi + 1, t]))));
+    await fe.buildFrom(list, 4000);
+    detector.setEnglishFuzzyIndex(fe);
     enBibles = kept;
     enIndexReady = true;
     updateStatusLine();
@@ -382,8 +387,16 @@
       const byTitle = songIndex.lookup(VE.normalize(s.title).split(' ').filter(Boolean), 12);
       if (byTitle.length) { said.matches = byTitle; said.close = false; }
     }
-    // (a near title too when «ترنيمة» came right before the words: «ترنيمة باركي يا نفس الراب»)
-    const saidShown = !!(said && !found.some(m => m.cued) && (s || (said.close ? said.kind === 'invite' || said.titled : said.matches.length || said.named)));
+    // asked for as a hymn, by a name nothing begins like: the titles nearest to what was heard (2 Dec: «ترنيمة وص البحر
+    // الهايش», for «وسط البحر الهايج», brought nothing)
+    if (said && said.strong && !s && !said.matches.length && songIndex.nearTitles) {
+      const near = songIndex.nearTitles(said.words, 8);
+      if (near.length) { said.matches = near; said.close = true; }
+    }
+    // (a near title too when «ترنيمة» came right before the words: «ترنيمة باركي يا نفس الراب»). A hymn asked for by name
+    // («ترنيمة …») has its card even when nothing by that name was found: it offers YouTube's search for what was heard. A
+    // card nobody wanted is easily closed; a hymn asked for that does not come up is the one that matters.
+    const saidShown = !!(said && !found.some(m => m.cued) && (s || (said.close ? said.kind === 'invite' || said.titled : said.matches.length || said.named || said.titled)));
     if (saidShown) {
       addSongsCard(said, s ? { song: s, slide: song.slide } : null);
       api.post('/api/hymn', { heard: said.heard, how: said.kind === 'invite' ? 'announced' : 'named', found: said.matches.length, title: said.matches.length ? said.matches[0].video.title : '',
@@ -1454,6 +1467,7 @@
         close();
         $(m).hidden = !open;
         $(b).setAttribute('aria-expanded', String(open));
+        if (open && b === '#inputBtn') api.post('/api/speech/devices').catch(() => {});   // (a device plugged in a moment ago is listed at once)
       };
     }
     document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) close(); });

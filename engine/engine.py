@@ -37,7 +37,7 @@ import numpy as np  # noqa: E402
 import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 
-VERSION = "3.4.14"
+VERSION = "3.4.15"
 START = time.time()
 LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
 
@@ -98,6 +98,10 @@ class Engine:
         self.want_input = {"kind": "mic", "name": ""}
         self.input_fail = 0
         self.input_retry_at = 0.0
+        self.devices_at = 0.0               # (devices plugged in or out: watch_devices)
+        self.devices_last = None
+        self.devices_seen = None
+        self.portaudio_stale = False        # a device came or went since PortAudio started: start it again before a microphone opens
         self.vad = VoiceDetector()
         self.seg = Segmenter()
         self.asr = None
@@ -324,10 +328,18 @@ class Engine:
 
     # ---------------------------------------------------------------- inputs
     def open_input(self):
-        if self.input:
-            self.input.stop()
+        old = self.input
+        if old:
+            old.stop()
             self.input = None
         w = self.want_input
+        if w.get("kind") == "mic" and self.portaudio_stale:
+            if old:
+                old.join()                   # (its stream closed first: PortAudio must have none open)
+            r = audio_io.refresh_portaudio()
+            self.portaudio_stale = False
+            if r is not True:
+                log("Could not read the microphones afresh:", r)
         try:
             if w.get("kind") == "file":
                 inp = audio_io.FileInput(w["path"], self.frames, self.out, play=w.get("play", True),
@@ -373,6 +385,65 @@ class Engine:
             self.input_retry_at = now
         elif quiet < 0.5 and self.input_fail and now - inp.started > 5:
             self.input_fail = 0
+
+    # ---------------------------------------------------------------- devices plugged in or out
+    @staticmethod
+    def device_sig(d):
+        mics, spk = d.get("mics") or [], d.get("speakers") or []
+        return (tuple(sorted(m["name"] for m in mics)), next((m["name"] for m in mics if m.get("default")), ""),
+                tuple(sorted(s["name"] for s in spk)), next((s["name"] for s in spk if s.get("default")), ""))
+
+    def send_devices(self, d=None):
+        d = d or audio_io.list_devices()
+        self.devices_last = self.device_sig(d)
+        self.out(dict(ev="devices", **d))
+
+    def watch_devices(self, now):
+        """A device plugged in or out while the app is open (it used to take a restart): the lists go to the app again,
+        PortAudio is started again before the next microphone opens, and the input moves when it has to: to the chosen
+        microphone when it comes back, to the new Windows default, away from a device that is gone."""
+        if now - self.devices_at < 2.0:
+            return
+        self.devices_at = now
+        if self.input is not None and self.input.kind == "file":
+            return                           # (a test recording: looked at again when it is over)
+        d = audio_io.list_devices()
+        sig, old = self.device_sig(d), self.devices_last
+        if old is None or sig == old or (d.get("error") and not sig[0] and not sig[2]):
+            if old is None:
+                self.devices_last = sig
+            return
+        if sig != self.devices_seen:         # (a device plugged in shows up in steps: act on a list read the same twice)
+            self.devices_seen = sig
+            return
+        self.devices_seen = None
+        self.send_devices(d)
+        self.portaudio_stale = True
+        came = [n for n in sig[0] if n not in old[0]]
+        went = [n for n in old[0] if n not in sig[0]]
+        said = ([f"plugged in: {', '.join(came)}"] if came else []) + ([f"unplugged: {', '.join(went)}"] if went else [])
+        if sig[1] != old[1]:
+            said.append(f"default microphone now: {sig[1] or '(none)'}")
+        if sig[2] != old[2] or sig[3] != old[3]:
+            said.append("speakers changed")
+        log("Sound devices changed: " + "; ".join(said or ["(names only)"]))
+        w, inp = self.want_input, self.input
+        kind, name = w.get("kind"), w.get("name", "")
+        label = getattr(inp, "label", "") if inp is not None else ""
+        if kind == "mic":
+            if not name:                     # the Windows default: follow it, as Windows does
+                move = sig[1] != old[1] or audio_io.has_device(went, label)
+            else:
+                move = (audio_io.has_device(came, name) or audio_io.has_device(went, name)
+                        or (getattr(inp, "fallback", False) and sig[1] != old[1]))
+        elif kind == "loopback":
+            move = (sig[3] != old[3]) if not name else (audio_io.has_device(sig[2], name) != audio_io.has_device(old[2], name))
+        else:
+            move = False
+        if move or inp is None:
+            log("Opening the input again on the devices there now.")
+            self.input_fail = 0
+            self.open_input()
 
     def check_silence(self, now):
         """A microphone that gives digital silence for 20 s, or next to nothing for a minute, while listening: the sound
@@ -512,6 +583,8 @@ class Engine:
             if spec.get("kind") == "file":
                 prev = self.want_input if self.want_input.get("kind") != "file" else self.want_input.get("after")
                 spec["after"] = prev or {"kind": "mic", "name": ""}
+            if spec.get("kind") == "mic" and spec.get("name") and not audio_io.portaudio_has(spec["name"]):
+                self.portaudio_stale = True  # (plugged in since PortAudio started: it must read the devices again)
             if spec != self.want_input or self.input is None or getattr(self.input, "fallback", False):
                 self.want_input = spec
                 self.input_fail = 0
@@ -524,7 +597,7 @@ class Engine:
         elif cmd == "transcribe":
             threading.Thread(target=self.transcribe_command, args=(c.get("id"), c.get("path")), daemon=True).start()
         elif cmd == "devices":
-            self.out(dict(ev="devices", **audio_io.list_devices()))
+            self.send_devices()
         elif cmd == "quit":
             self.close_recorder()
             raise SystemExit(0)
@@ -701,7 +774,7 @@ class Engine:
             threading.Thread(target=self.load_model, daemon=True, name="load-model").start()
         self.start_worker()
         self.out({"ev": "hello", "version": VERSION, "pid": os.getpid()})
-        self.out(dict(ev="devices", **audio_io.list_devices()))
+        self.send_devices()
         if self.input is None:
             self.open_input()
         rms_acc, n_acc = 0.0, 0
@@ -713,6 +786,7 @@ class Engine:
             except queue.Empty:
                 pass
             self.check_input(now)
+            self.watch_devices(now)
             inp = self.input
             fast_file = inp is not None and inp.kind == "file" and not inp.realtime
             if fast_file and len(self.finals) >= 2:

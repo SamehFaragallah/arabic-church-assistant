@@ -493,6 +493,13 @@ if (fs.existsSync(lyPath)) {
     eq('named: the longer title, not «أنا أكتر واحد»', nm('انا اكتر واحد محتاج لك', true), 'انا اكتر واحد محتاجلك');
     eq('talk after «موقع تسبيح»: no song', nm('طب اجيب لك حاجه قديمه شويه', false), null);
     eq('not a song that only begins alike («قدوس قدوس»)', nm('قدوس قدوس قدوس حصوت الملايكه', true) === 'قدوس قدوس', false);
+    // 2 Dec: two lines sung as one sentence; a title heard a little differently
+    sl = lines();
+    eq('two lines of a song in one sentence: «حس دوي مطر في أرضنا. حس دوي مطر يغمرنا.»', title(sl.heard('يعني حس دوي مطر في أرضنا. حس دوي مطر يغمرنا.', 1000)), 'حس دوي مطر');
+    eq('asked for by a title heard a little differently: «وص البحر الهايش» is «وسط البحر الهايج»', nm('وص البحر الهايش', true), 'وسط البحر الهايج');
+    eq('… «وصف البحر الهايش» too', nm('وصف البحر الهايش', true), 'وسط البحر الهايج');
+    eq('… only when it was asked for as a hymn', nm('وص البحر الهايش', false), null);
+    eq('talk after «ترنيمة» is no song («أي ترنيمة تيجي علينا»)', nm('تيجي علينا', true), null);
   })());
 } else console.log('(skipping song-line tests: data/lyrics.json not present)');
 

@@ -74,13 +74,16 @@ if (!run.some(e => e.kind === 'heard' || e.kind === 'words')) { console.log(`Not
   const qe = new VE.QuoteIndex({ tokenize: VE.enTokens });
   for (const b of enBibles) await qe.addBible(b);
   qe.finalize(); qe.ready = true;
+  const fe = new VE.FuzzyQuoteIndex({ tokenize: VE.enTokens }), enList = [];
+  for (const b of enBibles) b.books.forEach((chs, bi) => chs.forEach((vs, ci) => vs.forEach((t, vi) => enList.push([bi + 1, ci + 1, vi + 1, t]))));
+  await fe.buildFrom(enList, 1e9);
   // the settings that decide what goes up by itself, as they are now (settings.json beside the data folder, or in it)
   let saved = {};
   for (const f of [path.join(DATA, '..', 'settings.json'), path.join(DATA, 'settings.json')]) { try { saved = JSON.parse(fs.readFileSync(f, 'utf8')); break; } catch { /* the next one */ } }
   const settings = { autoShow: true, autoShowQuotes: true, quoteLive: true, catchQuotes: true, navFollow: true, readAlong: true, readEnd: true, readLead: 1, cardOnly: [] };
   for (const k of Object.keys(settings)) if (k in saved) settings[k] = saved[k];
   const det = new VE.Detector(bible, { quotes: settings.catchQuotes });
-  det.setQuoteIndex(qi); det.setFuzzyQuoteIndex(fi); det.setEnglishQuoteIndex(qe);
+  det.setQuoteIndex(qi); det.setFuzzyQuoteIndex(fi); det.setEnglishQuoteIndex(qe); det.setEnglishFuzzyIndex(fe);
   try { const ph = JSON.parse(fs.readFileSync(path.join(DATA, 'phrases.json'), 'utf8')); if (Array.isArray(ph.phrases || ph)) det.setPhrases(ph.phrases || ph); } catch { /* the built-in set prayers */ }
   let now = 0, mine = false;
   const out = [];

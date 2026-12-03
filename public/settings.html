@@ -1189,6 +1189,7 @@
   es.addEventListener('videos', e => renderPlaylists(JSON.parse(e.data)));
   requestAnimationFrame(meterLoop);
   fetch('/api/speech/devices', { method: 'POST' }).catch(() => {});
+  window.addEventListener('focus', () => fetch('/api/speech/devices', { method: 'POST' }).catch(() => {}));   // (back from plugging something in)
   if (location.hash === '#videos') setTimeout(() => document.getElementById('videos').scrollIntoView(), 300);
   if (location.hash === '#engine') setTimeout(() => { const d = document.querySelector('#engine details'); if (d) d.open = true; }, 300);
 })();

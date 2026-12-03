@@ -13,6 +13,7 @@ They use a fake speech model, so they need no graphics card, no microphone and n
     interp    an interpreter (English and Arabic by turns) is noticed, and when he stops
     pick      which of the model's two answers (asked for Arabic, asked for English) is kept
     soniox    the Soniox live service: sentences, a dropped stream, a refused key, an empty balance (a stand-in server)
+    devices   a microphone plugged in or out while the app is open
 """
 import argparse
 import os
@@ -673,7 +674,99 @@ def t_google():
           and live.pick_partial("يلا نقرا", "yellow", "en") == "en" and live.pick_partial("يلا نقرا مع بعض حجي واحد", "yellow not the mob", "en") == "ar")
 
 
-TESTS = {"google": t_google, "soniox": t_soniox, "pick": t_pick, "interp": t_interp, "loading": t_loading, "worker": t_worker, "race": t_race, "silent": t_silent, "service": t_service, "retry": t_retry, "record": t_record}
+def t_devices():
+    """devices plugged in or out while the app is open: the lists are sent again, PortAudio reads them afresh, the input moves"""
+    e, events = new_engine()
+    calls = {"open": 0, "refresh": 0}
+    lists = []
+    mic = lambda n, d=False: {"name": n, "default": d}
+    real = (audio_io.list_devices, audio_io.refresh_portaudio, audio_io.portaudio_has, audio_io.LiveInput)
+
+    class FakeInput:
+        kind = "mic"
+
+        def __init__(self, name, loopback, q, emit):
+            self.name, self.label, self.error, self.fallback, self.joined = name, name or "default", "", False, False
+            self.kind = "loopback" if loopback else "mic"
+
+        def start(self):
+            calls["open"] += 1
+            return self
+
+        def stop(self):
+            pass
+
+        def join(self, timeout=2.0):
+            self.joined = True
+
+    def refresh():
+        calls["refresh"] += 1
+        return True
+    audio_io.list_devices = lambda: lists[-1]
+    audio_io.refresh_portaudio = refresh
+    audio_io.portaudio_has = lambda name: name == "Laptop mic"
+    audio_io.LiveInput = FakeInput
+    try:
+        t = [100.0]
+        sent = lambda: [ev for ev in events if ev.get("ev") == "devices"]
+
+        def tick(devs, spk=()):
+            lists.append({"mics": devs, "speakers": list(spk), "error": ""})
+            for _ in range(2):               # (a change is acted on when it reads the same twice)
+                t[0] += 2.5
+                e.watch_devices(t[0])
+        e.want_input = {"kind": "mic", "name": ""}
+        lists.append({"mics": [mic("Laptop mic", True)], "speakers": [], "error": ""})
+        e.send_devices()
+        e.open_input()
+        o0 = calls["open"]
+        tick([mic("Laptop mic", True)])
+        check("nothing plugged in: nothing sent, the input left alone", len(sent()) == 1 and calls["open"] == o0)
+        tick([mic("Laptop mic", True), mic("USB Audio CODEC")])
+        check("a device plugged in: the list goes to the app at once", len(sent()) == 2 and any(m["name"] == "USB Audio CODEC" for m in sent()[-1]["mics"]))
+        check("... the input (the Windows default, which did not change) is left alone", calls["open"] == o0 and e.portaudio_stale)
+        tick([mic("Laptop mic"), mic("USB Audio CODEC", True)])
+        check("Windows makes the new device the default: the input follows it, with PortAudio started again first",
+              calls["open"] == o0 + 1 and calls["refresh"] == 1 and not e.portaudio_stale, calls)
+        check("the change is in the log", any("plugged in: USB Audio CODEC" in x for x in LOG) and any("default microphone now: USB Audio CODEC" in x for x in LOG))
+        # a microphone chosen by name, missing when the engine started (using the default meanwhile), plugged in later
+        e.want_input = {"kind": "mic", "name": "Sound desk (USB)"}
+        e.input.fallback = True
+        o1 = calls["open"]
+        tick([mic("Laptop mic"), mic("USB Audio CODEC", True), mic("Sound desk (USB)")])
+        check("the chosen microphone is plugged in: it is opened at once (PortAudio started again first)", calls["open"] == o1 + 1 and calls["refresh"] == 2)
+        o2 = calls["open"]
+        tick([mic("Laptop mic"), mic("USB Audio CODEC", True)])
+        check("... and unplugged: the input moves off it at once", calls["open"] == o2 + 1)
+        o3 = calls["open"]
+        tick([mic("Laptop mic"), mic("USB Audio CODEC", True), mic("Headset")])
+        check("another device plugged in while the chosen one is in use: left alone", calls["open"] == o3)
+        # picked in the console while listening, plugged in since PortAudio started
+        e.portaudio_stale = False
+        r0 = calls["refresh"]
+        e.listening = True
+        e.command({"cmd": "input", "kind": "mic", "name": "Headset"})
+        check("a device PortAudio does not know yet, picked while listening: PortAudio reads the devices again, then it opens",
+              calls["refresh"] == r0 + 1 and e.input and e.input.name == "Headset" and e.listening)
+        # a test recording: devices are looked at again afterwards
+        o4 = calls["open"]
+        e.input.kind = "file"
+        tick([mic("Laptop mic")])
+        check("while a test recording plays: nothing is done", calls["open"] == o4)
+        e.input.kind = "mic"
+        o5, n5 = calls["open"], len(sent())
+        lists.append({"mics": [mic("Laptop mic", True), mic("Phone (Bluetooth)")], "speakers": [], "error": ""})
+        t[0] += 2.5
+        e.watch_devices(t[0])
+        lists.append({"mics": [mic("Laptop mic", True)], "speakers": [], "error": ""})
+        t[0] += 2.5
+        e.watch_devices(t[0])
+        check("a device there for a moment only (seen once): nothing is done", calls["open"] == o5 and len(sent()) == n5)
+    finally:
+        audio_io.list_devices, audio_io.refresh_portaudio, audio_io.portaudio_has, audio_io.LiveInput = real
+
+
+TESTS = {"devices": t_devices, "google": t_google, "soniox": t_soniox, "pick": t_pick, "interp": t_interp, "loading": t_loading, "worker": t_worker, "race": t_race, "silent": t_silent, "service": t_service, "retry": t_retry, "record": t_record}
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
     for n in names:
