@@ -500,6 +500,31 @@ if (fs.existsSync(lyPath)) {
     eq('… «وصف البحر الهايش» too', nm('وصف البحر الهايش', true), 'وسط البحر الهايج');
     eq('… only when it was asked for as a hymn', nm('وص البحر الهايش', false), null);
     eq('talk after «ترنيمة» is no song («أي ترنيمة تيجي علينا»)', nm('تيجي علينا', true), null);
+    // 4 Dec: with a song's words up, the slides of that song first, and the line just sung (SongLines.follow)
+    const up = id => L.songs.findIndex(s => s[0] === id);
+    const fol = (si, t, ms) => { const f = sl.follow(t, ms, si); return f.length ? `src ${f[0].src}${f[0].move ? ', move' : ''}` : null; };
+    sl = lines();
+    const az = up(5629);                                 // «سوف ينتهي العذاب»
+    if (az >= 0) {
+      eq('with «سوف ينتهي العذاب» up: its chorus', [fol(az, 'نعبر وادي الدموع.', 1000), fol(az, 'وهناك في السحاب سيلاقينا يسوع.', 8000)], ['src 0, move', 'src 0, move']);
+      eq('… «يفتح سفر الحياة في»: its second verse', fol(az, 'يفتح سفر الحياة في.', 13000), 'src 2, move');
+      eq('… «اسمي مكتوب هناك» is a line of it (not of «أنا المؤمن أنا المفدي»)', fol(az, 'اسمي مكتوب هناك.', 21000), 'src 2');
+    }
+    sl = lines();
+    const mt = up(420);                                  // «انا مطمن وانا وياه»: verse, chorus, verse, chorus, verse, chorus
+    if (mt >= 0) {
+      eq('with «انا مطمن وانا وياه» up: the verse', fol(mt, 'آه، أمشي فخر وأنا ماشي معاك.', 1000), 'src 0, move');
+      eq('… «أصل أبويا» is in the verse and the chorus: not enough to move', sl.follow('أصل أبويا.', 9000, mt).every(f => !f.move), true);
+      eq('… «هو صنعني وهو فداني»: the chorus', fol(mt, 'هو صنعني وهو فداني.', 14000), 'src 1, move');
+      eq('… «أنت الراحة لكل جريء»: the third verse', fol(mt, 'أنت الراحة لكل جريء.', 60000), 'src 3, move');
+    }
+    sl = lines();
+    const kt = up(545);                                  // «كتر أغانيك», left up while Isaiah 43 is read
+    if (kt >= 0) {
+      const talk = ['لأنه هكذا قال الرب إلهك.', 'خالقك وجابلك من الرحم. قدوس إسرائيل مخلصك.', 'لا تخف لأني فديتك.', 'دعوتك باسمك أنت لي.',
+        'إذا اكتست في المياه فأنا معك، وفي الأنهار فلا تغمرك.', 'إشعياء 6 من 1 إلى 8.', 'العدد التالت.'];
+      eq('a song left up while a reading goes on: the screen stays', talk.map((t, i) => sl.follow(t, 1000 + i * 5000, kt).some(f => f.move)), talk.map(() => false));
+    }
   })());
 } else console.log('(skipping song-line tests: data/lyrics.json not present)');
 

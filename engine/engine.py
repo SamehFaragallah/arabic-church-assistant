@@ -37,7 +37,7 @@ import numpy as np  # noqa: E402
 import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 
-VERSION = "3.4.16"
+VERSION = "3.4.17"
 START = time.time()
 LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
 
@@ -102,6 +102,8 @@ class Engine:
         self.devices_last = None
         self.devices_seen = None
         self.portaudio_stale = False        # a device came or went since PortAudio started: start it again before a microphone opens
+        self.chosen_at = 0.0                # (on the default microphone, the chosen one not there: chosen_back)
+        self.chosen_tries = 0
         self.vad = VoiceDetector()
         self.seg = Segmenter()
         self.asr = None
@@ -379,12 +381,32 @@ class Engine:
             inp.stop()
             self.input = None
             self.input_retry_at = now + min(5.0, 0.3 * self.input_fail)
-        elif getattr(inp, "fallback", False) and now - inp.started > 15:
-            inp.stop()                       # using the default mic for now: see whether the chosen one is back
-            self.input = None
-            self.input_retry_at = now
-        elif quiet < 0.5 and self.input_fail and now - inp.started > 5:
-            self.input_fail = 0
+        elif getattr(inp, "fallback", False):
+            self.chosen_back(inp, now)
+        elif now - inp.started > 5:
+            if quiet < 0.5 and self.input_fail:
+                self.input_fail = 0
+            self.chosen_tries = 0                # (the chosen microphone is open)
+
+    def chosen_back(self, inp, now):
+        """On the Windows default microphone because the chosen one was not there: it is opened again when Windows lists
+        the chosen one (the list the device watch reads every 2 s), not every 15 s whatever the list says, as until
+        3.4.17 (3-4 Dec: the chosen microphone, not plugged in, was tried every 15 s all day). Listed but still not
+        opened: tried again less and less often (15 s, 30 s, 1 min ... 10 min)."""
+        name = self.want_input.get("name", "")
+        if not name or now - inp.started < 15 or now < self.chosen_at:
+            return
+        self.chosen_at = now + 15
+        mics = self.devices_last[0] if self.devices_last else ()
+        if not audio_io.has_device(mics, name):
+            return
+        self.chosen_tries += 1
+        self.chosen_at = now + min(600.0, 15.0 * 2 ** (self.chosen_tries - 1))
+        log(f"The microphone “{name}” is listed by Windows: opening it (try {self.chosen_tries}).")
+        self.portaudio_stale = True          # (PortAudio may not know it yet: it reads the devices again first)
+        inp.stop()
+        self.input = None
+        self.input_retry_at = now
 
     # ---------------------------------------------------------------- devices plugged in or out
     @staticmethod
@@ -516,10 +538,14 @@ class Engine:
 
     # ---------------------------------------------------------------- the recording
     def record(self, frame):
-        """Keeps what is listened to as a sound file, when that is turned on (never a test recording being played)."""
+        """Keeps what is listened to as a sound file, when that is turned on (never a test recording being played). One
+        file for each stretch of listening: the microphone opened again in the middle of it (unplugged, plugged in, the
+        chosen one tried again, a stream that stopped) goes on in the same file. Until 3.4.17 the file ended whenever the
+        input was opened again: on 3 and 4 Dec the chosen microphone was not plugged in, the default one was opened
+        again every 15 s, and every recording, and every report to the developer, was 15 s long."""
         folder = self.cfg.get("record")
         inp = self.input
-        if not folder or not self.listening or inp is None or inp.kind == "file":
+        if not folder or not self.listening or (inp is not None and inp.kind == "file"):
             if self.recorder:
                 self.close_recorder()
             return

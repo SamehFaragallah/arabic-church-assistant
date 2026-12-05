@@ -2188,7 +2188,7 @@
     // index: the FuzzyQuoteIndex of the slides; titles: each song's title, by its number in the index
     constructor(index, titles, opts) {
       this.index = index;
-      this.opts = Object.assign({ windowMs: 20000, windowWords: 16 }, opts || {});
+      this.opts = Object.assign({ windowMs: 20000, windowWords: 16, followMs: 8000, followScore: 7 }, opts || {});
       this.win = [];
       this.titles = new Map();          // a title's first word (soft) -> [song, its words (soft)]
       this.nearTitles = [];               // titles of three words or more, for a title heard a little differently
@@ -2219,6 +2219,40 @@
     }
     static _strong(a) { return (a.hits >= 5 && a.block >= 4 && a.blockW >= 12) || (a.block >= 4 && a.blockW >= 15); }
     static _hit(q, window) { return { song: q.book, slide: q.chapter, hits: q.hits, block: q.block, blockW: q.blockW, window }; }
+    // A finished sentence, while the words of song si are on the screen: the slides of that song it is from, best first
+    // ([{ src, score, n, block, move }]; none: not a line of it). Looked for before any other song: a line of the song being
+    // sung is not another song's (4 Dec: «اسمي مكتوب هناك», sung with «سوف ينتهي العذاب» up, was taken for a line of
+    // «أنا المؤمن أنا المفدي», whose card then went up). Each slide is lined up with the sentence itself, the line being
+    // sung now (the 20 s before it may be the slide before: the screen jumped to a chorus while a verse went on); a
+    // sentence of a word or two goes with those of the moment before it. Two words of a slide in their order are enough
+    // here, rare enough together (score: the words' rarity among all the songs' slides, as for the cards): one song's
+    // slides are looked at, not 11,000 songs'.
+    follow(text, now, si) {
+      const cur = qtokens(text || '');
+      this.fwin = (this.fwin || []).filter(x => x.si === si && now - x.t <= this.opts.followMs);
+      if (cur.length) this.fwin.push({ t: now, si, words: cur });
+      if (!cur.length) return [];
+      let words = cur, from = 0;
+      if (cur.length < 3) { words = this.fwin.flatMap(x => x.words).slice(-8); from = words.length - cur.length; }
+      if (!this.bySong) {
+        this.bySong = new Map();
+        this.index.ids.forEach(([b], id) => { let a = this.bySong.get(b); if (!a) this.bySong.set(b, a = []); a.push(id); });
+      }
+      const w = words.map(soft);
+      const wj = words.map((x, i) => [i + 1 < words.length ? soft(x + words[i + 1]) : '', i + 2 < words.length ? soft(x + words[i + 1] + words[i + 2]) : '']);
+      const weight = t => Math.min(6, this.index.idf(t));
+      const out = [];
+      for (const id of this.bySong.get(si) || []) {
+        const a = alignWords(w, this.index.toks[id], weight, from, quoteEq, { joins: true, wj });
+        if (a.n < 2 || a.fresh < 1 || a.block < 2 || a.score < this.opts.followScore) continue;
+        if (a.n / (a.w1 - a.w0 + 1) < 0.5) continue;        // (the words matched are close together in what was sung)
+        // move: enough to take the screen there — three words of the slide in their order, half of what was sung or
+        // more. (Two words in order are in one sentence of talk in fifty, for a song left up; three, with half the
+        // sentence, in one in 1,400, the 3–4 Dec sessions held against 305 songs; of the lines sung, 39 of 48.)
+        out.push({ src: this.index.ids[id][1], score: a.score, n: a.n, block: a.block, move: a.block >= 3 && a.n / words.length >= 0.5 });
+      }
+      return out.sort((x, y) => y.score - x.score);
+    }
     // the words of a song's first slide (soft)
     _opening(si) {
       if (!this.firstIds) { this.firstIds = new Map(); this.index.ids.forEach(([b, c], id) => { if (c === 0) this.firstIds.set(b, id); }); }
@@ -3064,6 +3098,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.16',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.17',
   };
 });

@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.16';
+const VERSION = '3.4.17';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -203,6 +203,8 @@ const DEFAULT_SETTINGS = {
   inputKind: 'mic',           // 'mic' | 'loopback' (everything this PC plays: a video, Zoom …)
   micName: '',                // '' = Windows default microphone
   speakerName: '',            // for 'loopback': '' = Windows default speakers
+  micBefore: '',              // the microphone chosen before, not plugged in when the app looked: it goes back to it when it is
+  speakerBefore: '',          // the same, for 'loopback'
   pause: 0.5,                 // seconds of quiet that end a sentence
   sensitivity: 0.5,           // voice detection: higher hears quieter speech, lower ignores more noise
   speechDevice: 'auto',       // 'auto' (graphics card if there is one) | 'cuda' | 'cpu'
@@ -489,6 +491,7 @@ function notice(key, message, action, ms) {
   broadcast('notice', n);
   if (ms) setTimeout(() => { if (notices.get(key) === n) notices.delete(key); }, ms).unref();
 }
+function clearNotice(key) { if (notices.delete(key)) broadcast('notice', { key, clear: true }); }
 setInterval(() => { for (const c of clients) { try { c.write(': ping\n\n'); } catch { /* closed */ } } }, 20000).unref();
 
 // =====================================================================================
@@ -882,9 +885,56 @@ speech.on('status', st => {
   const line = `${st.state}${st.message ? ': ' + st.message : ''}${st.inputState && st.inputState.name ? `  [${st.inputState.kind}: ${st.inputState.name}${st.inputState.ok === false ? ' NOT OPEN' : ''}]` : ''}`;
   if (line !== lastSpeechLine) { lastSpeechLine = line; logLine('speech', line); }
 });
-speech.on('devices', d => broadcast('devices', d));
+// The microphone (or the speakers, for this PC's sound) chosen in the settings is looked for in Windows' list each time the
+// engine sends it: when the app starts and whenever a device is plugged in or out. Not in the list: the app listens to the
+// Windows default, which is there, and keeps the name, to go back to it when it is plugged in again. (5 Dec: an audio
+// interface plugged in one evening and unplugged with the app closed was still the choice when the app started again; the
+// console said "(not connected)", and until 3.4.17 the engine tried it again every 15 seconds.)
+const deviceKey = n => String(n || '').toLowerCase().replace(/(^|[(\s])\d{1,2}- +/g, '$1').split(/\s+/).filter(Boolean).join(' ');
+const sameDevice = (a, b) => { if (!a || !b) return false; a = deviceKey(a); b = deviceKey(b); return a === b || a.includes(b) || b.includes(a); };
+function inputThere(d) {
+  const loop = settings.inputKind === 'loopback';
+  const all = ((d && (loop ? d.speakers : d.mics)) || []).filter(m => m && m.name);
+  if (!all.length) return;                   // (no list, or one that could not be read: it says nothing)
+  const list = all.map(m => m.name), def = (all.find(m => m.default) || {}).name;
+  const nameKey = loop ? 'speakerName' : 'micName', beforeKey = loop ? 'speakerBefore' : 'micBefore';
+  const name = settings[nameKey] || '', gone = settings[beforeKey] || '';
+  const find = n => list.find(x => x === n) || list.find(x => sameDevice(x, n));
+  const what = (loop ? 'this PC’s sound on the Windows default speakers' : 'the Windows default microphone') + (def ? ` (${def})` : '');
+  const sayGone = n => notice('inputGone', `“${n}” is not plugged in, so the app listens to ${what}. When it is plugged in again, the app goes back to it.`,
+    { label: 'Keep the default', post: '/api/speech/keep-default' });
+  let patch;
+  if (name) {
+    if (list.includes(name)) return;
+    const same = find(name);                 // (the same device, numbered again by Windows: «Microphone (2- UMC204HD 192k)»)
+    patch = same ? { [nameKey]: same } : { [nameKey]: '', [beforeKey]: name };
+  } else if (gone) {
+    const back = find(gone);
+    if (!back) { if (!notices.has('inputGone')) sayGone(gone); return; }   // (said once each time the app starts)
+    patch = { [nameKey]: back, [beforeKey]: '' };
+  } else return;
+  const was = settings;
+  settings = Object.assign({}, settings, patch);
+  try { saveSettings(settings); } catch { /* kept until the app closes */ }
+  if (patch[beforeKey]) {
+    logLine('speech', `“${name}” is not in Windows’ list of devices: listening to ${what} until it is plugged in`);
+    sayGone(name);
+  } else if (gone) {
+    logLine('speech', `“${gone}” is plugged in again: listening to it`);
+    notice('inputGone', `“${patch[nameKey]}” is plugged in again: the app listens to it.`, null, 10000);
+  } else logLine('speech', `“${name}” is listed as “${patch[nameKey]}” now: the same device`);
+  settingsChanged(was);
+}
+speech.on('devices', d => { inputThere(d); broadcast('devices', d); });
 speech.on('level', l => broadcast('level', l));
-speech.on('file', f => broadcast('file', f));
+speech.on('file', f => {
+  broadcast('file', f);
+  // a test recording is over: back to the input in the settings (they may have changed while it played)
+  if (f && ['ended', 'stopped', 'error'].includes(f.state) && speech.input.kind !== 'file') {
+    const want = liveInput();
+    if (want.kind !== speech.input.kind || want.name !== speech.input.name) speech.setInput(want);
+  }
+});
 speech.on('warn', m => broadcast('speech-warn', { message: m }));
 speech.on('transcript', t => {
   broadcast('transcript', t);
@@ -1804,13 +1854,25 @@ const routes = {
     } else {
       const patch = b.kind === 'loopback' ? { inputKind: 'loopback', speakerName: String(b.name || '') } : { inputKind: 'mic', micName: String(b.name || '') };
       const before = settings;
-      settings = Object.assign({}, settings, cleanSettings(patch));
+      // chosen now: a device not plugged in at the last look is not gone back to
+      settings = Object.assign({}, settings, cleanSettings(patch), { micBefore: '', speakerBefore: '' });
       try { saveSettings(settings); } catch { /* keep in memory */ }
+      clearNotice('inputGone');
       if (speech.input.kind === 'file') speech.fileControl('stop');
+      inputThere(speech.devices);              // (one that is not plugged in: the Windows default until it is)
       speech.setInput(liveInput());
       settingsChanged(before);
     }
     json(res, 200, speech.status());
+  },
+  // the notice's button: the Windows default from now on, not the device that was not plugged in
+  'POST /api/speech/keep-default': (req, res) => {
+    const before = settings;
+    settings = Object.assign({}, settings, { micBefore: '', speakerBefore: '' });
+    try { saveSettings(settings); } catch { /* keep in memory */ }
+    clearNotice('inputGone');
+    settingsChanged(before);
+    json(res, 200, { ok: true });
   },
   'POST /api/speech/file': async (req, res) => {
     const b = await readBody(req);

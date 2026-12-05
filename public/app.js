@@ -1711,7 +1711,7 @@
     try {
       const j = await (await fetch('/api/lyrics', { cache: 'no-store' })).json();
       const songs = (j.songs || []).map(([id, title, author, verses]) => ({ id, title, author, verses, key: VE.normalize(title) }));
-      lyrics = { songs, byId: new Map(songs.map(s => [s.id, s])) };
+      lyrics = { songs, byId: new Map(songs.map(s => [s.id, s])), at: new Map(songs.map((s, i) => [s.id, i])) };
       lyTextCache.clear();
       $('#lyCount').textContent = songs.length.toLocaleString() + ' songs';
     } catch (e) { banner('The song database could not be read: ' + esc(e.message), 'error', 'lyrics', 8000); return; }
@@ -1842,7 +1842,9 @@
   // A song's words heard (VE.SongLines: the sentences of the last 20 seconds together, as a line is often sung or said in
   // pieces, with pauses between them): its card, with its words and its video. While its words are up, the screen follows
   // the slide being sung, when Automatic → Follow the song is on (off unless turned on, since 3.4.16: on 4 Dec it kept
-  // going to the wrong slide, the user saw; the slides then move with ← → or a click).
+  // going to the wrong slide, the user saw; the slides then move with ← → or a click). Since 3.4.17 the slide is the one
+  // the line just sung is from, found among the slides of the song that is up (before, all songs' slides were looked at
+  // with the 20 seconds before it: a line of the song up went to another song, and a verse still being sung to the chorus).
   // seg, found: the sentence's number and the verse cards made at its end (see handleFinal); quoted: its words were a verse
   // found or shown a moment ago, so no card came of them (1 Dec: John 3:16 read while it was on the screen made a song card)
   function lyricsHeard(text, seg, found, quoted) {
@@ -1853,17 +1855,33 @@
     // are stopped; of 3,000 song slides sung, about 7% are scripture enough to make a verse card, and wait for the next one.
     // (Its words are let go, with the sentences before them; while a song's words are up, they still move its slides.)
     const verse = !!((found && found.length) || quoted || (seg != null && verseSegs.includes(Math.floor(seg))));
+    // A song's words up: a line of it first (VE.SongLines.follow: the line just sung, with that song's slides only). It is
+    // that song still being sung, not another song: no card comes of it, and its words are not kept to find one.
+    const up = lyOnScreen && lyrics.at.get(lyOnScreen.id);
+    if (up != null) {
+      const fits = songLines.follow(text, Date.now(), up);
+      if (fits.length) {
+        if (director) director.songHeard();              // (it is still being sung: verses stay cards meanwhile)
+        if (hold || !settings.songFollow) return;
+        // On to the slide being sung: the slide up stays while it fits nearly as well (a line two slides share, the
+        // chorus said again); else the slide it is from that comes next in the order sung (a chorus is sung after each
+        // verse: the one after this verse, not the first), else the one before.
+        const s = lyrics.songs[up], slides = songSlides(s), cur = lyOnScreen.slide;
+        const near = fits.filter(f => f.score >= fits[0].score * 0.85);
+        if (slides[cur] && near.some(f => f.src === slides[cur].src)) return;
+        const go = new Set(near.filter(f => f.move).map(f => f.src));
+        if (!go.size) return;
+        const after = slides.findIndex((sl, i) => i > cur && go.has(sl.src));
+        const to = after >= 0 ? after : slides.findIndex(sl => go.has(sl.src));
+        if (to >= 0) showSlide(Object.assign({}, s, { slides }), to, 'sung');
+        return;
+      }
+    }
     const hit = songLines.heard(text, Date.now(), verse && !lyOnScreen);
     const s = hit && lyrics.songs[hit.song];
     if (!s) return;
-    if (lyOnScreen && lyOnScreen.id === s.id) {          // its words are up: on to the slide being sung
-      if (director) director.songHeard();                // (it is still being sung: verses stay cards meanwhile)
-      if (hold || !settings.songFollow) return;
-      const slides = songSlides(s), cur = lyOnScreen.slide;
-      if (slides[cur] && slides[cur].src === hit.slide) return;
-      const after = slides.findIndex((sl, i) => i > cur && sl.src === hit.slide);
-      const to = after >= 0 ? after : slides.findIndex(sl => sl.src === hit.slide);
-      if (to >= 0) showSlide(Object.assign({}, s, { slides }), to, 'sung');
+    if (lyOnScreen && lyOnScreen.id === s.id) {          // (heard over the sentences before: the song, not which slide)
+      if (director) director.songHeard();
       return;
     }
     if (verse) return;

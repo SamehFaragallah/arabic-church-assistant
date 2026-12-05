@@ -14,6 +14,7 @@ They use a fake speech model, so they need no graphics card, no microphone and n
     pick      which of the model's two answers (asked for Arabic, asked for English) is kept
     soniox    the Soniox live service: sentences, a dropped stream, a refused key, an empty balance (a stand-in server)
     devices   a microphone plugged in or out while the app is open
+    chosen    the chosen microphone not plugged in: the default stays open until Windows lists it (not every 15 s)
 """
 import argparse
 import os
@@ -354,15 +355,26 @@ def t_record():
     f = [ev for ev in events if ev.get("ev") == "final"][-1]
     check("a sentence says where it is in the recording", f.get("rec") == os.path.basename(path) and abs(f.get("at", -9) - 2.5) < 0.3,
           f"{f.get('rec')} at {f.get('at')} s")
+    # the microphone opened again in the middle of listening (the chosen one tried again, one unplugged): until 3.4.17
+    # that began a new file, and on 3-4 Dec every recording was 15 s long
+    e.input = None
+    for _ in range(10):
+        e.record(frame())
+    e.input = mic = ZeroMic(e.frames, e.out)
+    more = n // 4
+    for _ in range(more):
+        e.record(frame())
+    check("the microphone opened again while listening: the same recording goes on", e.recorder is not None and e.recorder.path == path)
+    want = (n + 10 + more) * audio_io.FRAME / audio_io.RATE
     e.command({"cmd": "listen", "on": False})
-    check("listening off closes the file", e.recorder is None and os.path.exists(path))
+    check("listening off closes the file, the only one", e.recorder is None and os.path.exists(path) and len(os.listdir(folder)) == 1, os.listdir(folder))
     rec = [ev for ev in events if ev.get("ev") == "recording"]
     check("the app is told when a recording starts and stops", [r["on"] for r in rec] == [True, False] and rec[0]["file"] == os.path.basename(path)
-          and abs(rec[1]["seconds"] - 4.0) < 0.2, str(rec))
+          and abs(rec[1]["seconds"] - want) < 0.2, str(rec))
     c = av.open(path)
     secs = sum(fr.samples for fr in c.decode(c.streams.audio[0])) / c.streams.audio[0].rate
     c.close()
-    check("4 s of listening gave a 4 s recording that plays", abs(secs - 4.0) < 0.2, f"{secs:.2f} s, {os.path.getsize(path)} bytes")
+    check(f"{want:.1f} s of listening gave a recording of that length that plays", abs(secs - want) < 0.2, f"{secs:.2f} s, {os.path.getsize(path)} bytes")
     # a test recording being played is not recorded again
     e.listening = True
     mic.kind = "file"
@@ -766,7 +778,85 @@ def t_devices():
         audio_io.list_devices, audio_io.refresh_portaudio, audio_io.portaudio_has, audio_io.LiveInput = real
 
 
-TESTS = {"devices": t_devices, "google": t_google, "soniox": t_soniox, "pick": t_pick, "interp": t_interp, "loading": t_loading, "worker": t_worker, "race": t_race, "silent": t_silent, "service": t_service, "retry": t_retry, "record": t_record}
+def t_chosen():
+    """the chosen microphone not plugged in: the default stays open (not opened again every 15 s) until Windows lists it"""
+    same = audio_io.same_device
+    check("Windows' numbered name is the same device", same("Microphone (UMC204HD 192k)", "Microphone (2- UMC204HD 192k)")
+          and same("Microphone (USB Audio)", "2- Microphone (USB Audio)") and not same("Microphone (UMC204HD 192k)", "Microphone (Webcam)")
+          and audio_io.device_key("IN 1-2 (BEHRINGER UMC 204HD 192k)") == "in 1-2 (behringer umc 204hd 192k)")
+
+    class FakeSD:                            # PortAudio as sounddevice gives it
+        class default:
+            device = [0, 1]
+
+        @staticmethod
+        def query_hostapis():
+            return [{"name": "MME"}, {"name": "Windows WASAPI"}]
+
+        @staticmethod
+        def query_devices():
+            return [{"name": "Microphone Array (Intel® Smart", "hostapi": 0, "max_input_channels": 2},
+                    {"name": "Microphone (2- UMC204HD 192k)", "hostapi": 0, "max_input_channels": 2},
+                    {"name": "Microphone (2- UMC204HD 192k)", "hostapi": 1, "max_input_channels": 2}]
+    li = audio_io.LiveInput("Microphone (UMC204HD 192k)", False, None, lambda ev: None)
+    got = li._pick_portaudio(FakeSD)
+    check("the chosen microphone, numbered by Windows since: opened by WASAPI, not counted as missing",
+          got == (2, "Windows WASAPI", "Microphone (2- UMC204HD 192k)") and not getattr(li, "fallback", False), got)
+
+    e, events = new_engine()
+    T = [1000.0]
+    opened = []
+    present = {"open": set()}
+    real = (audio_io.refresh_portaudio, audio_io.LiveInput)
+
+    class FakeInput:
+        def __init__(self, name, loopback, q, emit):
+            self.name, self.kind, self.error = name, "loopback" if loopback else "mic", ""
+            self.label = name
+
+        def start(self):
+            self.started = self.last_data = T[0]
+            self.fallback = bool(self.name) and not any(audio_io.device_key(n) == audio_io.device_key(self.name) for n in present["open"])
+            opened.append(self)
+            return self
+
+        def running(self):
+            return True
+
+        def stop(self):
+            pass
+
+        def join(self, timeout=2.0):
+            pass
+    audio_io.refresh_portaudio = lambda: True
+    audio_io.LiveInput = FakeInput
+    try:
+        def run(seconds, listed):
+            e.devices_last = (tuple(listed), "Microphone Array", (), "")
+            for _ in range(int(seconds * 2)):
+                T[0] += 0.5
+                if e.input is not None:
+                    e.input.last_data = T[0]
+                e.check_input(T[0])
+        e.want_input = {"kind": "mic", "name": "Microphone (UMC204HD 192k)"}
+        e.open_input()
+        run(120, ["Microphone Array"])
+        check("chosen microphone not plugged in: the default one stays open for 2 minutes (not every 15 s)", len(opened) == 1 and opened[0].fallback, len(opened))
+        present["open"] = {"Microphone (2- UMC204HD 192k)"}
+        run(20, ["Microphone Array", "Microphone (2- UMC204HD 192k)"])
+        check("Windows lists it (numbered): it is opened, and it opens", len(opened) == 2 and not opened[-1].fallback, [x.fallback for x in opened])
+        # listed, but it will not open (another program has it): tried less and less often
+        e.input.fallback = True
+        present["open"] = set()
+        k = len(opened)
+        run(600, ["Microphone Array", "Microphone (2- UMC204HD 192k)"])
+        tries = len(opened) - k
+        check("listed but it will not open: tried 15 s, 30 s, 1 min ... later, not 40 times in 10 minutes", 3 <= tries <= 7, tries)
+    finally:
+        audio_io.refresh_portaudio, audio_io.LiveInput = real
+
+
+TESTS = {"chosen": t_chosen, "devices": t_devices, "google": t_google, "soniox": t_soniox, "pick": t_pick, "interp": t_interp, "loading": t_loading, "worker": t_worker, "race": t_race, "silent": t_silent, "service": t_service, "retry": t_retry, "record": t_record}
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
     for n in names:

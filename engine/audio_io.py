@@ -4,6 +4,7 @@ Every input delivers 16 kHz mono float32 frames of 512 samples (32 ms) into a qu
 their own threads and never block the engine; the engine watches them and reopens one that stops."""
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -78,11 +79,17 @@ def list_devices():
     return out
 
 
+def device_key(name):
+    """A device's name without the number Windows gives it when it sees it again as another one ("2- Microphone (...)",
+    "Microphone (2- UMC204HD 192k)"), in small letters: the same device by either name."""
+    return " ".join(re.sub(r"(^|[(\s])\d{1,2}- +", r"\1", (name or "").lower()).split())
+
+
 def same_device(a, b):
     """The same device, though Windows may have changed its name a little ("2- Microphone (...)")."""
     if not a or not b:
         return False
-    a, b = a.lower(), b.lower()
+    a, b = device_key(a), device_key(b)
     return a == b or a in b or b in a
 
 
@@ -119,9 +126,8 @@ def _find(devs, name):
     for d in devs:
         if d.name == name:
             return d
-    low = name.lower()
     for d in devs:                                  # names can change a little ("2- Microphone (...)")
-        if low in d.name.lower() or d.name.lower() in low:
+        if same_device(d.name, name):
             return d
     return None
 
@@ -217,12 +223,17 @@ class LiveInput(Input):
         name = self.name.strip()
         order = ("Core Audio",) if MAC else ("Windows WASAPI", "MME", "Windows DirectSound")
         if name:
-            for api in order:
-                for i, d in enumerate(devs):
-                    if d.get("max_input_channels", 0) <= 0 or apis[d["hostapi"]]["name"] != api:
-                        continue
-                    if d["name"] == name or (len(d["name"]) >= 28 and name.startswith(d["name"])):
-                        return i, api, d["name"]
+            # its own name first; then the same device numbered by Windows ("Microphone (2- UMC204HD 192k)" for the
+            # "Microphone (UMC204HD 192k)" chosen before), which until 3.4.17 counted as not connected
+            key = device_key(name)
+            for same in (lambda n: n == name or (len(n) >= 28 and name.startswith(n)),
+                         lambda n: device_key(n) == key or (len(n) >= 28 and key.startswith(device_key(n)))):
+                for api in order:
+                    for i, d in enumerate(devs):
+                        if d.get("max_input_channels", 0) <= 0 or apis[d["hostapi"]]["name"] != api:
+                            continue
+                        if same(d["name"]):
+                            return i, api, d["name"]
             self.emit({"ev": "warn", "message": f"The microphone “{name}” isn't connected. Using {DEFAULT_MIC} until it is back."})
             self.fallback = True
         label = "The Mac's default microphone" if MAC else "Windows default microphone"
