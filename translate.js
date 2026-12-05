@@ -96,7 +96,61 @@ function createTranslator(o) {   // o: { dataDir, log, fetch (tests) }
     }
     return texts.map(t => Object.assign({ text: t }, found.get(t) || cache.get(to + '|' + t) || { en: '', roman: '', error: 'not translated' }));
   }
-  return { lines };
+  // The lines on the screen translated together, as one passage, so each is put into English with the others around it
+  // (the user, 5 Dec: «take the entire thing on screen and translate it all at once so it has context … then split that
+  // result up»; each line on its own lost what it meant). The lines go numbered, «[1] … [2] …», and Google keeps the
+  // numbers in its English and in how the words sound; the answer is cut at them. When it does not keep them all, in
+  // order: each line on its own (lines). -> [{ text, en, roman }]
+  async function together(list, to) {
+    to = /^[a-z]{2}(-[A-Z]{2})?$/.test(to || '') ? to : 'en';
+    const texts = (Array.isArray(list) ? list : []).map(x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 500)).filter(Boolean).slice(0, 40);
+    if (texts.length < 2) return lines(texts, to);
+    // (up to about 1,500 letters a passage: a long screen goes in a few, each of lines that follow one another)
+    const groups = [];
+    for (const t of texts) {
+      const g = groups[groups.length - 1];
+      if (g && g.size + t.length < 1500) { g.texts.push(t); g.size += t.length + 6; } else groups.push({ texts: [t], size: t.length + 6 });
+    }
+    const out = [];
+    for (const { texts: g } of groups) {
+      const key = to + '#' + g.join('\n');
+      let got = cache.get(key);
+      if (!got && g.length > 1) {
+        try {
+          const r = await askTogether(g, to);
+          if (r) { got = r; cache.set(key, r); save(); }
+        } catch { /* each line on its own, below */ }
+      }
+      if (got && got.length === g.length) g.forEach((t, k) => out.push(Object.assign({ text: t }, got[k])));
+      else out.push(...await lines(g, to));
+    }
+    return out;
+  }
+  // one request: lines -> [{ en, roman }], or null when the numbers did not all come back in order
+  async function askTogether(texts, to) {
+    const q = texts.map((t, i) => `[${i + 1}] ${forGoogle(t)}`).join(' ');
+    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + to + '&dt=t&dt=rm&q=' + encodeURIComponent(q);
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
+    let r;
+    try { r = await get(url, { signal: ctl.signal, headers: { 'User-Agent': 'Mozilla/5.0' } }); }
+    finally { clearTimeout(timer); }
+    if (!r.ok) throw new Error(`the translator answered ${r.status}`);
+    const j = await r.json();
+    const parts = Array.isArray(j && j[0]) ? j[0] : [];
+    const en = cut(parts.filter(p => Array.isArray(p) && typeof p[0] === 'string').map(p => p[0]).join(''), texts.length);
+    if (!en) return null;
+    const rm = parts.find(p => Array.isArray(p) && p[0] == null && typeof p[3] === 'string');
+    const roman = rm ? cut(rm[3], texts.length) : null;
+    return texts.map((t, i) => ({ en: en[i], roman: roman ? friendly(roman[i], t) : '' }));
+  }
+  return { lines, together };
+}
+// «[1] … [2] … [3] …» -> the n pieces, or null when the numbers 1 to n are not all there in order
+function cut(s, n) {
+  const marks = [...String(s || '').matchAll(/[\[【(]\s*(\d{1,2})\s*[\]】)]/g)];
+  if (marks.length !== n || marks.some((m, i) => +m[1] !== i + 1) || marks[0].index > 3) return null;
+  const out = marks.map((m, i) => s.slice(m.index + m[0].length, i + 1 < n ? marks[i + 1].index : undefined).replace(/[​‌‎‏]/g, '').trim());
+  return out.some(x => !x) ? null : out;
 }
 
-module.exports = { createTranslator, forGoogle, friendly };
+module.exports = { createTranslator, forGoogle, friendly, cut };

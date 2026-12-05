@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.18';
+const VERSION = '3.4.19';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -2307,7 +2307,7 @@ async function remoteAction(b, res) {
   } else if (action === 'screen-text') {          // what is on the screen as lines (a song's slide, a verse, a message), and in English
     extra.screenText = screenText();
     if (b.translate && extra.screenText.lines.length) {
-      try { extra.screenText.translated = await translator.lines(extra.screenText.lines, 'en'); }
+      try { extra.screenText.translated = await translator.together(extra.screenText.lines, 'en'); }
       catch (e) { extra.screenText.error = 'Could not translate: ' + e.message; }
     }
   } else if (action !== 'state') return json(res, 400, { error: 'unknown action' });

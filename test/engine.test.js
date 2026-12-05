@@ -467,7 +467,11 @@ if (fs.existsSync(real)) {
   // four slides of four lines of four words, «×2» at the end: each slide is its lines twice, 2.5 s a line (20 s a slide)
   const slides = [0, 1, 2, 3].map(k => ({ lines: [0, 1, 2, 3].map(j => W.slice(k * 12 + j * 3, k * 12 + j * 3 + 3).concat(W[48]).join(' ') + (j === 3 ? ' ×2' : '')), chorus: false }));
   // sung: [slide, times through its lines]; the words reach the app 0.9 s after each ends; the band plays all along
-  function run(sung, opts) {
+  const SL = slides;
+  // words as long as most sung ones (the short test words count for little in which slide the words are from)
+  const LW = W.slice(0, 48).map((x, i) => x + W[(i * 7 + 3) % 48]);
+  const longSlides = [0, 1, 2, 3].map(k => ({ lines: [0, 1, 2, 3].map(j => LW.slice(k * 12 + j * 3, k * 12 + j * 3 + 3).concat(W[48]).join(' ') + (j === 3 ? ' ×2' : '')), chorus: false }));
+  function run(sung, opts, slides = SL) {
     const c = new VE.SongClock(opts), LINE = 2.5, START = 10;
     const lines = [];
     let t = START;
@@ -508,6 +512,21 @@ if (fs.existsSync(real)) {
   m = run([[0, 1], [1, 2], [2, 1], [3, 1]]);
   eq('a slide sung once more: back to it as its first words are heard', m.some(x => x[0] === 1 && x[2] === 'back'), true);
   eq('… and on when its time is up', near(m.filter(x => x[0] === 2).slice(-1), 2, 69, 1.5), true);
+  // out of order (the user, 5 Dec: «a singer will sing out of order … show it, keeping track of what has not been sung
+  // yet and show it next after the repeating part»): slides 1, 2, then 1 again, then 3 and 4
+  m = run([[0, 1], [1, 1], [0, 1], [2, 1], [3, 1]], {}, longSlides);
+  const jumped = m.findIndex(x => x[0] === 0 && x[2] === 'jump');
+  eq('out of order: slide 1 sung again after slide 2, the screen goes back to it', jumped > 0 && near([m[jumped]], 0, 50, 4), true);
+  eq('… then slide 3, not yet sung (not slide 2 again), as its words begin', !!m[jumped + 1] && m[jumped + 1][0] === 2 && near([m[jumped + 1]], 2, 70, 3), true);
+  // the next slide's first line heard with a word wrong (5 Dec, songs through a speaker: «أنا هفرح وأتبهدل» for
+  // «أنا هافرح واهتف»): its words still say which slide it is
+  {
+    const c = new VE.SongClock();
+    c.start(8, longSlides, 0, 0);
+    c.words(longSlides[0].lines[0].split(' ').slice(0, 3).join(' '), 2);
+    const r = c.words([LW[12], 'كلمة', LW[14]].join(' '), 8);
+    eq('the next slide’s first line, a word of it misheard: it goes up', r && r.to === 1 && r.why === 'sung', true);
+  }
   // two lines that begin alike (5 Dec test: «دا انا في الصليب ضربوني» and «دا انا في الصليب رفعوني»): their first words
   // alone are the line next in the song, not the first one sung again (it took the slide on 8 s early)
   {

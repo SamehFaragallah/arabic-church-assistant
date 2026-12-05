@@ -371,6 +371,7 @@
     renderPlaylists();
     renderVideoList();
   }
+  let hymnPrev = '';                          // the sentence before (a hymn announced at its end, named in the next)
   // -> { found: the playlist videos mentioned, named: a hymn was named or announced and found (a card was made for it) }
   function handleVideos(text) {
     if (settings.videoDetect === false) return { found: [], named: false };
@@ -378,7 +379,11 @@
     // A hymn announced or named that is not in these playlists: what the video database has by that name, as a card to
     // pick from (it never plays by itself). Nothing in the database either, and it was clearly announced: the card
     // offers to look on YouTube.
-    const said = songIndex.process(text);
+    let said = songIndex.process(text);
+    // a name that begins with a word for a hymn, or that came in the sentence after the announcement («هنرنم ترنيمة.» then
+    // «تسبيح للرب هيعلى.», 5 Dec): asked for by the words after «ترنيمة» as they are, among the songs' titles (VE.hymnAsked)
+    if (!said && songLines && !found.some(m => m.cued)) { const a = VE.hymnAsked(hymnPrev, text); if (a && songLines.named(a.words, true)) said = a; }
+    hymnPrev = text;
     // The song it is, when what follows «ترنيمة» is a song's title or a line of it (Tasbe7na's songs): its words go on the
     // card, and the video database is asked for its title too (29 Nov: «حبيبي سباني بحبه سباني», a line of «أدنو إليك»;
     // «تكفيني نعمتك», which the video database did not have)
@@ -1465,49 +1470,55 @@
   // A card found while another view is open (the user, 5 Dec: looking for a song in Lyrics, the right one was found in
   // Live but not seen): a copy of it at the bottom right, sliding in from the right, wherever one is in the app. Its
   // button does what the card's own does (show the verse, put the song's slides up, play the hymn); Live opens the card.
-  // Three at most; each goes after 15 s (not while the mouse is on it), or when Live is opened.
+  // Three at most; each goes after 15 s (not while the mouse is on it), or when Live is opened. Only the title and the
+  // buttons (the user, 5 Dec: «I don't want all that text. Just simply the video and powerpoint with the title of the
+  // song»): a song's card, Video and PowerPoint; a verse's, Show; a click on the title opens the card in Live.
   function peekCard(el) {
     el._peeked = true;
     const box = $('#peeks');
     if (!box || view === 'live') return;
     const q = s => el.querySelector(s);
-    const title = (q('.so-title') || q('.card-label') || q('.vc-title') || q('.so-opt:not([hidden]) .so-name') || q('.card-note') || {}).textContent || '';
-    if (!title.trim()) return;
+    const song = el.classList.contains('song-card') || el.classList.contains('songs-card');
+    // (a hymn card: the song's name once its words are found, else the first video's, else what was heard)
+    const titleEl = q('.so-title') || q('.so-opt:not([hidden]) .so-name') || q('.card-label') || q('.vc-title') || q('.sc-list .t, .sc-list b');
+    let title = ((titleEl || {}).textContent || '').trim();
+    if (!title && song) { const m = ((q('.card-note') || {}).textContent || '').match(/“([^”]+)”/); title = m ? m[1] : ''; }
+    if (!title) return;
     const p = document.createElement('div');
     p.className = 'peek';
     p.setAttribute('role', 'status');
+    const live = () => { selectView('live'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 4000); };
     const top = document.createElement('div');
     top.className = 'peek-top';
-    const badge = q('.badge') ? q('.badge').cloneNode(true) : Object.assign(document.createElement('span'), { className: 'badge', textContent: 'Found' });
+    const h = document.createElement('button');
+    h.className = 'peek-title'; h.dir = 'auto'; h.textContent = title; h.title = 'Open the card in Live';
+    h.onclick = () => { live(); gone(); };
     const x = document.createElement('button');
     x.className = 'x'; x.title = 'Dismiss'; x.setAttribute('aria-label', 'Dismiss'); x.textContent = '×';
-    top.append(badge, x);
-    const h = document.createElement('div');
-    h.className = 'peek-title'; h.dir = 'auto'; h.textContent = title.trim();
-    p.append(top, h);
-    const subText = ((q('.card-text') || q('.so-heard') || q('.card-note') || {}).textContent || '').trim();
-    if (subText) {
-      const sub = document.createElement('div');
-      sub.className = 'peek-sub';
-      sub.dir = q('.card-text') ? 'rtl' : 'auto';
-      sub.textContent = subText.length > 160 ? subText.slice(0, 160) + '…' : subText;
-      p.appendChild(sub);
-    }
+    top.append(h, x);
+    p.appendChild(top);
     const btns = document.createElement('div');
     btns.className = 'peek-btns';
-    const act = q('.so-opt:not([hidden]) .so-show') || q('.btn-show') || q('.btn-play');
-    if (act) {
+    const add = (text, strong, fn) => {
       const b = document.createElement('button');
-      b.className = 'btn btn-small btn-primary';
-      b.textContent = act.classList.contains('so-show') ? 'Show the slides' : q('.btn-play') && !q('.btn-show') ? 'Play' : 'Show';
-      b.onclick = () => { act.click(); gone(); };
+      b.className = 'btn btn-small' + (strong ? ' btn-primary' : '');
+      b.textContent = text;
+      b.onclick = () => { fn(); gone(); };
       btns.appendChild(b);
+    };
+    if (song) {
+      // the video: the card's own (its first, when it lists several), as it is when pressed (it may still be looked for)
+      add('Video', false, () => {
+        const play = q('.so-play:not([disabled])') || q('.sc-list .btn-primary') || q('.sc-ytlist .btn-primary');
+        if (play) play.click(); else live();
+      });
+      // the words (PowerPoint), when the song's words were found
+      const show = q('.so-opt:not([hidden]) .so-show');
+      if (show) add('PowerPoint', true, () => show.click());
+    } else {
+      const act = q('.btn-show') || q('.btn-play');
+      if (act) add(q('.btn-play') && !q('.btn-show') ? 'Play' : 'Show', true, () => act.click());
     }
-    const live = document.createElement('button');
-    live.className = 'btn btn-small';
-    live.textContent = 'Open in Live';
-    live.onclick = () => { selectView('live'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 4000); };
-    btns.appendChild(live);
     p.appendChild(btns);
     let timer = null;
     function gone() { clearTimeout(timer); if (p.classList.contains('out')) return; p.classList.add('out'); setTimeout(() => p.remove(), 320); }
@@ -1771,8 +1782,11 @@
     else songClock.moved(song.slide, now, by === 'music' ? 'clock' : by);
   }
   // a slide put up by Follow the song (why: 'music' when the clock moved it on, 'sung' / 'back' when words heard did)
+  // autoStep: that move, for the arrows pressed as it is made (see stepSlide)
+  let autoStep = null;
   function clockShow(s, slides, i, why) {
     clockMove = { id: s.id, slide: i, why, t: Date.now() / 1000 };
+    autoStep = { id: s.id, from: lyOnScreen && lyOnScreen.id === s.id ? lyOnScreen.slide : null, to: i, t: Date.now() };
     showSlide(Object.assign({}, s, { slides }), i, why === 'music' ? 'song-clock' : 'sung');
   }
   // the slider's words: how long before (or after) the next slide's first words are sung it goes up
@@ -1842,11 +1856,13 @@
     }
     const out = [], seen = new Set();
     let verses = 0;
-    for (const p of order) {
+    // part: the place of its part in the order sung (the song clock: after a part sung again out of order, the slides of
+    // that part go on in turn, then what has not been sung yet)
+    order.forEach((p, part) => {
       if (p.kind === 1) seen.add(p);
       const tag = p.kind === 1 ? 'ق' + (seen.size > 1 ? arDigits(seen.size) : '') : p.kind === 0 ? arDigits(++verses) : '';
-      for (const sl of p.slides) out.push({ lines: sl.lines, src: sl.src, chorus: p.kind === 1, tag });
-    }
+      for (const sl of p.slides) out.push({ lines: sl.lines, src: sl.src, chorus: p.kind === 1, tag, part });
+    });
     return out;
   }
   const lyTextCache = new Map();
@@ -1997,6 +2013,13 @@
   function stepSlide(d, by) {
     const s = lyOnScreen && lyrics && lyrics.byId.get(lyOnScreen.id);
     if (!s) return false;
+    // The arrows (or the phone's) pressed as Follow the song moved the slide the same way, the person at the computer and
+    // the app moving on together (the user, 5 Dec): one move, not two. Pressed again, it moves.
+    const a = autoStep;
+    if (a && a.id === s.id && Date.now() - a.t < 2000 && a.from != null && a.to - a.from === d) {
+      autoStep = null;
+      if (lyOnScreen.slide === a.to) return true;
+    }
     const slides = lySel && lySel.id === s.id ? lySel.slides : songSlides(s);
     const i = Math.max(0, Math.min(slides.length - 1, lyOnScreen.slide + d));
     if (i !== lyOnScreen.slide) showSlide(Object.assign({}, s, { slides }), i, by || 'arrows');
@@ -2022,18 +2045,18 @@
     // that song still being sung, not another song: no card comes of it, and its words are not kept to find one.
     const up = lyOnScreen && lyrics.at.get(lyOnScreen.id);
     if (up != null) {
-      const fits = songLines.follow(text, Date.now(), up);
-      if (fits.length) {
+      // The sentence, finished, to the song clock as well: the slide being sung from its words lined up with every slide's
+      // (misheard ones too), the newest words with the end of the sentence before (since 3.4.19: on 5 Dec, songs played
+      // through a speaker, a line was seldom heard three words right in a row, a slide's words were; the slides now follow
+      // a singer who goes back to a part sung before, then on to what has not been sung yet)
+      const s = lyrics.songs[up];
+      if (songClock.id === s.id) {
+        const r = songClock.words(text, Date.now() / 1000);
+        songClock.ended(text);
+        if (r && clockOn()) clockShow(s, songSlides(s), r.to, r.why);
+      }
+      if (songLines.follow(text, Date.now(), up).length) {
         if (director) director.songHeard();              // (it is still being sung: verses stay cards meanwhile)
-        if (hold || !settings.songFollow) return;
-        // On to the slide being sung: the slide up stays while it fits nearly as well (a line two slides share, the
-        // chorus said again); else the slide it is from that comes next in the order sung (a chorus is sung after each
-        // verse: the one after this verse, not the first), else the one before.
-        // (VE.SongClock.followTo: with the song clock, the sentence ends seconds after its first words, so the slide
-        // just left by time or by its first words heard is not gone back to)
-        const s = lyrics.songs[up], slides = songSlides(s), cur = lyOnScreen.slide;
-        const to = VE.SongClock.followTo(fits, slides, cur, songClock.id === s.id ? songClock : null, Date.now() / 1000);
-        if (to != null && to !== cur) clockShow(s, slides, to, 'sung');
         return;
       }
     }
@@ -2121,6 +2144,15 @@
     $('#lyYoutube').onclick = () => lySel && openHymnSearch(lySel.title + ' كلمه ولحن');
     $('#lyPrev').onclick = () => stepSlide(-1);
     $('#lyNext').onclick = () => stepSlide(1);
+    // the song on the screen in Lyrics, every slide of it (the user, 5 Dec: a song started from its card, to see it all)
+    $('#lyAll').onclick = () => {
+      const s = lyOnScreen && lyrics && lyrics.byId.get(lyOnScreen.id);
+      if (!s) return;
+      selectView('lyrics');
+      chooseSong(s);
+      const b = $('#lySlides').children[lyOnScreen.slide];
+      if (b) b.scrollIntoView({ block: 'center' });
+    };
   }
 
   // ================================================================ search everything (the top bar): song lyrics, the Bible, our videos, YouTube

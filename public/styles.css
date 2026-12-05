@@ -244,12 +244,10 @@ body.console { height: 100vh; overflow: hidden; }
 .peek.out { animation: peek-out .3s ease-in forwards; }
 @keyframes peek-in { from { transform: translateX(calc(100% + 40px)); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes peek-out { to { transform: translateX(calc(100% + 40px)); opacity: 0; } }
-.peek-top { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-.peek-top .badge { flex: 1; min-width: 0; }
-.peek-top .x { margin-left: auto; }
-.peek-title { margin: 6px 0 2px; font: 600 20px/1.35 var(--ar); color: var(--text); text-align: right; }
-.peek-sub { font-size: 12.5px; line-height: 1.45; color: var(--soft); max-height: 3.6em; overflow: hidden; }
-.peek-sub[dir="rtl"] { font-family: var(--ar); font-size: 15px; text-align: right; }
+.peek-top { display: flex; align-items: flex-start; gap: 8px; }
+.peek-top .x { flex: none; }
+.peek-title { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; font: 600 20px/1.35 var(--ar); color: var(--text); text-align: right; overflow-wrap: anywhere; }
+.peek-title:hover { color: var(--gold); }
 .peek-btns { display: flex; gap: 8px; margin-top: 10px; }
 .peek-btns .btn { flex: 1; }
 @media (prefers-reduced-motion: reduce) { .peek, .peek.out { animation-duration: .01s; } }

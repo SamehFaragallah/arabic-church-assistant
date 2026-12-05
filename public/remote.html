@@ -228,6 +228,20 @@
   .thead small { font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .thead b { font-size: 18px; line-height: 1.35; unicode-bidi: plaintext; }
   .tlist, .said { display: flex; flex-direction: column; gap: 12px; }
+  .tpanel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  .tpanel .thead { padding: 12px 16px; background: var(--panel2); border-left: 4px solid var(--gold); }
+  .tpanel.verse .thead { border-left-color: var(--blue); }
+  .tpanel.message .thead { border-left-color: var(--violet); }
+  .tpanel #tList:not(:empty) { border-top: 1px solid var(--line); }
+  #tList { gap: 0; counter-reset: tl; }
+  #tList .tline { position: relative; background: none; border: 0; border-radius: 0; padding: 12px 16px 13px 48px; counter-increment: tl; }
+  #tList .tline + .tline { border-top: 1px solid rgba(255,255,255,.05); }
+  #tList .tline::before { content: counter(tl); position: absolute; left: 12px; top: 15px; width: 24px; height: 24px; border-radius: 50%; z-index: 1;
+    display: grid; place-items: center; background: var(--panel2); border: 1px solid var(--line2); color: var(--gold2); font-size: 12px; font-weight: 700; }
+  #tList .tline::after { content: ""; position: absolute; left: 23px; top: 0; bottom: 0; width: 2px; background: var(--line2); }
+  #tList .tline:first-child::after { top: 27px; }
+  #tList .tline:last-child::after { bottom: auto; height: 27px; }
+  #tList .tline:only-child::after { display: none; }
   .tline { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
   .tline .ar { font: 21px/1.6 "Noto Naskh Arabic", "Segoe UI", system-ui, sans-serif; unicode-bidi: plaintext; text-align: start; }
   .tline .ro { font-size: 16px; line-height: 1.45; font-style: italic; color: var(--gold2); unicode-bidi: plaintext; }
@@ -369,9 +383,12 @@
   </main>
   <!-- Translate: the words on the screen now (a song's slide, a verse, a message), how they sound in English letters, and in English -->
   <main class="pane" id="translate" hidden>
-    <section class="card thead"><small id="tKind">On the screen</small><b id="tTitle" dir="auto">—</b></section>
     <div class="chips"><button class="chip" data-show="ro">How to say it</button><button class="chip" data-show="en">English</button></div>
-    <div class="tlist" id="tList"></div>
+    <!-- one panel: what is up, then its lines joined down a numbered rail (translated together, see translate.js) -->
+    <section class="tpanel" id="tPanel">
+      <header class="thead"><small id="tKind">On the screen</small><b id="tTitle" dir="auto">—</b></header>
+      <div class="tlist" id="tList"></div>
+    </section>
     <div class="hint" id="tNote">It follows the screen: a new slide or verse comes in by itself.</div>
   </main>
 
@@ -821,8 +838,10 @@
       const st = j && j.screenText;
       if (!st) return;
       shownTextKey = st.key;
-      $('#tKind').textContent = { song: 'Song on the screen', verse: 'Verse on the screen', message: 'Message on the screen' }[st.kind] || 'On the screen';
-      $('#tTitle').textContent = st.title ? st.title + (st.kind === 'song' && st.total ? '  ·  slide ' + st.slide + ' of ' + st.total : '') : (st.lines.length ? '' : { clear: 'The screen is clear', video: 'A video is playing', image: 'A picture is showing' }[st.kind] || 'Nothing to translate');
+      $('#tPanel').className = 'tpanel ' + st.kind;
+      $('#tKind').textContent = ({ song: 'Song on the screen', verse: 'Verse on the screen', message: 'Message on the screen' }[st.kind] || 'On the screen') + (st.kind === 'song' && st.total ? '  ·  slide ' + st.slide + ' of ' + st.total : '');
+      $('#tTitle').textContent = st.title || (st.lines.length ? '' : { clear: 'The screen is clear', video: 'A video is playing', image: 'A picture is showing' }[st.kind] || 'Nothing to translate');
+      $('#tTitle').hidden = !$('#tTitle').textContent;
       const box = $('#tList'); box.innerHTML = '';
       st.lines.forEach((text, i) => {
         const el = lineBox(text);
