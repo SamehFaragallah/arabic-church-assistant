@@ -65,7 +65,7 @@
   function setStatus(s) { if (s !== statusText) { statusText = s; const el = $('#status'); el.textContent = s; el.title = s; } }
 
   // ================================================================ settings (kept by the server in settings.json)
-  const DEFAULTS = { listenLang: 'auto', autoShow: false, catchQuotes: true, autoShowQuotes: false, quoteLive: true, navFollow: true, readAlong: true, readEnd: true, readLead: 1,
+  const DEFAULTS = { listenLang: 'auto', autoShow: false, catchQuotes: true, autoShowQuotes: false, quoteLive: true, navFollow: true, readAlong: true, readEnd: true, readLead: 1, songFollow: false,
     cardOnly: [], tashkeel: true, videoDetect: true, videoAutoPlay: true, videoPlayOnce: true, englishVersion: 'kjv', englishForEnglish: true, showEnglish: false,
     apiBibleAbbr: '', inputKind: 'mic', micName: '', speakerName: '' };
   let settings = Object.assign({}, DEFAULTS);
@@ -1190,7 +1190,7 @@
     $('#imageControls').hidden = !isImage;
     $('#lyricsControls').hidden = !isLyrics;
     lyOnScreen = isLyrics ? s.song : null;
-    if (isLyrics) $('#lyWhere').textContent = `Slide ${s.song.slide + 1} of ${s.song.total}. ← → move between slides; the slide being sung is followed when it is heard.`;
+    if (isLyrics) lyWhereText();
     if (lySel) renderSongSlides();
     imgOnScreen = isImage ? s.image : null;
     if (isImage && imgSel === s.image.name && !imgDragging) { Object.assign(img, { zoom: s.image.zoom, x: s.image.x, y: s.image.y }); drawFrame(); }
@@ -1416,7 +1416,7 @@
   // ================================================================ wiring
   const LANG_NAME = { auto: 'Arabic + English', ar: 'Arabic', en: 'English' };
   const LANG_SHORT = { auto: 'AR+EN', ar: 'AR', en: 'EN' };
-  const AUTO_BOXES = ['#autoShow', '#autoShowQuotes', '#quoteToggle', '#readAlong', '#videoAutoPlay'];
+  const AUTO_BOXES = ['#autoShow', '#autoShowQuotes', '#quoteToggle', '#readAlong', '#songFollow', '#videoAutoPlay'];
   function syncControls() {
     const lang = settings.listenLang || 'auto';
     document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
@@ -1427,6 +1427,7 @@
     $('#autoShowQuotes').checked = !!settings.autoShowQuotes;
     $('#quoteToggle').checked = !!settings.catchQuotes;
     $('#readAlong').checked = settings.readAlong !== false;
+    $('#songFollow').checked = !!settings.songFollow;
     $('#holdToggle').checked = hold;
     $('#videoDetect').checked = settings.videoDetect !== false;
     $('#videoAutoPlay').checked = !!settings.videoAutoPlay;
@@ -1825,6 +1826,12 @@
     api.post('/api/lyrics/show', { id: song.id, title: song.title, slide: i, total: slides.length, lines: sl.lines, tag: sl.chorus ? 'القرار' : '', why: why || 'operator' })
       .catch(e => banner(esc(e.message), 'error', 'lyrics', 5000));
   }
+  // where the song on the screen is, under its controls (and whether the slide being sung is followed)
+  function lyWhereText() {
+    if (!lyOnScreen) return;
+    $('#lyWhere').textContent = `Slide ${lyOnScreen.slide + 1} of ${lyOnScreen.total}. ← → move between slides` +
+      (settings.songFollow ? '; the slide being sung is followed when it is heard.' : '.');
+  }
   function stepSlide(d) {
     const s = lyOnScreen && lyrics && lyrics.byId.get(lyOnScreen.id);
     if (!s) return;
@@ -1834,7 +1841,8 @@
   }
   // A song's words heard (VE.SongLines: the sentences of the last 20 seconds together, as a line is often sung or said in
   // pieces, with pauses between them): its card, with its words and its video. While its words are up, the screen follows
-  // the slide being sung.
+  // the slide being sung, when Automatic → Follow the song is on (off unless turned on, since 3.4.16: on 4 Dec it kept
+  // going to the wrong slide, the user saw; the slides then move with ← → or a click).
   // seg, found: the sentence's number and the verse cards made at its end (see handleFinal); quoted: its words were a verse
   // found or shown a moment ago, so no card came of them (1 Dec: John 3:16 read while it was on the screen made a song card)
   function lyricsHeard(text, seg, found, quoted) {
@@ -1850,7 +1858,7 @@
     if (!s) return;
     if (lyOnScreen && lyOnScreen.id === s.id) {          // its words are up: on to the slide being sung
       if (director) director.songHeard();                // (it is still being sung: verses stay cards meanwhile)
-      if (hold) return;
+      if (hold || !settings.songFollow) return;
       const slides = songSlides(s), cur = lyOnScreen.slide;
       if (slides[cur] && slides[cur].src === hit.slide) return;
       const after = slides.findIndex((sl, i) => i > cur && sl.src === hit.slide);
@@ -2113,6 +2121,7 @@
     $('#autoShowQuotes').onchange = e => { saveSettings({ autoShowQuotes: e.target.checked }); updateAutoCount(); };
     $('#quoteToggle').onchange = e => { saveSettings({ catchQuotes: e.target.checked }); if (detector) detector.opts.quotes = e.target.checked; updateAutoCount(); };
     $('#readAlong').onchange = e => { saveSettings({ readAlong: e.target.checked }); updateAutoCount(); };
+    $('#songFollow').onchange = e => { saveSettings({ songFollow: e.target.checked }); updateAutoCount(); lyWhereText(); };
     $('#holdToggle').onchange = e => setHold(e.target.checked);
     $('#backBtn').onclick = goBack;
     $('#displayBtn').onclick = toggleDisplay;

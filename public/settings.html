@@ -347,6 +347,13 @@
         </div>
       </div>
       <div class="row">
+        <div class="k">Follow the song<small>A song's words from the song list</small></div>
+        <div>
+          <label class="toggle"><input type="checkbox" id="songFollow"><span class="track"><span class="thumb"></span></span><span>Show the slide being sung</span></label>
+          <div class="note">While a song's words are on the screen. Off by default: the slides move with ← → or a click.</div>
+        </div>
+      </div>
+      <div class="row">
         <div class="k">Catch quotes<small>Verses quoted without a reference</small></div>
         <div><label class="toggle"><input type="checkbox" id="catchQuotes"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
       </div>
@@ -624,7 +631,7 @@
   $('#transition').addEventListener('click', e => { if (e.target.closest('[data-v]')) setTimeout(replay, 60); });
   $('#preview').addEventListener('load', () => $('#preview').contentWindow.postMessage({ vfSettings: s }, location.origin));
   const TOGGLES = ['autoShow', 'autoShowQuotes', 'quoteLive', 'catchQuotes', 'speechHints', 'showEnglish', 'tashkeel', 'videoDetect', 'videoAutoPlay', 'videoPlayOnce', 'englishForEnglish',
-    'navFollow', 'readAlong', 'readEnd', 'recordService', 'sendReports', 'autoUpdate', 'displayAutoOpen', 'showReference'];
+    'navFollow', 'readAlong', 'readEnd', 'songFollow', 'recordService', 'sendReports', 'autoUpdate', 'displayAutoOpen', 'showReference'];
   for (const k of TOGGLES) $('#' + k).onchange = e => set(k, e.target.checked);
   // updates from GitHub (updater.js): where it stands, Check now, Restart now
   let updPoll = null;

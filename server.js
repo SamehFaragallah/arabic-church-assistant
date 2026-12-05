@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.15';
+const VERSION = '3.4.16';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -218,6 +218,7 @@ const DEFAULT_SETTINGS = {
   readAlong: true,            // the pastor reads on into the next verse: the screen follows
   readEnd: true,              // … and in a reading, the next verse goes up as the last words of the one on screen are said
   readLead: 1,                // … this many seconds before its end (0: at its last word)
+  songFollow: false,          // a song's words on the screen: the slide being sung goes up (off: the slides move by hand)
   catchQuotes: true,
   cardOnly: [],               // verses ("book:chapter:verse") that quoted words never put on screen by themselves
   // the record of each service
@@ -412,6 +413,9 @@ function setScreen(next, why) {
   // do not keep every step of that)
   if ((next.type === 'image' && screen.type === 'image' && screen.image.name === next.image.name) ||
       (next.type === 'lyrics' && screen.type === 'lyrics' && screen.song.id === next.song.id)) {
+    // (a song's slide moving on is in the log, with what moved it: 'sung' when its words were heard, so a service shows
+    // where the following went; since 3.4.16)
+    if (next.type === 'lyrics' && next.song.slide !== screen.song.slide) logLine('screen', `song: ${next.song.title}, slide ${next.song.slide + 1} of ${next.song.total}  (${why || 'operator'})`);
     screen = Object.assign({}, next, { at: Date.now() });
     return broadcast('screen', screen);
   }
@@ -2118,7 +2122,7 @@ function phoneAnswer(a) {
 // The switches of what goes on the screen by itself (the console's Automatic menu and Settings → Detection), as the log
 // names them: written when the app starts and whenever one is turned.
 const AUTO_SWITCHES = { autoShow: 'References', autoShowQuotes: 'Clear quotes', catchQuotes: 'Look for quotes', quoteLive: 'Quotes while still being said',
-  readAlong: 'Follow the reading', navFollow: 'Spoken next verse', videoAutoPlay: 'Announced hymns', videoDetect: 'Hymn titles noticed' };
+  readAlong: 'Follow the reading', navFollow: 'Spoken next verse', songFollow: 'Follow the song', videoAutoPlay: 'Announced hymns', videoDetect: 'Hymn titles noticed' };
 const autoSwitchesLine = () => Object.entries(AUTO_SWITCHES).map(([k, n]) => `${n} ${settings[k] ? 'on' : 'off'}`).join(', ');
 const LYRICS_FILE = path.join(DATA, 'lyrics.json');
 const LYRICS_INFO = path.join(DATA, 'lyrics-info.json');
