@@ -65,7 +65,7 @@
   function setStatus(s) { if (s !== statusText) { statusText = s; const el = $('#status'); el.textContent = s; el.title = s; } }
 
   // ================================================================ settings (kept by the server in settings.json)
-  const DEFAULTS = { listenLang: 'auto', autoShow: false, catchQuotes: true, autoShowQuotes: false, quoteLive: true, navFollow: true, readAlong: true, readEnd: true, readLead: 1, songFollow: false,
+  const DEFAULTS = { listenLang: 'auto', autoShow: false, catchQuotes: true, autoShowQuotes: false, quoteLive: true, navFollow: true, readAlong: true, readEnd: true, readLead: 1, songFollow: false, songEarly: 1,
     cardOnly: [], tashkeel: true, videoDetect: true, videoAutoPlay: true, videoPlayOnce: true, englishVersion: 'kjv', englishForEnglish: true, showEnglish: false,
     apiBibleAbbr: '', inputKind: 'mic', micName: '', speakerName: '' };
   let settings = Object.assign({}, DEFAULTS);
@@ -244,6 +244,7 @@
     if (!director || !text) return;
     cardSeg = seg;
     try { director.interim(text, seg); } finally { cardSeg = null; }
+    songWords(text);
   }
   // (a screen that moved on at the end of a verse goes back when nothing follows: the rules look once a second)
   setInterval(() => { if (director) director.tick(); }, 1000);
@@ -1190,6 +1191,7 @@
     $('#imageControls').hidden = !isImage;
     $('#lyricsControls').hidden = !isLyrics;
     lyOnScreen = isLyrics ? s.song : null;
+    clockScreen(isLyrics ? s.song : null);
     if (isLyrics) lyWhereText();
     if (lySel) renderSongSlides();
     imgOnScreen = isImage ? s.image : null;
@@ -1428,6 +1430,9 @@
     $('#quoteToggle').checked = !!settings.catchQuotes;
     $('#readAlong').checked = settings.readAlong !== false;
     $('#songFollow').checked = !!settings.songFollow;
+    if (document.activeElement !== $('#songEarly')) $('#songEarly').value = settings.songEarly != null ? settings.songEarly : 1;
+    $('#songEarlyVal').textContent = earlyText($('#songEarly').value);
+    $('#songEarlyRow').classList.toggle('off', !settings.songFollow);
     $('#holdToggle').checked = hold;
     $('#videoDetect').checked = settings.videoDetect !== false;
     $('#videoAutoPlay').checked = !!settings.videoAutoPlay;
@@ -1448,7 +1453,7 @@
       if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
     });
     for (const v of VIEWS) $('#view' + v[0].toUpperCase() + v.slice(1)).hidden = v !== name;
-    if (name === 'live') { liveNew = 0; $('#liveBadge').textContent = ''; }
+    if (name === 'live') { liveNew = 0; $('#liveBadge').textContent = ''; clearPeeks(); }
     if (name === 'bible') renderPicker();
     if (name === 'plan') renderPlan();
     if (name === 'history') loadHistory();
@@ -1457,6 +1462,65 @@
     if (name === 'lyrics' && lyrics && !$('#lyResults').children.length) renderLyrics();
   }
   const selectTab = selectView;          // (the names the rest of this file uses)
+  // A card found while another view is open (the user, 5 Dec: looking for a song in Lyrics, the right one was found in
+  // Live but not seen): a copy of it at the bottom right, sliding in from the right, wherever one is in the app. Its
+  // button does what the card's own does (show the verse, put the song's slides up, play the hymn); Live opens the card.
+  // Three at most; each goes after 15 s (not while the mouse is on it), or when Live is opened.
+  function peekCard(el) {
+    el._peeked = true;
+    const box = $('#peeks');
+    if (!box || view === 'live') return;
+    const q = s => el.querySelector(s);
+    const title = (q('.so-title') || q('.card-label') || q('.vc-title') || q('.so-opt:not([hidden]) .so-name') || q('.card-note') || {}).textContent || '';
+    if (!title.trim()) return;
+    const p = document.createElement('div');
+    p.className = 'peek';
+    p.setAttribute('role', 'status');
+    const top = document.createElement('div');
+    top.className = 'peek-top';
+    const badge = q('.badge') ? q('.badge').cloneNode(true) : Object.assign(document.createElement('span'), { className: 'badge', textContent: 'Found' });
+    const x = document.createElement('button');
+    x.className = 'x'; x.title = 'Dismiss'; x.setAttribute('aria-label', 'Dismiss'); x.textContent = '×';
+    top.append(badge, x);
+    const h = document.createElement('div');
+    h.className = 'peek-title'; h.dir = 'auto'; h.textContent = title.trim();
+    p.append(top, h);
+    const subText = ((q('.card-text') || q('.so-heard') || q('.card-note') || {}).textContent || '').trim();
+    if (subText) {
+      const sub = document.createElement('div');
+      sub.className = 'peek-sub';
+      sub.dir = q('.card-text') ? 'rtl' : 'auto';
+      sub.textContent = subText.length > 160 ? subText.slice(0, 160) + '…' : subText;
+      p.appendChild(sub);
+    }
+    const btns = document.createElement('div');
+    btns.className = 'peek-btns';
+    const act = q('.so-opt:not([hidden]) .so-show') || q('.btn-show') || q('.btn-play');
+    if (act) {
+      const b = document.createElement('button');
+      b.className = 'btn btn-small btn-primary';
+      b.textContent = act.classList.contains('so-show') ? 'Show the slides' : q('.btn-play') && !q('.btn-show') ? 'Play' : 'Show';
+      b.onclick = () => { act.click(); gone(); };
+      btns.appendChild(b);
+    }
+    const live = document.createElement('button');
+    live.className = 'btn btn-small';
+    live.textContent = 'Open in Live';
+    live.onclick = () => { selectView('live'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 4000); };
+    btns.appendChild(live);
+    p.appendChild(btns);
+    let timer = null;
+    function gone() { clearTimeout(timer); if (p.classList.contains('out')) return; p.classList.add('out'); setTimeout(() => p.remove(), 320); }
+    const wait = () => { clearTimeout(timer); timer = setTimeout(gone, 15000); };
+    p.onmouseenter = () => clearTimeout(timer);
+    p.onmouseleave = wait;
+    x.onclick = gone;
+    box.appendChild(p);
+    wait();
+    const all = [...box.querySelectorAll('.peek:not(.out)')];
+    for (const old of all.slice(0, Math.max(0, all.length - 3))) old.querySelector('.x').click();
+  }
+  function clearPeeks() { document.querySelectorAll('#peeks .peek').forEach(p => p.remove()); }
   // the menus under the top bar's buttons: one open at a time, closed by a click elsewhere or Esc
   function wireMenus() {
     const pairs = [['#inputBtn', '#inputMenu'], ['#autoBtn', '#autoMenu']];
@@ -1692,6 +1756,40 @@
   // listened for: a song whose words are heard gets a card in Live, with its words and its video (YouTube: its name and
   // «كلمه ولحن»); while its words are up, the screen follows the slide being sung.
   let lyrics = null, lyIndex = null, songLines = null, lySel = null, lyOnScreen = null;
+  // The song clock (VE.SongClock): with Follow the song on, a song's slides go on in time with the singing, from the words
+  // still being said and the band heard playing (the engine's music meter, twice a second), the next slide
+  // settings.songEarly seconds before its first words are sung (Automatic menu and Settings → Detection).
+  const songClock = new VE.SongClock();
+  let clockMove = null, musicLevel = null;
+  // the screen's song changed: a song went up, a slide was moved (by the clock, the words heard, or the arrows), or it went
+  function clockScreen(song) {
+    const now = Date.now() / 1000;
+    if (!song || !lyrics || !lyrics.byId.get(song.id)) { if (songClock.id != null) songClock.stop(); clockMove = null; return; }
+    const by = clockMove && clockMove.id === song.id && clockMove.slide === song.slide && now - clockMove.t < 5 ? clockMove.why : 'operator';
+    clockMove = null;
+    if (songClock.id !== song.id) songClock.start(song.id, songSlides(lyrics.byId.get(song.id)), song.slide, now);
+    else songClock.moved(song.slide, now, by === 'music' ? 'clock' : by);
+  }
+  // a slide put up by Follow the song (why: 'music' when the clock moved it on, 'sung' / 'back' when words heard did)
+  function clockShow(s, slides, i, why) {
+    clockMove = { id: s.id, slide: i, why, t: Date.now() / 1000 };
+    showSlide(Object.assign({}, s, { slides }), i, why === 'music' ? 'song-clock' : 'sung');
+  }
+  // the slider's words: how long before (or after) the next slide's first words are sung it goes up
+  function earlyText(v) { v = +v; return v > 0 ? v + ' s before' : v < 0 ? -v + ' s after' : 'as it is sung'; }
+  function clockOn() { return settings.songFollow && !hold && lyOnScreen && lyrics && songClock.id === lyOnScreen.id; }
+  function songWords(text) {
+    if (!lyOnScreen || songClock.id !== lyOnScreen.id) return;
+    const r = songClock.words(text, Date.now() / 1000);   // (heard also with Follow off: the clock knows the pace when it is turned on)
+    if (r && clockOn()) { const s = lyrics.byId.get(lyOnScreen.id); clockShow(s, songSlides(s), r.to, r.why); }
+  }
+  setInterval(() => {
+    Object.assign(songClock.opts, VE.SongClock.tuning(speech.model));   // (how the words of the service in use come)
+    songClock.opts.early = settings.songEarly != null ? Math.max(-2, Math.min(4, +settings.songEarly || 0)) : 1;
+    if (!clockOn()) return;
+    const r = songClock.tick(Date.now() / 1000);
+    if (r) { const s = lyrics.byId.get(lyOnScreen.id); clockShow(s, songSlides(s), r.to, r.why); }
+  }, 250);
   const lyCarded = new Map();                 // song id -> when it last got a card (one card in ten minutes)
   const arDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   const noRep = l => l.replace(/ ×\d+$/, '');
@@ -1723,6 +1821,7 @@
     await fi.buildFrom(list, 4000);
     lyIndex = fi;
     songLines = new VE.SongLines(fi, lyrics.songs.map(s => s.title));
+    setTimeout(() => { try { if (lyrics) lyFuzzyIndex(); } catch { /* made when first needed */ } }, 4000);   // (the search's word list, ahead of time)
   }
   // A song's slides in the order they are sung, by the rule of Tasbe7na's own app (its main.dart.js, 29 November 2026):
   // the chorus again after each verse; a newer chorus takes the older one's place; after a bridge or an "other" part (an
@@ -1770,8 +1869,11 @@
       const seen = new Set(byName.map(s => s.id)), byWords = [];
       if (f.length >= 3) for (const s of lyrics.songs) { if (!seen.has(s.id) && lyText(s).includes(f)) { byWords.push(s); if (byWords.length >= 150) break; } }
       list = byName.concat(byWords).slice(0, 220);
-      sum.textContent = list.length ? `${byName.length} with «${q}» in the name` + (byWords.length ? `, ${byWords.length}${byWords.length >= 150 ? '+' : ''} in the words` : '')
-        : `No song has «${q}» in its name or words.`;
+      // spelt otherwise (a letter missed, swapped or wrong, «هعدي» for «هاعدي»): the songs with words near the ones typed
+      const close = list.length < 12 ? lyFuzzy(q, new Set(list.map(s => s.id))) : [];
+      sum.textContent = (list.length ? `${byName.length} with «${q}» in the name` + (byWords.length ? `, ${byWords.length}${byWords.length >= 150 ? '+' : ''} in the words` : '')
+        : `No song has «${q}» just as typed`) + (close.length ? `${list.length ? ';' : ':'} ${close.length} close to it${list.length ? ' below' : ''}` : list.length ? '' : ' in its name or words.');
+      list = list.concat(close);
     }
     for (const s of list) {
       const b = document.createElement('button');
@@ -1783,6 +1885,66 @@
       b.onclick = () => chooseSong(s);
       box.appendChild(b);
     }
+  }
+  // The song search, forgiving spelling: every word of the songs' names and words (made soft: ة ه, ى ي, the hamzas …)
+  // once, the first time it is needed; the words typed against them, a letter or two different (by their length), the
+  // last one also as the start of a word (still being typed). A song needs most of the words typed; its name counts more.
+  let lyVocab = null;
+  function lyFuzzyIndex() {
+    if (lyVocab && lyVocab.songs === lyrics.songs) return lyVocab;
+    const ids = new Map(), words = [], post = [];
+    lyrics.songs.forEach((s, si) => {
+      const add = (text, title) => {
+        for (const w of new Set(VE.qtokens(text).map(VE.soft))) {
+          if (w.length < 2) continue;
+          let k = ids.get(w);
+          if (k == null) { k = words.length; ids.set(w, k); words.push(w); post.push([]); }
+          post[k].push(si * 2 + (title ? 1 : 0));
+        }
+      };
+      add(s.title, true);
+      add(lyText(s), false);
+    });
+    return (lyVocab = { songs: lyrics.songs, words, post });
+  }
+  // the edits between a and b, or -1 when more than max
+  function levMax(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return -1;
+    let pp = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let low = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (pp && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);   // two letters swapped
+        if (cur[j] < low) low = cur[j];
+      }
+      if (low > max) return -1;
+      pp = prev; prev = cur;
+    }
+    return prev[b.length] <= max ? prev[b.length] : -1;
+  }
+  function lyFuzzy(q, skip) {
+    const qt = VE.qtokens(q).map(VE.soft).filter(w => w.length >= 2);
+    if (!qt.length || !lyrics) return [];
+    const ix = lyFuzzyIndex(), score = new Map();
+    qt.forEach((t, ti) => {
+      const best = new Map(), last = ti === qt.length - 1, max = t.length >= 7 ? 2 : t.length >= 3 ? 1 : 0;
+      for (let k = 0; k < ix.words.length; k++) {
+        const w = ix.words[k];
+        let sim = 0;
+        if (w === t) sim = 1;
+        else if (max) { const d = levMax(t, w, max); if (d > 0) sim = 1 - d / Math.max(t.length, w.length); }
+        if (!sim && last && t.length >= 3 && w.length > t.length && w.startsWith(t)) sim = 0.8;
+        if (sim < 0.6) continue;
+        for (const p of ix.post[k]) { const si = p >> 1, x = sim * (p & 1 ? 1.5 : 1); if (!(best.get(si) >= x)) best.set(si, x); }
+      }
+      for (const [si, x] of best) { const o = score.get(si) || [0, 0]; o[0] += x; o[1]++; score.set(si, o); }
+    });
+    const need = Math.max(1, Math.ceil(qt.length * 0.6));
+    return [...score].filter(([si, o]) => o[1] >= need && !skip.has(lyrics.songs[si].id))
+      .sort((a, b) => b[1][1] - a[1][1] || b[1][0] - a[1][0] || lyrics.songs[a[0]].title.length - lyrics.songs[b[0]].title.length)
+      .slice(0, 40).map(([si]) => lyrics.songs[si]);
   }
   function chooseSong(s) {
     lySel = Object.assign({}, s, { slides: songSlides(s) });
@@ -1832,12 +1994,13 @@
     $('#lyWhere').textContent = `Slide ${lyOnScreen.slide + 1} of ${lyOnScreen.total}. ← → move between slides` +
       (settings.songFollow ? '; the slide being sung is followed when it is heard.' : '.');
   }
-  function stepSlide(d) {
+  function stepSlide(d, by) {
     const s = lyOnScreen && lyrics && lyrics.byId.get(lyOnScreen.id);
-    if (!s) return;
+    if (!s) return false;
     const slides = lySel && lySel.id === s.id ? lySel.slides : songSlides(s);
     const i = Math.max(0, Math.min(slides.length - 1, lyOnScreen.slide + d));
-    if (i !== lyOnScreen.slide) showSlide(Object.assign({}, s, { slides }), i, 'arrows');
+    if (i !== lyOnScreen.slide) showSlide(Object.assign({}, s, { slides }), i, by || 'arrows');
+    return true;
   }
   // A song's words heard (VE.SongLines: the sentences of the last 20 seconds together, as a line is often sung or said in
   // pieces, with pauses between them): its card, with its words and its video. While its words are up, the screen follows
@@ -1866,14 +2029,11 @@
         // On to the slide being sung: the slide up stays while it fits nearly as well (a line two slides share, the
         // chorus said again); else the slide it is from that comes next in the order sung (a chorus is sung after each
         // verse: the one after this verse, not the first), else the one before.
+        // (VE.SongClock.followTo: with the song clock, the sentence ends seconds after its first words, so the slide
+        // just left by time or by its first words heard is not gone back to)
         const s = lyrics.songs[up], slides = songSlides(s), cur = lyOnScreen.slide;
-        const near = fits.filter(f => f.score >= fits[0].score * 0.85);
-        if (slides[cur] && near.some(f => f.src === slides[cur].src)) return;
-        const go = new Set(near.filter(f => f.move).map(f => f.src));
-        if (!go.size) return;
-        const after = slides.findIndex((sl, i) => i > cur && go.has(sl.src));
-        const to = after >= 0 ? after : slides.findIndex(sl => go.has(sl.src));
-        if (to >= 0) showSlide(Object.assign({}, s, { slides }), to, 'sung');
+        const to = VE.SongClock.followTo(fits, slides, cur, songClock.id === s.id ? songClock : null, Date.now() / 1000);
+        if (to != null && to !== cur) clockShow(s, slides, to, 'sung');
         return;
       }
     }
@@ -2139,7 +2299,9 @@
     $('#autoShowQuotes').onchange = e => { saveSettings({ autoShowQuotes: e.target.checked }); updateAutoCount(); };
     $('#quoteToggle').onchange = e => { saveSettings({ catchQuotes: e.target.checked }); if (detector) detector.opts.quotes = e.target.checked; updateAutoCount(); };
     $('#readAlong').onchange = e => { saveSettings({ readAlong: e.target.checked }); updateAutoCount(); };
-    $('#songFollow').onchange = e => { saveSettings({ songFollow: e.target.checked }); updateAutoCount(); lyWhereText(); };
+    $('#songFollow').onchange = e => { saveSettings({ songFollow: e.target.checked }); updateAutoCount(); lyWhereText(); $('#songEarlyRow').classList.toggle('off', !e.target.checked); };
+    $('#songEarly').oninput = e => { $('#songEarlyVal').textContent = earlyText(e.target.value); };
+    $('#songEarly').onchange = e => saveSettings({ songEarly: parseFloat(e.target.value) });
     $('#holdToggle').onchange = e => setHold(e.target.checked);
     $('#backBtn').onclick = goBack;
     $('#displayBtn').onclick = toggleDisplay;
@@ -2160,6 +2322,7 @@
       let n = 0;
       for (const m of ms) for (const x of m.addedNodes) if (x.nodeType === 1 && x.classList.contains('card')) n++;
       if (n) { liveNew += n; $('#liveBadge').textContent = String(liveNew); }
+      for (const m of ms) for (const x of m.addedNodes) if (x.nodeType === 1 && x.classList.contains('card') && !x._peeked) peekCard(x);
     }).observe(cardsEl, { childList: true });
     document.querySelectorAll('#hymnScope button').forEach(b => { b.onclick = () => setHymnScope(b.dataset.scope); });
     $('#hymnListsBtn').onclick = () => {
@@ -2329,6 +2492,7 @@
     es.addEventListener('speech', e => onSpeech(JSON.parse(e.data)));
     es.addEventListener('devices', e => { devices = JSON.parse(e.data) || devices; refreshInputs(); });
     es.addEventListener('level', e => { level = JSON.parse(e.data); });
+    es.addEventListener('music', e => { musicLevel = JSON.parse(e.data); songClock.music(musicLevel, Date.now() / 1000); });
     es.addEventListener('file', e => onFile(JSON.parse(e.data)));
     es.addEventListener('speech-warn', e => banner(esc(JSON.parse(e.data).message), 'info', 'warn', 10000));
     // (listening stopped when the PC went to sleep: said until it is turned on again)
@@ -2351,7 +2515,7 @@
     es.addEventListener('voice-command', e => runVoiceCommand(JSON.parse(e.data)));
     es.addEventListener('remote', e => {
       const d = JSON.parse(e.data), a = d.action;
-      if (a === 'next') step(1, 'phone'); else if (a === 'prev') step(-1, 'phone'); else if (a === 'show-latest') showNewest('phone'); else if (a === 'plan-next') $('#planNext').click();
+      if (a === 'next' || a === 'prev') { if (lyOnScreen) stepSlide(a === 'next' ? 1 : -1, 'phone'); else step(a === 'next' ? 1 : -1, 'phone'); }   // (a song up: its slides) else if (a === 'show-latest') showNewest('phone'); else if (a === 'plan-next') $('#planNext').click();
       else if (a === 'plan-go') runPlanItem(d.index);                                       // tapped in the phone's plan list
       else if (a === 'show-ref' && bible && bible.valid(d.book, d.chapter, d.verse)) {   // picked in the phone's Bible tab
         const r = { book: d.book, chapter: d.chapter, verse: d.verse, verseEnd: d.verseEnd && bible.valid(d.book, d.chapter, d.verseEnd) ? d.verseEnd : null };

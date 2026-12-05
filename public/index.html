@@ -89,6 +89,7 @@
       <label class="check"><input type="checkbox" id="quoteToggle"><span><b>Look for quotes</b><small>Verses quoted without a reference are found and listed</small></span></label>
       <label class="check"><input type="checkbox" id="readAlong"><span><b>Follow the reading</b><small>The next verse goes up as it is read</small></span></label>
       <label class="check"><input type="checkbox" id="songFollow"><span><b>Follow the song</b><small>With a song's words up, the slide being sung goes up</small></span></label>
+      <div class="menu-range" id="songEarlyRow"><span>Next slide</span><input type="range" id="songEarly" min="-2" max="4" step="0.5" aria-label="How early the next slide goes up"><b id="songEarlyVal"></b></div>
       <label class="check"><input type="checkbox" id="videoAutoPlay"><span><b>Announced hymns</b><small>A hymn from our playlists plays when it is announced</small></span></label>
       <div class="menu-foot"><kbd>H</kbd> Hold stops all of these until it is turned off.</div>
     </div>
@@ -430,6 +431,7 @@
 
 <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.aac,.ogg,.webm,.mkv,.mov,.wma" hidden>
 
+<div id="peeks" class="peeks" aria-live="polite"></div>
 <template id="songCardTpl">
   <article class="card song-card">
     <div class="card-top">

@@ -2294,6 +2294,305 @@
     reset() { this.win = []; }
   }
 
+  // A song's words on the screen, moved on in time with the singing and the music (Automatic → Follow the song, with the
+  // lines the console hears: VE.SongLines.follow). The user (5 Dec 2026): most of a song's lyrics are sung twice; the
+  // singer sometimes does not sing them (the people sing, the band plays the part); the slides should still go on when
+  // the part is over, better than the person at the computer, with a slider for how early.
+  // 4 Dec, five songs moved by hand, against the time each slide's first words were really sung (Soniox's file API):
+  // the operator moved 1.2 s before them (middle), within a second of that 22 times in 40, more than 5 s off 5 times. The
+  // words still being said reach the app 1.2 s after each word ends (0.9-1.3 s), the finished sentence many seconds
+  // later: too late for the screen. A slide of a song takes as long as the same slide did before (a chorus, a stanza to
+  // the same tune) and its lines keep a steady pace; a stanza with no «×2» in its words is often sung twice all the same.
+  // So: each line heard says when it began (its arrival, less the delay and the words before); the slide's end is due
+  // when the slide's own pace (or the same slide's time before) says; the next slide goes up 'early' seconds before
+  // that, also when no words come, for as long as music is heard (the engine's music meter) or the song was heard a
+  // moment ago, and for 'maxQuiet' slides at most with no line of the song heard. The next slide's first words heard
+  // move it at once; the slide before begun again just after time moved it on brings that slide back.
+  // A word of a song's line or of the singing, as the clock compares them: without «و» in front (Google often drops it,
+  // or the singer does: «انت وعدت» for «وإنت وعدت» and «لانك» for «ولأنك», 4 Dec heard again through Google on 5 Dec;
+  // the clock took the line for the slide's first and went on 11 s early)
+  const clockTok = w => soft(w.length > 2 && w[0] === 'و' ? w.slice(1) : w);
+  class SongClock {
+    constructor(opts) {
+      this.opts = Object.assign({
+        early: 1,            // s before the next slide's first words are sung that it goes up (the slider; below 0: after)
+        lat: 0.7,            // s a word's arrival among the words still being said is after its end, as the line's time is
+                             // worked out (4 Dec: 1.2 s for whole words; the newest is often half a word)
+        word: 0.45,          // s a word takes, until the song's pace is known
+        opLead: 1.2,         // s the person at the computer moves a slide before its words are sung
+        dwell: 4,            // s a slide stays up at least, moved by this
+        minLine: 1.2, maxLine: 9,   // s a line takes, at least and at most
+        musicHold: 4,        // s without music after which the slides stop moving by themselves
+        heardHold: 8,        // s a line heard keeps them moving (singing with no band)
+        maxQuiet: 1,         // slides moved by time alone, no line of the song heard on them, before it waits (4 Dec: the
+                             // band played a while between two stanzas, and the clock went two slides ahead)
+        trust: 4,            // lines the line time must be measured over before it moves slides by time or places a line
+        lamQ: 0.5,           // where among the line times learnt the one used is (0.5: the middle; higher: a longer one)
+        lamCap: 1,           // the most lines one line time learnt counts for (see lambda)
+        passes: 2,           // times each slide of a song with no «×N» in its words is sung, until the song shows otherwise
+                             // (the user, 5 Dec: most lyrics are sung twice; 4 Dec, «دموعي في المخادع»: every slide twice,
+                             // and the clock, taking once, went on 10 to 26 s early)
+      }, opts || {});
+      this.reset();
+    }
+    reset() {
+      this.id = null; this.slides = []; this.toks = []; this.seqs = []; this.keys = []; this.marked = []; this.canon = [];
+      this.wordsAt = -1e9; this.prevState = null;
+      this.lams = []; this.durs = new Map(); this.passes = new Map(); this.starts = [];
+      this.musicAt = -1e9; this.heardAt = -1e9; this.quiet = 0;
+      this._slide(-1, null);
+      this.movedAt = -1e9; this.movedBy = null; this.next = null; this.from = -1;
+    }
+    // the slide up is now i, its singing taken to begin at s ({ t, seen }: seen when a line of it was heard)
+    _slide(i, s) { this.i = i; this.s = s; this.obs = []; this.last = null; this.pass = 0; this.end = null; }
+    // The order a slide's lines are sung in: «×N» at the end of a line sings the lines since the mark before it (or the
+    // start of the slide) N times; a slide with none, once. -> [line number, …]
+    static order(lines) {
+      const out = [];
+      let from = 0;
+      lines.forEach((l, j) => {
+        const m = / ×(\d+)\s*$/.exec(l);
+        if (!m && j < lines.length - 1) return;
+        const n = m ? Math.max(1, Math.min(4, parseInt(m[1], 10))) : 1;
+        for (let r = 0; r < n; r++) for (let k = from; k <= j; k++) out.push(k);
+        from = j + 1;
+      });
+      return out;
+    }
+    // How the words of the speech service in use (its model's name, the engine's) come, for opts: from the 4 Dec songs
+    // heard again, with Soniox's words of that evening and with Google's (5 Dec, a test copy), against when each slide's
+    // first words were really sung. Google sends a word while it is still being said, and a line's words in bursts: line
+    // times learnt from it come out short (on 4 Dec «أنا شاعر بيك», 8 s a line, was taken for 5.7 s and the slide went
+    // 15 s early), so a longer one is used, a slide's whole time counting for its lines (a slide that goes up too early
+    // hides the words being sung; one a moment late is moved on by its first words). Google's words with the settings
+    // for Soniox's: the slides 3 s from their mark (middle), 6 in 20 more than 5 s; with these, 1.1 s (4 in 20, 2 of
+    // them while the test copy stood still), and 1.0 s with none in 20 more in a second test.
+    static tuning(model) {
+      return /google/i.test(model || '') ? { lat: -0.8, lamQ: 0.75, lamCap: 8 } : { lat: 0.7, lamQ: 0.5, lamCap: 1 };
+    }
+    // a song went up (slides: [{ lines, chorus }], in the order sung), at slide i; now in seconds
+    start(id, slides, i, now) {
+      const same = this.id === id && this.slides.length === slides.length;
+      if (!same) {
+        this.reset();
+        this.id = id;
+        this.slides = slides;
+        this.toks = slides.map(sl => sl.lines.map(l => qtokens(String(l).replace(/ ×\d+\s*$/, '')).map(clockTok)));
+        this.seqs = slides.map(sl => SongClock.order(sl.lines));
+        this.marked = slides.map(sl => sl.lines.some(l => / ×\d+\s*$/.test(l)));
+        this.keys = slides.map(sl => sl.lines.map(l => normalize(String(l).replace(/ ×\d+\s*$/, ''))).join('/'));
+        this.canon = this.toks.map(ls => ls.map(lt => ls.findIndex(x => x.join(' ') === lt.join(' '))));
+      }
+      this.moved(i, now, 'start');
+    }
+    stop() { this.reset(); }
+    // how many times the slide is sung through: its words' «×N» make one; a stanza with none is sung as many times as the
+    // same slide was before, or the last of its kind (chorus, stanza), else once in a song with «×N» elsewhere (it says
+    // what is sung again) and 'passes' times in one with none
+    _passes(i) {
+      if (this.marked[i]) return 1;
+      return this.passes.get(this.keys[i]) || this.passes.get(this.slides[i].chorus ? 'c' : 'v') ||
+        (this.marked.some(Boolean) ? 1 : this.opts.passes);
+    }
+    // the slide up changed (by: 'clock' when this moved it on, 'sung' / 'back' when words heard did, else the person at
+    // the computer)
+    moved(i, now, by) {
+      if (this.id == null || i === this.i) return;
+      const before = this.i, heard = this.next && this.next.to === i ? this.next : null;
+      if (before >= 0 && this.obs.length && !this.marked[before]) {   // how many times it was sung through, kept
+        this.passes.set(this.keys[before], this.pass + 1);
+        this.passes.set(this.slides[before].chorus ? 'c' : 'v', this.pass + 1);
+      }
+      const keep = { i: before, s: this.s, obs: this.obs, last: this.last, pass: this.pass };
+      this.from = before; this.movedAt = now; this.movedBy = by; this.next = null;
+      if (by !== 'clock') this.quiet = 0;
+      if (by === 'back' && this.prevState && this.prevState.i === i) {   // sung once more: as it was, one more time through
+        const p = this.prevState;
+        this._slide(i, p.s); this.obs = p.obs; this.last = p.last; this.pass = p.pass + 1; this.prevState = null;
+        return;
+      }
+      this.prevState = keep;
+      // when its words begin, until a line of it is heard: when they were due (moved on by time), or a little after the
+      // person at the computer moved it
+      const due = by === 'clock' && this.end != null ? this.end : now + this.opts.opLead;
+      this._slide(i, { t: due, seen: false });
+      if (heard) this._heard(heard.j, heard.k, heard.t);
+    }
+    music(m, now) { if (m && m.music >= 0.5) this.musicAt = now; }
+    // the line time: of the last ones learnt, the middle ('lamQ'), each counted as often as the lines it was measured over,
+    // up to 'lamCap' (null: none yet)
+    lambda() {
+      if (!this.lams.length) return null;
+      const a = this.lams.slice(-12).sort((x, y) => x[0] - y[0]);
+      let left = a.reduce((s, x) => s + x[1], 0) * this.opts.lamQ;
+      for (const [v, w] of a) { left -= w; if (left <= 0) return v; }
+      return a[a.length - 1][0];
+    }
+    // how many lines the line time was measured over (the clock moves slides by time from 'trust' on)
+    _lamLines() { return this.lams.slice(-12).reduce((s, x) => s + x[1], 0); }
+    _learn(x, lines) { if (x >= this.opts.minLine && x <= this.opts.maxLine) { this.lams.push([x, Math.min(lines || 1, this.opts.lamCap)]); if (this.lams.length > 30) this.lams.shift(); } }
+    // the line of slide si the newest words are from -> { j, n, k, end, len } or null: of the lines with a run of words
+    // in order (3, or all of a shorter line) ending among the newest three words said, the one ending nearest the newest
+    // (end: where in w), then the longest; k: how many words after the line's first the newest word said is; alts: other
+    // lines the same words fit as well ({ j, k }; two lines can begin alike, «دا انا في الصليب ضربوني» and «دا انا في
+    // الصليب رفعوني»: which one it is, is left to where the singing is)
+    _line(si, w) {
+      let best = null, alts = [];
+      const canon = this.canon[si] || [];
+      (this.toks[si] || []).forEach((lt, j) => {
+        if (!lt.length) return;
+        const need = Math.min(3, lt.length);
+        for (let e = w.length - 1; e >= Math.max(0, w.length - 3); e--) {
+          let n = 0, kk = -1;
+          for (let k = lt.length - 1; k >= 0; k--) {
+            let r = 0;
+            while (r <= e && r <= k && quoteEq(w[e - r], lt[k - r])) r++;
+            if (r > n) { n = r; kk = k; }
+          }
+          if (n < need) continue;
+          const c = { j, n, k: kk + (w.length - 1 - e), end: e, len: lt.length };
+          if (!best || c.end > best.end || (c.end === best.end && c.n > best.n)) { best = c; alts = []; }
+          else if (c.end === best.end && c.n === best.n && canon[j] !== canon[best.j] && !alts.some(a => canon[a.j] === canon[j])) alts.push({ j, k: c.k });
+          break;
+        }
+      });
+      if (best) best.alts = alts;
+      return best;
+    }
+    // when line j of slide si began to be sung, heard now with its word k the newest
+    _began(si, j, k, now) {
+      const lam = this.lambda(), len = ((this.toks[si] || [])[j] || []).length || 1;
+      return now - this.opts.lat - (k + 1) * (lam ? Math.min(lam / len, 0.8) : this.opts.word);
+    }
+    // Words being said (the newest of the sentence still being heard), now in seconds. -> { to, why } when the slide
+    // should change now ('sung': the next slide's first words; 'back': the slide before begun again just after time moved
+    // it on), else null
+    words(text, now) {
+      if (this.i < 0) return null;
+      const w = qtokens(text || '').map(clockTok).slice(-8);
+      if (w.length < 2) return null;
+      const i = this.i, cur = this._line(i, w), nxt = i + 1 < this.slides.length ? this._line(i + 1, w) : null;
+      // the next slide's first or second line (a slide is sung from its start; a line both slides have, as a chorus
+      // after a verse that ends like it, stays with the slide up), once the slide up has been up a moment
+      if (nxt && nxt.j <= 1 && nxt.n >= Math.min(3, nxt.len) && (!cur || nxt.end > cur.end || (nxt.end === cur.end && nxt.n > cur.n)) && now - this.movedAt >= this.opts.dwell) {
+        this.next = { to: i + 1, j: nxt.j, k: nxt.k, t: now };
+        return { to: i + 1, why: 'sung' };
+      }
+      if (cur || nxt) this.wordsAt = now;
+      // moved on by time, and a line of the slide before is sung after the move: it is being sung once more
+      if (!this.obs.length && i > 0) {
+        const prv = this._line(i - 1, w);
+        if (prv && prv.n >= 3 && this._began(i - 1, prv.j, prv.k, now) > this.movedAt - (this.seqs[i - 1][0] === prv.j ? 3 : -0.3) && (!cur || prv.end > cur.end || (prv.end === cur.end && prv.n > cur.n))) {
+          this.wordsAt = now;
+          if (this.movedBy === 'clock' && this.from === i - 1 && now - this.movedAt < 12) return { to: i - 1, why: 'back' };
+        }
+      }
+      if (!cur) return null;
+      this._heard(cur.j, cur.k, now, cur.alts);
+      return null;
+    }
+    // line j of the slide up heard (its word k the newest, now); alts: other lines the words fit as well ({ j, k })
+    _heard(j, k, now, alts) {
+      const i = this.i, seq = this.seqs[i], L = seq.length;
+      const prev = this.obs[this.obs.length - 1], after = prev ? prev.P : -1, lam = this.lambda();
+      const cands = [{ j, k }].concat(alts || []).map(d => ({ c: this.canon[i][d.j], x: this._began(i, d.j, d.k, now) }));
+      this.heardAt = now; this.quiet = 0;
+      // more words of a line placed a moment ago (the last, or one before it still among the newest words): the same time
+      // it is sung, not once more (5 Dec, Google: «هاشهد عنه واهتف لاسمه» heard as «اشهد عنه واهدي اسمه», whose newest
+      // line was then the first again; placed as the slide's second time through, it went up 10 s early)
+      const tol = Math.max(1.2, 0.6 * (lam || 2));
+      if (prev && cands.some(d => d.c === this.last && d.x - prev.t < tol)) return;
+      if (this.obs.slice(-4).some(ob => cands.some(d => d.c === this.canon[i][seq[ob.P % L]] && d.x - ob.t < tol))) return;
+      // which place in the slide's singing: the next after the last one placed (of the lines the words fit), unless the
+      // time since a line heard (not a guess) says a later one (lines not heard between)
+      const ref = prev || (this.s && this.s.seen ? { P: 0, t: this.s.t } : null);
+      const occ = [];
+      for (const d of cands) {
+        for (let r = this.pass; r <= this.pass + 1; r++) seq.forEach((q, p) => { const at = r * L + p; if (this.canon[i][q] === d.c && at > after) occ.push({ at, d }); });
+      }
+      occ.sort((a, b) => a.at - b.at);
+      let pick = occ[0] || null;
+      if (ref && lam && pick && this._lamLines() >= this.opts.trust) {
+        const off = o => Math.abs(o.at - (ref.P + (o.d.x - ref.t) / lam));
+        for (const o of occ) if (off(o) + 0.75 < off(pick)) pick = o;
+      }
+      const P = pick ? pick.at : -1, x = pick ? pick.d.x : cands[0].x;
+      this.last = pick ? pick.d.c : cands[0].c;
+      if (P < 0 || (!this.obs.length && this.movedBy === 'clock' && P > Math.max(1, L / 2))) return;
+      this.pass = Math.max(this.pass, Math.floor(P / L));
+      if (prev) this._learn((x - prev.t) / (P - prev.P), P - prev.P);
+      this.obs.push({ P, t: x });
+      // the slide's start, seen: its first line, or worked back from a later one, when that agrees with when time moved the
+      // slide on (else the lines before were not heard and the line's place is a guess: 5 Dec, Google heard nothing of a
+      // slide for 14 s, then «انا بستقبل زمن المجد», taken for its third line; the slide before was learnt as 10 s longer
+      // than it was, and the next three went up 3 to 7 s late)
+      if (P === 0 || (!this.s.seen && lam)) {
+        const t0 = P === 0 ? x : x - P * lam;
+        if (P > 0 && this.movedBy === 'clock' && Math.abs(t0 - this.s.t) > 2 * lam) return;
+        this.s = { t: t0, seen: true };
+        this.starts[i] = t0;
+        const was = this.starts[i - 1];
+        if (was != null && this.from === i - 1 && t0 > was && t0 - was < this.seqs[i - 1].length * 2 * this.opts.maxLine) {
+          const n0 = this._passes(i - 1);   // (as _due will look it up)
+          this.durs.set(this.keys[i - 1] + '#' + n0, t0 - was);
+          this._learn((t0 - was) / (this.seqs[i - 1].length * n0), this.seqs[i - 1].length * n0);
+        }
+      }
+    }
+    // when the next slide's first words are due (null: not known)
+    _due() {
+      const i = this.i, L = this.seqs[i].length, n = Math.max(this._passes(i), this.pass + 1), total = L * n;
+      const lam = this.lambda(), o = this.obs, last = o[o.length - 1];
+      // the slide's own pace, from the lines heard on it (counted as the lines it spans, against three for the song's)
+      let pace = this._lamLines() >= this.opts.trust ? lam : null;
+      if (o.length >= 2 && last.P > o[0].P) {
+        const span = last.P - o[0].P, p = (last.t - o[0].t) / span;
+        if (p >= this.opts.minLine && p <= this.opts.maxLine) pace = pace ? (span * p + 3 * pace) / (span + 3) : span >= this.opts.trust ? p : null;
+      }
+      const byLines = !pace ? null : last ? last.t + (total - last.P) * pace : this.s.t + total * pace;
+      // the same slide took this long before, sung through as many times
+      const d = this.durs.get(this.keys[i] + '#' + n);
+      const byDur = d != null && this.s.seen ? this.s.t + d : null;
+      if (byDur == null) return byLines;
+      if (byLines == null) return byDur;
+      const left = last ? total - last.P : total;
+      return left <= 1 || Math.abs(byDur - byLines) > 2.5 * pace ? byLines : (byDur + byLines) / 2;
+    }
+    // A finished sentence of the song up (fits: SongLines.follow), slide cur up: the slide to go to, or null. A sentence
+    // ends seconds after its first words, so with the clock on, the slide just left is what it was (4 Dec: slides went
+    // back and forth); a slide that does not come next goes up only when its words are no other slide's (stanzas that
+    // begin alike, or a chorus written out again, fit several: «هاعدي هاعدي» jumped from slide 2 to 6, 4 Dec).
+    static followTo(fits, slides, cur, clock, now) {
+      if (!fits || !fits.length) return null;
+      const near = fits.filter(f => f.score >= fits[0].score * 0.85);
+      if (slides[cur] && near.some(f => f.src === slides[cur].src)) return null;
+      if (clock && clock.i === cur && now - clock.movedAt < 20 && slides[cur - 1] && near.some(f => f.src === slides[cur - 1].src)) return null;
+      const go = new Set(near.filter(f => f.move).map(f => f.src));
+      if (!go.size) return null;
+      if (slides[cur + 1] && go.has(slides[cur + 1].src)) return cur + 1;
+      const text = sl => sl.lines.join(' ');
+      const places = slides.map((sl, i) => (go.has(sl.src) ? i : -1)).filter(i => i >= 0);
+      if (new Set(places.map(i => text(slides[i]))).size > 1) return null;
+      // with the clock on, only when nothing of the slide up has been heard for a while (a song put up at the wrong slide,
+      // 4 Dec: «دموعي في المخادع» up at its start during its second stanza); stanzas that begin alike (هاعدي وها تعدي …)
+      // fit a sentence of the one being sung: the clock knows better
+      if (clock && (clock.obs.length || now - clock.movedAt < 6)) return null;
+      const after = places.find(i => i > cur);
+      return after != null ? after : places.length ? places[0] : null;
+    }
+    // Called a few times a second. -> { to, why: 'music' } when the next slide is due 'early' seconds from now, else null
+    tick(now) {
+      if (this.i < 0 || this.i >= this.slides.length - 1 || !this.s) return null;
+      if (now - this.musicAt > this.opts.musicHold && now - this.heardAt > this.opts.heardHold) return null;
+      if (!this.obs.length && (this.quiet >= this.opts.maxQuiet || now - this.wordsAt < 5)) return null;
+      const due = this._due();
+      if (due == null || now < due - this.opts.early || now - this.movedAt < this.opts.dwell) return null;
+      if (!this.obs.length) this.quiet++;
+      this.end = due;
+      return { to: this.i + 1, why: 'music' };
+    }
+  }
+
   // Manual search box: "يوحنا 3 16", "John 3:16", "1 cor 13 4-7"
   function parseQuery(text, bible) {
     const refs = findRefs(tokenize(text)).filter(r => r.book != null);
@@ -3098,6 +3397,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, splitTitle, BOOKS, version: '3.4.17',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, splitTitle, BOOKS, version: '3.4.18',
   };
 });

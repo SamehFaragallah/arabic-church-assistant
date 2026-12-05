@@ -167,6 +167,10 @@ body.console { height: 100vh; overflow: hidden; }
 .menu-title small { color: var(--muted); font-weight: 400; font-size: 12px; }
 .menu-field { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; font-size: 12px; color: var(--muted); }
 .menu-field select { width: 100%; color: var(--text); font-size: 13px; }
+.menu-range { display: flex; align-items: center; gap: 8px; padding: 2px 8px 8px 38px; font-size: 12px; color: var(--muted); }
+.menu-range input { flex: 1; min-width: 0; accent-color: var(--gold); }
+.menu-range b { min-width: 92px; font-weight: 600; color: var(--text); text-align: right; }
+.menu-range.off { opacity: .45; }
 .menu-foot { margin-top: 4px; padding: 8px 8px 2px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); }
 
 /* ---------- body: the rail, the work area, the screen column */
@@ -233,6 +237,22 @@ body.console { height: 100vh; overflow: hidden; }
 .cards { flex: 1; min-height: 120px; overflow-y: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
 .card { background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; animation: in .22s ease-out; }
 .card.fresh { border-color: var(--gold); }
+/* a card found while another view is open: a copy of it at the bottom right, sliding in from the right */
+.peeks { position: fixed; right: 18px; bottom: 18px; z-index: 60; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.peek { pointer-events: auto; width: 340px; max-width: calc(100vw - 36px); background: var(--raised); border: 1px solid var(--gold-line); border-left: 4px solid var(--gold);
+  border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0,0,0,.35); padding: 10px 12px 12px; animation: peek-in .42s cubic-bezier(.2,.9,.25,1) both; }
+.peek.out { animation: peek-out .3s ease-in forwards; }
+@keyframes peek-in { from { transform: translateX(calc(100% + 40px)); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes peek-out { to { transform: translateX(calc(100% + 40px)); opacity: 0; } }
+.peek-top { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.peek-top .badge { flex: 1; min-width: 0; }
+.peek-top .x { margin-left: auto; }
+.peek-title { margin: 6px 0 2px; font: 600 20px/1.35 var(--ar); color: var(--text); text-align: right; }
+.peek-sub { font-size: 12.5px; line-height: 1.45; color: var(--soft); max-height: 3.6em; overflow: hidden; }
+.peek-sub[dir="rtl"] { font-family: var(--ar); font-size: 15px; text-align: right; }
+.peek-btns { display: flex; gap: 8px; margin-top: 10px; }
+.peek-btns .btn { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .peek, .peek.out { animation-duration: .01s; } }
 .card.shown { opacity: .62; }
 @keyframes in { from { transform: translateY(-4px); opacity: 0; } }
 .card-top { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }

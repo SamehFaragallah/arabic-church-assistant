@@ -39,19 +39,23 @@
   body.locked .tabs, body.locked .pane, body.locked .player { display: none !important; }
 
   /* tabs */
-  .tabs { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 5px; margin: 0 0 16px;
+  /* five tabs: the sign over a short name, so they fit a phone */
+  .tabs { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 4px; margin: 0 0 18px;
     background: rgba(22, 25, 32, .94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 15px; }
-  .tabs button { border: 0; background: transparent; color: var(--muted); font-size: 15px; font-weight: 600; padding: 11px 8px; border-radius: 11px; }
+  .tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--muted);
+    font-size: 11.5px; font-weight: 600; padding: 7px 2px 6px; border-radius: 11px; white-space: nowrap; }
+  .tabs button i { font-style: normal; font-size: 18px; line-height: 1; }
   .tabs button.on { background: var(--gold); color: var(--ink); }
 
-  .pane { display: flex; flex-direction: column; gap: 14px; }
-  h2 { margin: 12px 4px -2px; font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  /* (room between the buttons, so a thumb does not catch the one next to it) */
+  .pane { display: flex; flex-direction: column; gap: 18px; }
+  h2 { margin: 10px 4px -4px; font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
   /* buttons */
-  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 12px 14px; margin: 0;
-    font-size: 16px; font-weight: 600; line-height: 1.2; color: var(--text); background: var(--panel2); border: 1px solid var(--line2); border-radius: 15px;
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 12px; margin: 0;
+    font-size: 15px; font-weight: 600; line-height: 1.2; color: var(--text); background: var(--panel2); border: 1px solid var(--line2); border-radius: 14px;
     cursor: pointer; touch-action: manipulation; transition: transform .08s, background-color .15s, border-color .15s; }
   .btn:active { transform: scale(.97); border-color: var(--gold); }
   .btn.gold { background: var(--gold); border-color: var(--gold); color: var(--ink); }
@@ -64,6 +68,7 @@
   .now .kind { font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .now b { font-size: 21px; line-height: 1.3; unicode-bidi: plaintext; }
   .now[data-type="message"] { border-left-color: var(--violet); }
+  .now[data-type="lyrics"] { border-left-color: var(--blue); }
   .now[data-type="clear"] { border-left-color: #4a5060; }
   .now[data-type="clear"] b { color: var(--muted); font-weight: 600; }
 
@@ -84,24 +89,24 @@
   .bar.drag .knob { transform: scale(1.3); }
   .prog.nodur .bar { opacity: .35; pointer-events: none; }
   .times { display: flex; justify-content: space-between; font: 600 12.5px ui-monospace, Consolas, monospace; color: var(--muted); }
-  .transport { display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 12px; }
-  .transport .btn { min-height: 64px; flex-direction: column; gap: 2px; font-size: 22px; }
-  .transport .btn span { font-size: 12.5px; }
-  .tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-  .tools .btn { min-height: 58px; flex-direction: column; gap: 3px; padding: 8px 2px; font-size: 18px; border-radius: 13px; }
+  .transport { display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 16px; }
+  .transport .btn { min-height: 56px; flex-direction: column; gap: 2px; font-size: 20px; }
+  .transport .btn span { font-size: 12px; }
+  .tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .tools .btn { min-height: 50px; flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 16px; border-radius: 12px; }
   .tools .btn span { font-size: 11px; color: var(--muted); }
   .tools .btn.danger span { color: #ffb1a6; }
 
   /* voice and typing: a round hold-to-speak button */
-  .voice { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 30px 16px 16px; }
-  .mic { position: relative; width: 128px; height: 128px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  .voice { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 16px 16px; }
+  .mic { position: relative; width: 104px; height: 104px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #fff;
     background: radial-gradient(circle at 34% 28%, #5b97ff, #2f63e0 58%, #1f429f); cursor: pointer;
     box-shadow: 0 12px 32px rgba(47, 99, 224, .38), inset 0 2px 0 rgba(255, 255, 255, .22), inset 0 -6px 14px rgba(0, 0, 0, .25);
     user-select: none; -webkit-user-select: none; touch-action: none; transition: transform .12s, box-shadow .2s; }
   .mic::before, .mic::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; }
   .mic::before { inset: -9px; border: 2px solid rgba(91, 151, 255, .35); }
-  .mic::after { inset: -20px; border: 2px solid rgba(91, 151, 255, .14); }
-  .mic svg { width: 50px; height: 50px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .3)); }
+  .mic::after { inset: -17px; border: 2px solid rgba(91, 151, 255, .14); }
+  .mic svg { width: 42px; height: 42px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .3)); }
   .mic:active { transform: scale(.95); }
   .mic.rec { background: radial-gradient(circle at 34% 28%, #ff8a7c, #e5604f 58%, #a9372a); box-shadow: 0 12px 36px rgba(229, 96, 79, .5), inset 0 2px 0 rgba(255, 255, 255, .22); transform: scale(1.04); }
   .mic.rec::before, .mic.rec::after { border-color: rgba(229, 96, 79, .6); animation: ring 1.3s ease-out infinite; }
@@ -115,9 +120,9 @@
   /* Previous / Next: pinned to the bottom, where the thumb rests */
   .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding: 22px 16px calc(14px + env(safe-area-inset-bottom));
     background: linear-gradient(180deg, rgba(13, 15, 19, 0), rgba(13, 15, 19, .94) 30%, var(--bg)); }
-  .dock .inner { max-width: 528px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; }
-  .dock .btn { min-height: 76px; font-size: 19px; border-radius: 18px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
-  .dock .btn b { font-size: 22px; }
+  .dock .inner { max-width: 528px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1.3fr; gap: 18px; }
+  .dock .btn { min-height: 64px; font-size: 18px; border-radius: 17px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+  .dock .btn b { font-size: 20px; }
   .dock .btn:not(.gold) { background: #232833; }
   body:not([data-tab="screen"]) .dock, body.locked .dock, body.typing .dock { display: none; }
 
@@ -127,13 +132,13 @@
   .crumbs .sep { color: var(--muted); font-size: 18px; }
   .crumb { border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font-size: 14.5px; font-weight: 600; padding: 9px 15px; border-radius: 999px; unicode-bidi: plaintext; }
   .crumb:disabled { background: transparent; border-color: transparent; color: var(--gold); padding: 9px 4px; }
-  .bgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .bk { min-height: 62px; flex-direction: column; gap: 3px; padding: 8px 4px; border-radius: 13px; }
+  .bgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .bk { min-height: 54px; flex-direction: column; gap: 3px; padding: 8px 4px; border-radius: 13px; }
   .bk b { font-size: 15.5px; line-height: 1.2; text-align: center; }
   .bk small { font-size: 11px; font-weight: 500; color: var(--muted); }
-  .ngrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 8px; }
-  .ngrid .btn { min-height: 54px; padding: 6px; font-size: 17px; border-radius: 13px; }
-  .vlist { display: flex; flex-direction: column; gap: 8px; }
+  .ngrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 10px; }
+  .ngrid .btn { min-height: 46px; padding: 6px; font-size: 16px; border-radius: 12px; }
+  .vlist { display: flex; flex-direction: column; gap: 10px; }
   .vrow { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; margin: 0; padding: 12px 12px 12px 14px; text-align: right;
     color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; touch-action: manipulation; }
   .vrow:active { border-color: var(--gold); }
@@ -141,15 +146,15 @@
   .vrow .tx { font-size: 16.5px; line-height: 1.6; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
   .vrow.on { border-color: var(--gold); background: rgba(217, 178, 106, .12); }
   .vrow.on .num { background: var(--gold); color: var(--ink); }
-  body[data-tab="screen"]:not(.locked):not(.typing) { padding-bottom: calc(126px + env(safe-area-inset-bottom)); }
-  body[data-tab="screen"]:not(.locked):not(.typing) .toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
-  .field { display: flex; gap: 10px; }
+  body[data-tab="screen"]:not(.locked):not(.typing) { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+  body[data-tab="screen"]:not(.locked):not(.typing) .toast { bottom: calc(104px + env(safe-area-inset-bottom)); }
+  .field { display: flex; gap: 12px; }
   .field .btn { flex: none; padding: 12px 20px; }
-  input { flex: 1; width: 100%; min-width: 0; min-height: 54px; font-size: 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line2);
+  input { flex: 1; width: 100%; min-width: 0; min-height: 48px; font-size: 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line2);
     border-radius: 15px; padding: 12px 14px; outline: none; unicode-bidi: plaintext; }
   input:focus { border-color: var(--gold); }
   input::placeholder { color: #6b7180; }
-  .listen { justify-content: flex-start; gap: 12px; padding-left: 18px; margin-top: 6px; }
+  .listen { justify-content: flex-start; gap: 12px; padding-left: 18px; margin-top: 4px; }
   .listen i { width: 12px; height: 12px; border-radius: 50%; background: #5b6170; flex: none; }
   .listen.on { background: rgba(79, 191, 138, .1); border-color: rgba(79, 191, 138, .5); color: var(--green); }
   .listen.on i { background: var(--green); box-shadow: 0 0 0 4px rgba(79, 191, 138, .2); }
@@ -161,7 +166,7 @@
   .prow .ptx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .prow b { font-size: 15px; unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .prow small { font-size: 12.5px; color: var(--muted); unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .prow .btn { min-height: 46px; padding: 8px 14px; font-size: 14px; }
+  .prow .btn { min-height: 40px; padding: 6px 14px; font-size: 13.5px; }
   .prow.on { border-color: var(--gold); background: rgba(217, 178, 106, .1); }
   .prow.on .pn { background: var(--gold); color: var(--ink); }
   .btn.inplan { background: #fff; border-color: #fff; color: var(--ink); }
@@ -178,14 +183,14 @@
   .ytothers { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel2); color: var(--text); font: inherit; cursor: pointer; }
 
   /* video lists */
-  .list { display: flex; flex-direction: column; gap: 12px; }
+  .list { display: flex; flex-direction: column; gap: 14px; }
   .item { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px 12px; align-items: center; background: var(--panel); border: 1px solid var(--line);
     border-radius: 16px; padding: 10px; }
   .item img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: #000; }
   .item .t { font-size: 14.5px; font-weight: 600; line-height: 1.3; unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .item .d { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .item .acts { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
-  .item .acts .btn { min-height: 46px; padding: 8px 6px; font-size: 14px; border-radius: 12px; }
+  .item .acts { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }
+  .item .acts .btn { min-height: 40px; padding: 6px; font-size: 13.5px; border-radius: 11px; }
   .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 16px 8px; }
 
   /* what the console found while listening: the newest first */
@@ -195,13 +200,13 @@
   .frow b { font-size: 16px; unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .frow small { font-size: 12.5px; color: var(--muted); unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .frow .songs + small, .frow small:has(+ .songs) { white-space: normal; }
-  .frow .facts { display: flex; gap: 6px; }
-  .frow .btn { min-height: 46px; padding: 8px 12px; font-size: 14px; }
+  .frow .facts { display: flex; gap: 10px; }
+  .frow .btn { min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
   .frow.on { border-color: var(--gold); background: rgba(217, 178, 106, .1); }
   .frow .songs { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
   .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0 0; border-top: 1px solid var(--line); }
   .srow span { font-size: 14px; unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .srow .btn { min-height: 42px; padding: 6px 12px; font-size: 13.5px; }
+  .srow .btn { min-height: 38px; padding: 5px 12px; font-size: 13px; }
   .more { align-self: center; border: 0; background: none; color: var(--gold); font-size: 14px; font-weight: 600; padding: 6px 12px; }
   /* what a spoken or typed command found */
   .out { align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
@@ -212,6 +217,29 @@
     border-radius: 15px; padding: 12px 14px; outline: none; resize: vertical; unicode-bidi: plaintext; }
   textarea:focus { border-color: var(--gold); }
 
+  /* Translate: the words on the screen, how they sound, and in English; Live: what is being said */
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip { min-height: 38px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--muted);
+    font: 600 13.5px "Segoe UI", system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+  .chip::before { content: "○ "; }
+  .chip.on { background: rgba(217, 178, 106, .14); border-color: var(--gold); color: var(--gold2); }
+  .chip.on::before { content: "● "; }
+  .thead { display: flex; flex-direction: column; gap: 4px; border-left: 4px solid var(--blue); }
+  .thead small { font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .thead b { font-size: 18px; line-height: 1.35; unicode-bidi: plaintext; }
+  .tlist, .said { display: flex; flex-direction: column; gap: 12px; }
+  .tline { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  .tline .ar { font: 21px/1.6 "Noto Naskh Arabic", "Segoe UI", system-ui, sans-serif; unicode-bidi: plaintext; text-align: start; }
+  .tline .ro { font-size: 16px; line-height: 1.45; font-style: italic; color: var(--gold2); unicode-bidi: plaintext; }
+  .tline .en { font-size: 16px; line-height: 1.45; color: #cfd6e4; unicode-bidi: plaintext; }
+  .tline .why { font-size: 13px; color: var(--red); }
+  .tline .meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-size: 12px; color: var(--muted); }
+  .tline .tr { min-height: 34px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--gold2);
+    font: 600 13px "Segoe UI", system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+  body.no-ro .tline .ro, body.no-en .tline .en { display: none; }
+  .tline.now { border-style: dashed; }
+  .tline.now .ar { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 13px; text-align: center; margin: -4px 8px 0; }
   .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); z-index: 10; max-width: 90%;
     background: rgba(0, 0, 0, .88); color: #fff; padding: 11px 18px; border-radius: 12px; font-size: 14px; text-align: center; unicode-bidi: plaintext;
     opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
@@ -232,7 +260,7 @@
   </div>
   <div class="msg" id="msg">The PIN is shown in Arabic Church Assistant → Settings → Phone remote.</div>
 
-  <nav class="tabs"><button data-tab="screen" class="on">📺 Screen</button><button data-tab="bible">📖 Bible</button><button data-tab="videos">🎵 Videos</button></nav>
+  <nav class="tabs"><button data-tab="screen" class="on"><i>📺</i>Screen</button><button data-tab="bible"><i>📖</i>Bible</button><button data-tab="videos"><i>🎵</i>Videos</button><button data-tab="translate"><i>🌐</i>Translate</button><button data-tab="live"><i>🎙</i>Live</button></nav>
 
   <!-- the video on the screen: shown on both tabs -->
   <section class="card player" id="player" hidden>
@@ -339,6 +367,21 @@
     <h2 id="dbHead" hidden>From the video database</h2>
     <div class="list" id="dbList"></div>
   </main>
+  <!-- Translate: the words on the screen now (a song's slide, a verse, a message), how they sound in English letters, and in English -->
+  <main class="pane" id="translate" hidden>
+    <section class="card thead"><small id="tKind">On the screen</small><b id="tTitle" dir="auto">—</b></section>
+    <div class="chips"><button class="chip" data-show="ro">How to say it</button><button class="chip" data-show="en">English</button></div>
+    <div class="tlist" id="tList"></div>
+    <div class="hint" id="tNote">It follows the screen: a new slide or verse comes in by itself.</div>
+  </main>
+
+  <!-- Live: what is being said, as it is said; each sentence can be put into English -->
+  <main class="pane" id="live" hidden>
+    <div class="chips"><button class="chip" id="liveAuto">Translate each sentence</button><button class="chip" data-show="ro">How to say it</button><button class="chip" data-show="en">English</button></div>
+    <div class="hint" id="liveNote"></div>
+    <div class="said" id="said"></div>
+  </main>
+
   <!-- Previous / Next, pinned to the bottom of the phone (Screen tab) -->
   <nav class="dock" id="dock">
     <div class="inner">
@@ -352,7 +395,20 @@
 (function () {
   const $ = s => document.querySelector(s);
   let pin = ''; try { pin = localStorage.getItem('vf.remotePin') || ''; } catch { /* private mode */ }
-  $('#pin').value = pin;
+  // From any network (Settings → Phone remote → the QR code): a trycloudflare.com address with a long code after #t=, made
+  // afresh each time the tunnel opens. The code stands in for the PIN (kept on this phone for that address only) and is
+  // taken out of the address bar; a PIN is not taken there.
+  const onTunnel = /\.trycloudflare\.com$/i.test(location.hostname);
+  {
+    const m = /(?:^#|&)t=([A-Za-z0-9_-]{16,})/.exec(location.hash);
+    if (m) {
+      pin = m[1];
+      try { localStorage.setItem('vf.remotePin', pin); } catch { /* private mode: for this visit */ }
+      try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
+    }
+  }
+  if (onTunnel) $('#pinRow').hidden = true;
+  $('#pin').value = onTunnel ? '' : pin;
   let state = {}, library = [], connected = false, pinBad = false;
   let planned = new Set(), plannedSig = '', planSig = '', ytResults = null;   // videos in the plan; what the plan list and YouTube list show
   const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3000); };
@@ -362,11 +418,11 @@
   function setPill(text, cls) { $('#pillText').textContent = text; $('#pill').className = 'pill' + (cls ? ' ' + cls : ''); }
 
   async function act(action, more) {
-    if (!pin) { setMsg('Enter the PIN first.', true); return null; }
+    if (!pin) { setMsg(onTunnel ? 'Scan the QR code in Arabic Church Assistant → Settings → Phone remote.' : 'Enter the PIN first.', true); return null; }
     try {
       const r = await fetch('/api/remote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ pin, action }, more || {})) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+      if (!r.ok) { const err = new Error(j.error || 'HTTP ' + r.status); err.expired = !!j.expired; throw err; }
       connected = true; pinBad = false;
       document.body.classList.remove('locked');
       $('#pinRow').hidden = true;
@@ -374,10 +430,11 @@
       render(j);
       return j;
     } catch (e) {
-      const badPin = /PIN/i.test(e.message);
+      // a wrong PIN, or a link from a tunnel that has closed since: nothing more is asked until it is put right
+      const badPin = /PIN/i.test(e.message) || e.expired;
       setMsg(badPin || !connected ? e.message : 'Lost touch with Arabic Church Assistant: ' + e.message, true);
-      setPill(badPin ? 'Wrong PIN' : 'Not connected', 'bad');
-      if (badPin) { connected = false; pinBad = true; document.body.classList.add('locked'); $('#pinRow').hidden = false; }
+      setPill(e.expired ? 'Link expired' : badPin ? 'Wrong PIN' : 'Not connected', 'bad');
+      if (badPin) { connected = false; pinBad = true; document.body.classList.add('locked'); $('#pinRow').hidden = onTunnel; }
       return null;
     }
   }
@@ -426,9 +483,12 @@
     // what is on the screen
     $('#now').hidden = sc.type === 'video';
     $('#now').dataset.type = sc.type || 'clear';
-    $('#nowKind').textContent = { show: 'On screen', message: 'Message on screen', clear: 'The screen is clear' }[sc.type] || 'On screen';
+    $('#nowKind').textContent = { show: 'On screen', message: 'Message on screen', clear: 'The screen is clear', lyrics: 'Song on screen', image: 'Picture on screen' }[sc.type] || 'On screen';
     // (each label inside its own direction marks: the 1 of "1 John 4:21" otherwise joins the Arabic number before it)
-    $('#nowLabel').textContent = sc.type === 'show' ? `\u2067${sc.label || ''}\u2069${sc.labelEn ? '  ·  \u2066' + sc.labelEn + '\u2069' : ''}` : sc.type === 'clear' ? 'Nothing is showing' : (sc.title || '—');
+    $('#nowLabel').textContent = sc.type === 'show' ? `\u2067${sc.label || ''}\u2069${sc.labelEn ? '  ·  \u2066' + sc.labelEn + '\u2069' : ''}` : sc.type === 'clear' ? 'Nothing is showing'
+      : sc.type === 'lyrics' ? `\u2068${sc.title || 'Song'}\u2069${sc.total ? `  ·  slide ${sc.slide} of ${sc.total}` : ''}` : (sc.title || '—');
+    // the Translate tab follows the screen: new words there are translated as they come up
+    if (document.body.dataset.tab === 'translate' && sc.key !== shownTextKey) loadScreenText();
     // the video
     $('#player').hidden = !v;
     if (!v) { pos = null; return; }
@@ -709,10 +769,147 @@
     const tab = b.dataset.tab;
     document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
     document.body.dataset.tab = tab;
-    for (const id of ['screen', 'bible', 'videos']) $('#' + id).hidden = tab !== id;
+    for (const id of ['screen', 'bible', 'videos', 'translate', 'live']) $('#' + id).hidden = tab !== id;
     if (tab === 'videos' && !library.length) loadLibrary();
     if (tab === 'bible' && !books.length) loadBooks();
+    if (tab === 'translate') loadScreenText();
+    if (tab === 'live') { pollLive(); setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50); }
   });
+
+  // ---- Translate and Live: Arabic into English (Google Translate, on the PC), and how the Arabic sounds in English letters
+  const show = { ro: true, en: true };
+  try { Object.assign(show, JSON.parse(localStorage.getItem('vf.remoteShow') || '{}')); } catch { /* the defaults */ }
+  function paintChips() {
+    document.querySelectorAll('.chip[data-show]').forEach(c => c.classList.toggle('on', !!show[c.dataset.show]));
+    document.body.classList.toggle('no-ro', !show.ro);
+    document.body.classList.toggle('no-en', !show.en);
+  }
+  document.querySelectorAll('.chip[data-show]').forEach(c => c.onclick = () => {
+    show[c.dataset.show] = !show[c.dataset.show];
+    try { localStorage.setItem('vf.remoteShow', JSON.stringify(show)); } catch { /* ignore */ }
+    paintChips();
+    if (show.ro || show.en) { if (document.body.dataset.tab === 'translate') loadScreenText(true); else translateWaiting(); }
+  });
+  // one line: the Arabic, then how it sounds, then the English (each shown when its chip is on)
+  function lineBox(text, cls) {
+    const el = document.createElement('div');
+    el.className = 'tline' + (cls ? ' ' + cls : '');
+    el.innerHTML = '<div class="ar" dir="auto"></div><div class="ro" dir="ltr" hidden></div><div class="en" dir="auto" hidden></div><div class="why" hidden></div>';
+    el.querySelector('.ar').textContent = text;
+    return el;
+  }
+  function fillLine(el, tr, enOwn) {
+    const ro = el.querySelector('.ro'), en = el.querySelector('.en'), why = el.querySelector('.why');
+    const arabic = /[؀-ۿ]/.test(el.querySelector('.ar').textContent);
+    ro.textContent = tr && arabic ? tr.roman || '' : '';
+    en.textContent = enOwn || (tr && arabic ? tr.en || '' : '');
+    why.textContent = tr && tr.error ? 'Not translated: ' + tr.error : '';
+    ro.hidden = !ro.textContent;          // (and hidden with its chip off: body.no-ro, body.no-en)
+    en.hidden = !en.textContent;
+    why.hidden = !why.textContent;
+  }
+
+  // Translate: what is on the screen now
+  let shownTextKey = null, textBusy = false, textAgain = false;
+  async function loadScreenText(force) {
+    if (textBusy) { textAgain = true; return; }
+    textBusy = true;
+    try {
+      const want = show.ro || show.en;
+      if (force) shownTextKey = null;
+      const j = await act('screen-text', { translate: want });
+      const st = j && j.screenText;
+      if (!st) return;
+      shownTextKey = st.key;
+      $('#tKind').textContent = { song: 'Song on the screen', verse: 'Verse on the screen', message: 'Message on the screen' }[st.kind] || 'On the screen';
+      $('#tTitle').textContent = st.title ? st.title + (st.kind === 'song' && st.total ? '  ·  slide ' + st.slide + ' of ' + st.total : '') : (st.lines.length ? '' : { clear: 'The screen is clear', video: 'A video is playing', image: 'A picture is showing' }[st.kind] || 'Nothing to translate');
+      const box = $('#tList'); box.innerHTML = '';
+      st.lines.forEach((text, i) => {
+        const el = lineBox(text);
+        fillLine(el, st.translated && st.translated[i], st.en && st.en[i]);
+        box.appendChild(el);
+      });
+      $('#tNote').textContent = st.error ? st.error + '.'
+        : !st.lines.length ? 'When a song, a verse or a message is on the screen, its words come here with their English.'
+        : (st.en ? `English: ${st.enVersion || 'the Bible on the screen'}. ` : '') + 'It follows the screen: a new slide or verse comes in by itself.';
+    } finally {
+      textBusy = false;
+      // (the screen changed while this was asked: once more)
+      if (textAgain) { textAgain = false; if (state.screen && state.screen.key !== shownTextKey) loadScreenText(); }
+    }
+  }
+
+  // Live: the sentences said (the newest at the bottom) and the words being said now
+  let liveSeq = 0, liveBusy = false, liveAuto = true;
+  try { liveAuto = localStorage.getItem('vf.liveAuto') !== '0'; } catch { /* the default */ }
+  const liveRows = new Map();          // seq -> { el, text, tr }
+  const paintAuto = () => $('#liveAuto').classList.toggle('on', liveAuto);
+  $('#liveAuto').onclick = () => {
+    liveAuto = !liveAuto;
+    try { localStorage.setItem('vf.liveAuto', liveAuto ? '1' : '0'); } catch { /* ignore */ }
+    paintAuto();
+    if (liveAuto) translateWaiting();
+  };
+  const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 140;
+  async function pollLive() {
+    if (liveBusy) return;
+    liveBusy = true;
+    try {
+      const j = await act('live', { since: liveSeq });
+      if (!j || !j.live) return;
+      const stick = nearBottom(), box = $('#said'), L = j.live;
+      if (L.seq < liveSeq) { liveSeq = 0; liveRows.clear(); box.innerHTML = ''; }   // (the app started again)
+      for (const l of L.lines) {
+        if (liveRows.has(l.seq)) continue;
+        const el = lineBox(l.text);
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML = '<span></span>';
+        meta.querySelector('span').textContent = new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        const row = { el, text: l.text, tr: null, asked: false };
+        if (/[؀-ۿ]/.test(l.text)) {
+          const b = document.createElement('button');
+          b.className = 'tr'; b.textContent = 'Translate';
+          b.onclick = () => translateRows([row]);
+          meta.appendChild(b);
+          row.btn = b;
+        }
+        el.appendChild(meta);
+        box.insertBefore(el, $('#saidNow'));
+        liveRows.set(l.seq, row);
+        liveSeq = Math.max(liveSeq, l.seq);
+      }
+      while (liveRows.size > 120) { const [k, r] = liveRows.entries().next().value; r.el.remove(); liveRows.delete(k); }
+      // the words being said now, under the last sentence
+      let now = $('#saidNow');
+      if (!now) { now = lineBox('', 'now'); now.id = 'saidNow'; box.appendChild(now); }
+      now.querySelector('.ar').textContent = L.words || '';
+      now.hidden = !L.words;
+      $('#liveNote').textContent = !j.listening ? 'Not listening: what is said comes here while Arabic Church Assistant listens (Screen tab → Listening).'
+        : !liveRows.size && !L.words ? 'Listening… what is said comes here.' : '';
+      if (liveAuto) translateWaiting();
+      if (stick) window.scrollTo(0, document.body.scrollHeight);
+    } finally { liveBusy = false; }
+  }
+  // the sentences not translated yet (with Translate each sentence on), a few at a time
+  function translateWaiting() {
+    if (!liveAuto || !(show.ro || show.en)) return;
+    translateRows([...liveRows.values()].filter(r => r.btn && !r.tr && !r.asked).slice(-8));
+  }
+  async function translateRows(rows) {
+    rows = rows.filter(r => !r.asked);
+    if (!rows.length) return;
+    rows.forEach(r => { r.asked = true; if (r.btn) r.btn.textContent = '…'; });
+    const j = await act('translate', { texts: rows.map(r => r.text) });
+    rows.forEach((r, i) => {
+      const t = j && j.translated && j.translated[i];
+      r.asked = false;
+      if (t && !t.error) { r.tr = t; if (r.btn) r.btn.remove(); r.btn = null; }
+      else if (r.btn) r.btn.textContent = 'Try again';
+      fillLine(r.el, t || { error: 'no answer from the PC' });
+    });
+  }
+  paintChips(); paintAuto();
 
   // ---- Bible picker: book → chapter → verse; tapping a verse puts it on the screen
   let books = [], sel = { book: null, chapter: null }, shownKey = '';
@@ -862,7 +1059,10 @@
   talk.addEventListener('contextmenu', e => e.preventDefault());
 
   if (pin) act('state');
-  setInterval(() => { if (pin && !pinBad && document.visibilityState === 'visible') act('state'); }, 2000);
+  else if (onTunnel) setMsg('Scan the QR code in Arabic Church Assistant → Settings → Phone remote.', true);
+  // every 2 s what is on the screen; on the Live tab every second what is being said (which brings the rest with it)
+  setInterval(() => { if (pin && !pinBad && document.visibilityState === 'visible' && document.body.dataset.tab !== 'live') act('state'); }, 2000);
+  setInterval(() => { if (pin && !pinBad && document.visibilityState === 'visible' && document.body.dataset.tab === 'live') pollLive(); }, 1000);
 })();
 </script>
 </body>

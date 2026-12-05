@@ -108,6 +108,12 @@
   .mic .meter-fill.voice { background: linear-gradient(90deg, #2f8f5f, var(--green)); }
   .pinbox { font: 600 28px/1 ui-monospace, Consolas, monospace; letter-spacing: 6px; color: var(--gold); }
   .urls { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .tunnel { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .qrbox { display: flex; gap: 16px; align-items: flex-start; margin-top: 12px; flex-wrap: wrap; }
+  .qrbox .qr { width: 196px; height: 196px; background: #fff; border-radius: 8px; padding: 4px; flex: none; }
+  .qrbox .qr svg { width: 100%; height: 100%; display: block; }
+  .qr-side { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 8px; }
+  .qr-side code { word-break: break-all; font-size: 12px; }
   .urls code { font-size: 13px; padding: 4px 8px; user-select: all; }
   /* search the settings, and fold a section by its title (all open when the page opens) */
   .sfind { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 0 0 12px; background: var(--bg); }
@@ -351,6 +357,8 @@
         <div>
           <label class="toggle"><input type="checkbox" id="songFollow"><span class="track"><span class="thumb"></span></span><span>Show the slide being sung</span></label>
           <div class="note">While a song's words are on the screen. Off by default: the slides move with ← → or a click.</div>
+          <div class="range" style="margin-top:10px"><input type="range" id="songEarly" min="-2" max="4" step="0.5"><span id="songEarlyVal"></span></div>
+          <div class="note">When the next slide goes up: before its first words are sung (1 s, as a person at the computer does), as they are, or after. It keeps time with the singing and the band, also when the words are not heard.</div>
         </div>
       </div>
       <div class="row">
@@ -531,6 +539,19 @@
         <div class="note">and enter the PIN</div>
         <div class="pinbox" id="remotePin">····</div>
         <div class="note">The first time, the phone warns about the address: choose <i>Advanced → Proceed</i>.</div>
+        <div class="tunnel">
+          <label class="toggle"><input type="checkbox" id="tunnelOn"><span class="track"><span class="thumb"></span></span><span><b>From any network</b></span></label>
+          <div class="note">For a phone on mobile data or another Wi-Fi: a temporary address on trycloudflare.com (Cloudflare, no account). It changes each time it starts; only the QR code's link opens the remote, no PIN needed.</div>
+          <div class="note" id="tunnelNote"></div>
+          <div class="qrbox" id="tunnelQr" hidden>
+            <div class="qr" id="qrSvg" aria-label="QR code for the phone remote"></div>
+            <div class="qr-side">
+              <div class="note" style="margin-top:0">Scan it with the phone's camera.</div>
+              <code id="tunnelUrl"></code>
+              <div class="btnrow"><button class="btn btn-small" id="tunnelCopy" type="button">Copy link</button><button class="btn btn-small" id="tunnelNew" type="button" title="A new address: the old link stops working">New link</button></div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
     <section class="section fb" id="feedback">
@@ -557,6 +578,7 @@
 </div>
 
 <script src="engine.js"></script>
+<script src="qr.js"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s);
@@ -678,6 +700,8 @@
   $('#pause').oninput = e => set('pause', parseFloat(e.target.value));
   $('#sensitivity').oninput = e => set('sensitivity', parseFloat(e.target.value));
   const leadText = v => (+v ? String(+v) + ' s before the end' : 'at the last word');
+  const earlyText = v => (+v > 0 ? +v + ' s before its words' : +v < 0 ? -v + ' s after its words' : 'as its words begin');
+  $('#songEarly').oninput = e => { set('songEarly', parseFloat(e.target.value)); $('#songEarlyVal').textContent = earlyText(e.target.value); };
   $('#readLead').oninput = e => { set('readLead', parseFloat(e.target.value)); $('#readLeadVal').textContent = leadText(e.target.value); };
   $('#displayId').onchange = e => set('displayId', e.target.value);
   const mark = (id, v) => document.querySelectorAll('#' + id + ' [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
@@ -762,6 +786,8 @@
     $('#sensitivityVal').textContent = Math.round(+$('#sensitivity').value * 100) + '%';
     if (document.activeElement !== $('#readLead')) $('#readLead').value = s.readLead != null ? s.readLead : 1;
     $('#readLeadVal').textContent = leadText($('#readLead').value);
+    if (document.activeElement !== $('#songEarly')) $('#songEarly').value = s.songEarly != null ? s.songEarly : 1;
+    $('#songEarlyVal').textContent = earlyText($('#songEarly').value);
     $('#esvBox').hidden = s.englishVersion !== 'esv';
     $('#abBox').hidden = s.englishVersion !== 'apibible' && !!s.apiBibleKeySet;     // (without a key: how to get NIV, NKJV…)
     for (const [p, isSet, hint, builtIn] of [['esv', s.esvKeySet, s.esvKeyHint, s.esvKeyBuiltIn], ['ab', s.apiBibleKeySet, s.apiBibleKeyHint, s.apiBibleKeyBuiltIn]]) {
@@ -1123,6 +1149,27 @@
     $('#remoteUrls').innerHTML = urls.length ? urls.map(u => `<code>${esc(u)}</code>`).join('') : '<span class="note">This PC is not on a network right now.</span>';
   }).catch(() => {});
   fetch('/api/remote/pin').then(r => r.json()).then(j => { if (j.pin) $('#remotePin').textContent = j.pin; }).catch(() => {});
+  // the phone remote from any network (tunnel.js): its switch, and the QR code of its link (on this PC only)
+  function tunnelPaint(st) {
+    if (!st || st.error) { $('#tunnelOn').disabled = true; $('#tunnelNote').textContent = 'Only on the PC the app runs on.'; $('#tunnelQr').hidden = true; return; }
+    $('#tunnelOn').checked = st.state === 'on' || st.state === 'starting';
+    $('#tunnelNote').textContent = st.state === 'starting' ? (st.message || 'Starting…') : st.state === 'error' ? 'It could not start: ' + st.message
+      : st.state === 'on' ? 'On. The link changes when the app restarts (scan again then).' : '';
+    const show = st.state === 'on' && !!st.url;
+    $('#tunnelQr').hidden = !show;
+    if (show && $('#tunnelUrl').textContent !== st.url) { $('#qrSvg').innerHTML = QR.svg(st.url, { border: 2 }); $('#tunnelUrl').textContent = st.url; }
+  }
+  const tunnelGet = () => fetch('/api/tunnel').then(r => r.json()).then(tunnelPaint).catch(() => {});
+  const tunnelDo = async (action, note) => {
+    tunnelPaint({ state: action === 'stop' ? 'off' : 'starting', message: note });
+    try { const r = await fetch('/api/tunnel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }); tunnelPaint(await r.json()); }
+    catch (e) { tunnelPaint({ state: 'error', message: e.message }); }
+  };
+  $('#tunnelOn').onchange = e => tunnelDo(e.target.checked ? 'start' : 'stop', 'Starting…');
+  $('#tunnelNew').onclick = () => tunnelDo('renew', 'Opening a new address…');
+  $('#tunnelCopy').onclick = () => navigator.clipboard.writeText($('#tunnelUrl').textContent)
+    .then(() => { $('#tunnelCopy').textContent = 'Copied'; setTimeout(() => { $('#tunnelCopy').textContent = 'Copy link'; }, 1500); }).catch(() => {});
+  tunnelGet();
   // what "Automatic" picks on this PC, and why
   function renderHardware(h) {
     if (!h || !h.gpuChecked) return;
@@ -1184,6 +1231,7 @@
   fetch('/api/settings').then(r => r.json()).then(j => { s = j; render(); loadEnglishList(); fitPreview(); loadDisplays(); $('#preview').contentWindow.postMessage({ vfSettings: s }, location.origin); })
     .catch(() => banner('Arabic Church Assistant\'s server is not reachable.'));
   const es = new EventSource('/api/events');
+  es.addEventListener('tunnel', () => tunnelGet());
   es.addEventListener('settings', e => {
     const j = JSON.parse(e.data);
     if (!Object.keys(pending).length) { s = Object.assign(s, j); render(); $('#preview').contentWindow.postMessage({ vfSettings: s }, location.origin); }

@@ -36,8 +36,9 @@ import numpy as np  # noqa: E402
 
 import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
+from music import MusicMeter  # noqa: E402
 
-VERSION = "3.4.17"
+VERSION = "3.4.18"
 START = time.time()
 LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
 
@@ -117,6 +118,8 @@ class Engine:
         self.level = 0.0
         self.speech_p = 0.0
         self.last_level_emit = 0.0
+        self.music = MusicMeter()          # is a band playing (for a song's slides when no words are heard)
+        self.last_music_emit = 0.0
         self.last_hb = 0.0
         self.behind_warned = False
         self.errors_in_row = 0
@@ -832,6 +835,11 @@ class Engine:
                     if power > 3.2e-7:                   # above -65 dB
                         self.last_loud = now
                 self.record(frame)
+                try:
+                    self.music.feed(frame, now)
+                except Exception as e:  # (never the reason the engine stops)
+                    log(f"Music meter: {e}")
+                    self.music = MusicMeter()
                 if self.listening:
                     p = self.vad(frame)
                     self.speech_p = max(p, self.speech_p * 0.8)
@@ -866,6 +874,14 @@ class Engine:
                 self.out({"ev": "level", "db": round(float(db), 1), "speech": round(self.speech_p, 2)})
                 rms_acc, n_acc, self.last_level_emit = 0.0, 0, now
                 self.speech_p *= 0.5
+            if now - self.last_music_emit >= 0.5 and self.listening:
+                self.last_music_emit = now
+                try:
+                    m = self.music.analyze()
+                    if m:
+                        self.out({"ev": "music", "music": round(float(m["music"]), 2), "bpm": round(float(m["bpm"] or 0))})
+                except Exception as e:
+                    log(f"Music meter: {e}")
             if now - self.last_hb >= 2.0:
                 self.last_hb = now
                 with self.lock:

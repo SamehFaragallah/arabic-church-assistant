@@ -459,6 +459,113 @@ if (fs.existsSync(real)) {
   });
 } else { console.log('(skipping real-Bible quote tests: data/ar_svd.json not present)'); done(); }
 
+// ---- the song clock (VE.SongClock): a song's slides in time with the singing and the band (Follow the song)
+{
+  eq('order: «×2» sings the lines since the mark before it twice', VE.SongClock.order(['a', 'b ×2', 'c', 'd ×2']), [0, 1, 0, 1, 2, 3, 2, 3]);
+  eq('order: no mark, once', VE.SongClock.order(['a', 'b', 'c']), [0, 1, 2]);
+  const W = 'سلام نور فرح محبة رجاء ايمان قوة نعمة مجد حياة خلاص راحة سماء ارض جبل طريق قلب روح صوت يوم شمس قمر نجم زرع حصاد ماء خبز ملح نار ريح غيم مطر ثلج زهر شجر عشب تراب صخر رمل موج نهر سيف درع تاج عرش كنز سور جسر صبر'.split(' ');
+  // four slides of four lines of four words, «×2» at the end: each slide is its lines twice, 2.5 s a line (20 s a slide)
+  const slides = [0, 1, 2, 3].map(k => ({ lines: [0, 1, 2, 3].map(j => W.slice(k * 12 + j * 3, k * 12 + j * 3 + 3).concat(W[48]).join(' ') + (j === 3 ? ' ×2' : '')), chorus: false }));
+  // sung: [slide, times through its lines]; the words reach the app 0.9 s after each ends; the band plays all along
+  function run(sung, opts) {
+    const c = new VE.SongClock(opts), LINE = 2.5, START = 10;
+    const lines = [];
+    let t = START;
+    for (const [k, times, silent] of sung) for (let r = 0; r < times; r++) for (const j of VE.SongClock.order(slides[k].lines)) {
+      if (!silent) lines.push({ k, j, t });
+      t += LINE;
+    }
+    const end = t;
+    c.start(1, slides, 0, START - 3);
+    let cur = 0;
+    const moves = [];
+    for (let now = START - 3; now < end; now += 0.25) {
+      c.music({ music: 0.9 }, now);
+      // the words still being said: the line being sung, as far as it has reached the app
+      const ln = lines.filter(x => x.t <= now - 0.9 - 0.5).pop();
+      if (ln) {
+        const n = Math.min(4, Math.floor((now - 0.9 - ln.t) / 0.5));
+        const text = slides[ln.k].lines[ln.j].replace(/ ×\d+$/, '').split(' ').slice(0, n).join(' ');
+        const r = n >= 1 && c.words(text, now);
+        if (r && r.to !== cur) { moves.push([r.to, now, r.why]); cur = r.to; c.moved(cur, now, r.why); }
+      }
+      const r = c.tick(now);
+      if (r && r.to !== cur) { moves.push([r.to, now, r.why]); cur = r.to; c.moved(cur, now, 'clock'); }
+    }
+    return moves;
+  }
+  const near = (m, to, want, by) => { const x = m.find(y => y[0] === to); return x ? Math.abs(x[1] - want) <= by : false; };
+  // slide k's words begin at 10 + 20 k
+  let m = run([[0, 1], [1, 1], [2, 1], [3, 1]]);
+  eq('steady singing: slide 2 up about 1 s before its words', near(m, 1, 29, 1), true);
+  eq('… slide 3, and 4, in time', [near(m, 2, 49, 0.8), near(m, 3, 69, 0.8)], [true, true]);
+  eq('… moved by time, never back', m.every(x => x[2] === 'music' || x[2] === 'sung') && m.every((x, i) => !i || x[0] > m[i - 1][0]), true);
+  m = run([[0, 1], [1, 1], [2, 1], [3, 1]], { early: 0 });
+  eq('the slider at 0: as the words begin', near(m, 2, 50, 0.8), true);
+  m = run([[0, 1], [1, 1], [2, 1, true], [3, 1, true]]);
+  eq('the singer stops, the band plays on: the next slide still goes up in time', near(m, 2, 49, 0.8), true);
+  eq('… one slide with no words heard on it, then it waits', m.some(x => x[0] === 3), false);
+  m = run([[0, 1], [1, 2], [2, 1], [3, 1]]);
+  eq('a slide sung once more: back to it as its first words are heard', m.some(x => x[0] === 1 && x[2] === 'back'), true);
+  eq('… and on when its time is up', near(m.filter(x => x[0] === 2).slice(-1), 2, 69, 1.5), true);
+  // two lines that begin alike (5 Dec test: «دا انا في الصليب ضربوني» and «دا انا في الصليب رفعوني»): their first words
+  // alone are the line next in the song, not the first one sung again (it took the slide on 8 s early)
+  {
+    const A = W.slice(0, 3).join(' '), w = n => W[n];
+    const sl = [{ lines: [A + ' ' + w(30), [31, 32, 33].map(w).join(' '), A + ' ' + w(34), [35, 36, 37].map(w).join(' ') + ' ×2'], chorus: false }, slides[1]];
+    const c = new VE.SongClock();
+    c.start(2, sl, 0, 0);
+    c.words(A, 1.5); c.words(A + ' ' + w(30), 2.5);
+    c.words([31, 32, 33].map(w).join(' '), 6);
+    c.words(A, 9.5); c.words(A + ' ' + w(34), 10.5);
+    eq('two lines that begin alike: the one next in the song, counted once', c.obs.map(o => o.P), [0, 1, 2]);
+  }
+  // a «و» the singer or Google leaves out («انت وعدت» for «وإنت وعدت», 4 Dec through Google): the line still counts
+  {
+    const sl = [{ lines: ['و' + [38, 39, 40].map(i => W[i]).join(' '), [41, 42, 43].map(i => W[i]).join(' ')], chorus: false }, slides[1]];
+    const c = new VE.SongClock();
+    c.start(3, sl, 0, 0);
+    c.words([38, 39, 40].map(i => W[i]).join(' '), 2);
+    eq('a «و» left out: the line still counts', c.obs.map(o => o.P), [0]);
+  }
+  // how many times a slide with no «×2» is sung: twice in a song with none (the user: most lyrics are sung twice; 4 Dec,
+  // «دموعي في المخادع»), once in a song with «×2» elsewhere (it says what is sung again)
+  {
+    const plain = slides.map(s => ({ lines: s.lines.map(l => l.replace(/ ×\d+$/, '')), chorus: false }));
+    const a = new VE.SongClock(), b = new VE.SongClock();
+    a.start(4, plain, 0, 0);
+    b.start(5, [slides[0], plain[1]], 0, 0);
+    eq('a slide with no «×2»: twice in a song with none, once in a song with some', [a._passes(0), b._passes(1)], [2, 1]);
+  }
+  eq('Google sends words while they are still being said: the clock is set for it', [VE.SongClock.tuning('Google (Chrome)').lat < 0, VE.SongClock.tuning('Soniox').lat], [true, 0.7]);
+  // a line misheard, so the newest line the words end with is the one before it (5 Dec, Google: «هاشهد عنه واهتف لاسمه»
+  // as «اشهد عنه واهدي اسمه»): the same singing of that line, not the slide's second time through (it went 10 s early)
+  {
+    const w = (...n) => n.map(i => W[i]).join(' ');
+    const sl = [{ lines: [w(0, 1), w(2, 3), w(4, 5, 6), w(7, 8), w(9, 10, 11) + ' ×2'], chorus: false }, { lines: [w(20, 21, 22), w(23, 24, 25)], chorus: false }];
+    const c = new VE.SongClock();
+    c.start(6, sl, 0, 0);
+    c.words(w(0, 1), 1.5); c.words(w(0, 1, 2, 3), 3); c.words(w(0, 1, 12, 13), 3.3); c.words(w(0, 1, 12, 13, 7, 8), 6);
+    eq('a line heard a moment ago, its words still the newest: not sung once more', c.obs.map(o => o.P), [0, 1, 3]);
+  }
+  // nothing of a slide heard at first, then a line of it that could be its third or its seventh: the start worked back
+  // from it does not agree with when time moved the slide on, so the slide before is not learnt from (5 Dec, Google: it
+  // was learnt as 10 s longer than it was, and the next three slides went up 3 to 7 s late)
+  {
+    const w = (...n) => n.map(i => W[i]).join(' ');
+    const sl = [0, 1].map(k => ({ lines: [0, 1, 2, 3].map(j => w(k * 12 + j * 3, k * 12 + j * 3 + 1, k * 12 + j * 3 + 2) + (j === 3 ? ' ×2' : '')), chorus: false }));
+    const learnt = at => {
+      const c = new VE.SongClock();
+      c.start(7, sl, 0, 0);
+      c.lams = [[2.4, 8]]; c.starts[0] = 0; c.end = 20;
+      c.moved(1, 19, 'clock');
+      c.words(w(18, 19, 20), at);
+      return [c.lams.length, c.s.seen];
+    };
+    eq('a slide’s start worked back from a later line: learnt from when it agrees with time, else not', [learnt(27), learnt(35)], [[2, true], [1, false]]);
+  }
+}
+
 // ---- song lines (VE.SongLines) with Tasbe7na's songs, when data/lyrics.json is there (the app makes it at first start)
 const lyPath = path.join(__dirname, '..', 'data', 'lyrics.json');
 if (fs.existsSync(lyPath)) {

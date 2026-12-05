@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.17';
+const VERSION = '3.4.18';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -36,11 +36,34 @@ const hub = new EventEmitter();          // the desktop app listens here (open t
 // (never the keys). Files older than 60 days are removed when the app starts.
 const LOG_DIR = path.join(DATA, 'logs');
 const RECORD_DIR = path.join(DATA, 'recordings');
+// The log's and the history's lines go into their files a moment later, together, without the app waiting for the disk
+// (5 Dec, a test copy: the words still being said are logged several times a second, and while the disk was slow to
+// answer, each line held everything up, the slides, the display and the phone, for up to 9.6 s at a time; once 41 s).
+// In order; whatever is still waiting when the app ends is written then.
+const toWrite = new Map();   // file -> its text waiting
+let writing = false;
+function writeLater(file, text) {
+  toWrite.set(file, (toWrite.get(file) || '') + text);
+  if (!writing) { writing = true; setTimeout(writeWaiting, 250); }
+}
+async function writeWaiting() {
+  while (toWrite.size) {
+    const [file, text] = toWrite.entries().next().value;
+    toWrite.delete(file);
+    try { await fs.promises.mkdir(path.dirname(file), { recursive: true }); await fs.promises.appendFile(file, text); }
+    catch { /* the log and the history are a nice-to-have */ }
+  }
+  writing = false;
+}
+function writeAllNow() {
+  for (const [file, text] of toWrite) { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, text); } catch { /* ignore */ } }
+  toWrite.clear();
+}
+process.on('exit', writeAllNow);
 function logLine(src, msg) {
   try {
     const d = new Date(), p2 = n => String(n).padStart(2, '0');
-    fs.mkdirSync(LOG_DIR, { recursive: true });
-    fs.appendFileSync(path.join(LOG_DIR, `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.log`),
+    writeLater(path.join(LOG_DIR, `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.log`),
       `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}  ${String(src).padEnd(7)} ${String(msg).replace(/\s*[\r\n]+\s*/g, ' / ')}\n`);
   } catch { /* the log is a nice-to-have */ }
 }
@@ -221,6 +244,8 @@ const DEFAULT_SETTINGS = {
   readEnd: true,              // … and in a reading, the next verse goes up as the last words of the one on screen are said
   readLead: 1,                // … this many seconds before its end (0: at its last word)
   songFollow: false,          // a song's words on the screen: the slide being sung goes up (off: the slides move by hand)
+  songEarly: 1,               // … the next slide this many seconds before its first words are sung (below 0: after them)
+  remoteTunnel: false,        // the phone remote from any network (a trycloudflare.com address; tunnel.js), started with the app
   catchQuotes: true,
   cardOnly: [],               // verses ("book:chapter:verse") that quoted words never put on screen by themselves
   // the record of each service
@@ -499,10 +524,8 @@ setInterval(() => { for (const c of clients) { try { c.write(': ping\n\n'); } ca
 // =====================================================================================
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function history(type, data) {
-  try {
-    fs.mkdirSync(HISTORY_DIR, { recursive: true });
-    fs.appendFileSync(path.join(HISTORY_DIR, today() + '.jsonl'), JSON.stringify(Object.assign({ t: Date.now(), type }, data)) + '\n');
-  } catch { /* history is a nice-to-have */ }
+  try { writeLater(path.join(HISTORY_DIR, today() + '.jsonl'), JSON.stringify(Object.assign({ t: Date.now(), type }, data)) + '\n'); }
+  catch { /* history is a nice-to-have */ }
 }
 function historyDays() {
   try {
@@ -927,6 +950,7 @@ function inputThere(d) {
 }
 speech.on('devices', d => { inputThere(d); broadcast('devices', d); });
 speech.on('level', l => broadcast('level', l));
+speech.on('music', m => broadcast('music', m));
 speech.on('file', f => {
   broadcast('file', f);
   // a test recording is over: back to the input in the settings (they may have changed while it played)
@@ -936,9 +960,16 @@ speech.on('file', f => {
   }
 });
 speech.on('warn', m => broadcast('speech-warn', { message: m }));
+// What is being said, for the phone's Live view: the last sentences and the words still being said (nothing is kept)
+const liveSaid = { seq: 0, lines: [], words: '' };
 speech.on('transcript', t => {
   broadcast('transcript', t);
   if (!t.text) return;
+  if (t.final) {
+    liveSaid.lines.push({ seq: ++liveSaid.seq, t: Date.now(), text: String(t.text).slice(0, 600), lang: t.lang || '' });
+    if (liveSaid.lines.length > 60) liveSaid.lines.shift();
+    liveSaid.words = '';
+  } else liveSaid.words = String(t.text).slice(-400);
   const seg = t.seg == null ? '-' : t.seg;
   // The log keeps every sentence and the words as they arrived (what the screen rules saw, and when), so a service can
   // be gone through again afterwards (node test/replay-log.js). A sentence also says where it is in the recording.
@@ -1951,109 +1982,21 @@ const routes = {
   'POST /api/remote': async (req, res) => {
     const b = await readBody(req);
     if (String(b.pin || '') !== settings.remotePin) return json(res, 403, { error: 'Wrong PIN. It is shown in Arabic Church Assistant → Settings → Phone remote.' });
-    const action = String(b.action || '');
-    let extra = {};
-    if (action === 'clear') setScreen({ type: 'clear' }, 'phone');
-    else if (action === 'back') extra.message = screenBack() ? 'Back to what was on screen before.' : 'Nothing to go back to.';
-    else if (action === 'hold-on' || action === 'hold-off') setHold(action === 'hold-on', 'phone');
-    else if (['next', 'prev', 'show-latest', 'plan-next', 'listen-on', 'listen-off'].includes(action)) {
-      if (action === 'listen-on' || action === 'listen-off') {
-        speech.setListening(action === 'listen-on');
-        history(action, { by: 'phone' });
-        logLine('speech', `Listening ${action === 'listen-on' ? 'on' : 'off'} (phone)`);
-      }
-      broadcast('remote', { action });
-    } else if (action === 'message') {
-      setScreen({ type: 'message', title: String(b.title || '').slice(0, 200), text: String(b.text || '').slice(0, 2000) }, 'phone');
-    } else if (action === 'video') videoAction(Object.assign({}, b.video || {}, { why: 'phone' }));
-    else if (action === 'videos') extra.videos = publicLibrary().playlists.flatMap(p => (p.videos || []).map(v => ({ id: v.id, title: v.title, duration: v.duration || '' })));
-    else if (action === 'youtube') {
-      try { const r = await youtubeSearch(String(b.q || '').slice(0, 200)); extra.videos = r.videos; extra.corrected = r.corrected; }
-      catch (e) { return json(res, 502, { error: 'YouTube search failed: ' + e.message }); }
-    } else if (action === 'add-video') {
-      try { await addToLibrary('https://www.youtube.com/watch?v=' + String(b.id || '')); saveVideoLib(); syncPlaylistSetting(); broadcast('videos', publicLibrary()); }
-      catch (e) { return json(res, 400, { error: e.message }); }
-    } else if (action === 'plan-video') {
-      const id = String(b.id || '').slice(0, 20);
-      if (id && !plan.items.some(it => it.kind === 'video' && it.id === id)) {   // already in the plan: nothing to add
-        plan = { items: plan.items.concat([{ kind: 'video', id, title: String(b.title || '').slice(0, 300), text: '', label: '', labelEn: '', book: 0, chapter: 0, verse: null, verseEnd: null }]), updated: Date.now() };
-        savePlan(); broadcast('plan', plan);
-      }
-    } else if (action === 'find-songs') {           // the phone's song search: your playlists first, then the video database
-      const q = String(b.q || '').trim().slice(0, 100);
-      const VE = require('./public/engine.js'), nq = VE.normalize(q), mine = [];
-      if (nq) for (const p of videoLib.playlists) for (const v of p.videos || []) if (VE.normalize(v.title).includes(nq) && !mine.some(x => x.id === v.id)) mine.push({ id: v.id, title: v.title, duration: v.duration || '', mine: true });
-      const more = nq ? songIndexForPhone().search(q, 40).filter(v => !mine.some(x => x.id === v.id)).map(v => ({ id: v.id, title: v.title })) : [];
-      extra.songs = mine.slice(0, 30).concat(more);
-    } else if (action === 'plan-verse') {           // "＋ Plan" on a verse the phone was shown
-      const B = remoteBible(), bk = parseInt(b.book, 10), ch = parseInt(b.chapter, 10), v = parseInt(b.verse, 10), e = parseInt(b.verseEnd, 10) || null;
-      if (!B || !B.bible.valid(bk, ch, v)) return json(res, 400, { error: 'No such verse.' });
-      const ref = { book: bk, chapter: ch, verse: v, verseEnd: e && e > v && B.bible.valid(bk, ch, e) ? e : null };
-      if (!plan.items.some(it => it.kind !== 'video' && it.book === bk && it.chapter === ch && it.verse === v && (it.verseEnd || null) === ref.verseEnd)) {
-        plan = { items: plan.items.concat([Object.assign({ kind: 'verse' }, ref, { label: B.VE.refLabel(ref), labelEn: B.VE.refLabel(ref, { lang: 'en' }) })]), updated: Date.now() };
-        savePlan(); broadcast('plan', plan);
-      }
-      extra.message = 'Added to the plan: ' + B.VE.refLabel(ref, { lang: 'en' });
-    } else if (action === 'unplan-video') {         // "In Plan" tapped on the phone: take that video out of the plan
-      const id = String(b.id || '').slice(0, 20);
-      if (plan.items.some(it => it.kind === 'video' && it.id === id)) {
-        plan = { items: plan.items.filter(it => !(it.kind === 'video' && it.id === id)), updated: Date.now() };
-        savePlan(); broadcast('plan', plan);
-      }
-    } else if (action === 'plan-go') {            // a plan item tapped on the phone: the console runs it (and keeps its place for "Next in plan")
-      const i = parseInt(b.index, 10), it = plan.items[i];
-      if (!it) return json(res, 400, { error: 'That plan item is gone.' });
-      broadcast('remote', { action: 'plan-go', index: i });
-      extra.message = it.kind === 'video' ? 'Playing: ' + it.title : 'On screen: ' + (it.labelEn || it.label);
-    } else if (action === 'command') {           // a verse or hymn typed on the phone: the console does it, like hold-to-speak
-      const text = String(b.text || '').trim().slice(0, 300);
-      if (!text) return json(res, 400, { error: 'Type a verse or a hymn title.' });
-      const id = 'v' + Date.now();
-      const answer = new Promise(resolve => { voiceWaiting.set(id, resolve); setTimeout(() => { if (voiceWaiting.delete(id)) resolve(null); }, 8000); });
-      broadcast('voice-command', { id, text });
-      Object.assign(extra, phoneAnswer(await answer));
-    } else if (action === 'books') {                // the phone's Bible picker: book names and chapter counts…
-      const B = remoteBible();
-      if (!B) return json(res, 503, { error: 'The Arabic Bible is still downloading. Try again in a minute.' });
-      extra.books = B.VE.BOOKS.map(k => ({ n: k.num, ar: k.ar.replace(/[ً-ْ]/g, ''), en: k.en, ch: B.bible.chapterCount(k.num) }));
-    } else if (action === 'chapter') {              // …the verses of one chapter…
-      const B = remoteBible(), bk = parseInt(b.book, 10), ch = parseInt(b.chapter, 10);
-      if (!B || !B.bible.valid(bk, ch)) return json(res, 400, { error: 'No such chapter.' });
-      extra.verses = Array.from({ length: B.bible.verseCount(bk, ch) }, (_, i) => String(B.bible.verse(bk, ch, i + 1) || '').replace(/[ً-ْ]/g, ''));
-    } else if (action === 'show-ref') {             // …and one verse on the screen (the console shows it, as it does for Next)
-      const B = remoteBible(), bk = parseInt(b.book, 10), ch = parseInt(b.chapter, 10), v = parseInt(b.verse, 10), e = parseInt(b.verseEnd, 10) || null;
-      if (!B || !B.bible.valid(bk, ch, v)) return json(res, 400, { error: 'No such verse.' });
-      const verseEnd = e && e > v && B.bible.valid(bk, ch, e) ? e : null;
-      broadcast('remote', { action: 'show-ref', book: bk, chapter: ch, verse: v, verseEnd });
-      extra.message = 'On screen: ' + B.VE.refLabel({ book: bk, chapter: ch, verse: v, verseEnd }, { lang: 'en' });
-    } else if (action !== 'state') return json(res, 400, { error: 'unknown action' });
-    json(res, 200, Object.assign({ ok: true, screen: { type: screen.type, label: screen.label, labelEn: screen.labelEn, title: screen.title || (screen.video && screen.video.title) || '' },
-      video: screen.type === 'video' ? Object.assign({ id: screen.video.id, title: screen.video.title, paused: !!screen.paused, volume: videoAudio.volume, muted: videoAudio.muted },
-        videoStatus && videoStatus.id === screen.video.id ? { time: videoStatus.time, duration: videoStatus.duration, playing: videoStatus.playing, age: Date.now() - videoStatus.at } : {}) : null,
-      planItems: plan.items.length, plan: plan.items.map(planForPhone), listening: speech.listening, speech: speech.state, hold, canBack: screenStack.length > 0,
-      found: foundForPhone.slice(0, 15), foundSeq }, extra));
+    return remoteAction(b, res);
   },
   // spoken command from the phone: hold to speak, let go -> a recording arrives here
   'POST /api/remote/voice': (req, res, url) => {
     if (String(url.searchParams.get('pin') || '') !== settings.remotePin) { req.resume(); return json(res, 403, { error: 'Wrong PIN.' }); }
-    const chunks = []; let size = 0;
-    req.on('data', d => { size += d.length; if (size > 4e6) req.destroy(); else chunks.push(d); });
-    req.on('end', async () => {
-      const ct = req.headers['content-type'] || '';
-      const ext = /wav/.test(ct) ? '.wav' : /mp4|aac|m4a/.test(ct) ? '.m4a' : /ogg/.test(req.headers['content-type'] || '') ? '.ogg' : '.webm';
-      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-      const file = path.join(UPLOAD_DIR, 'voice-' + Date.now() + ext);
-      try {
-        fs.writeFileSync(file, Buffer.concat(chunks));
-        const text = await speech.transcribeOnce(file);
-        if (!text.trim()) return json(res, 200, { text: '', message: "Didn't catch anything. Hold the button while you speak." });
-        const id = 'v' + Date.now();
-        const answer = new Promise(resolve => { voiceWaiting.set(id, resolve); setTimeout(() => { if (voiceWaiting.delete(id)) resolve(null); }, 8000); });
-        broadcast('voice-command', { id, text });
-        json(res, 200, Object.assign({ text }, phoneAnswer(await answer)));
-      } catch (e) { json(res, 500, { error: e.message }); }
-      finally { setTimeout(() => fs.unlink(file, () => {}), 2000); }
-    });
+    return remoteVoice(req, res);
+  },
+  // ---- the phone remote from any network (tunnel.js): its address with the code in it, on this PC only
+  'GET /api/tunnel': (req, res) => (isLocal(req) ? json(res, 200, tunnel.status()) : json(res, 403, { error: 'Only on this PC.' })),
+  'POST /api/tunnel': async (req, res) => {
+    if (!isLocal(req)) return json(res, 403, { error: 'Only on this PC.' });
+    const b = await readBody(req), a = String(b.action || '');
+    if (a === 'start' || a === 'stop') { settings.remoteTunnel = a === 'start'; try { saveSettings(settings); } catch (e) { log('Could not save the settings: ' + e.message); } }
+    const st = a === 'start' ? await tunnel.start() : a === 'stop' ? tunnel.stop() : a === 'renew' ? await tunnel.renew() : tunnel.status();
+    json(res, 200, st);
   },
   'POST /api/remote/voice-result': async (req, res) => {
     const b = await readBody(req);
@@ -2258,6 +2201,174 @@ function loadPhrases() {
   } catch { /* the built-in list */ }
   return VE.DEFAULT_PHRASES;
 }
+// The words on the screen as lines, for the phone's Translate view: a song's slide, a verse (with the English the screen
+// has, when it has it), a message
+function screenText() {
+  const sc = screen || {};
+  if (sc.type === 'lyrics' && sc.song) {
+    return { kind: 'song', key: 'song:' + sc.song.id + ':' + sc.song.slide, title: sc.song.title || '', slide: sc.song.slide + 1, total: sc.song.total || 0,
+      lines: (sc.song.lines || []).map(l => String(l).replace(/\s*×\d+\s*$/, '').trim()).filter(Boolean) };
+  }
+  if (sc.type === 'show' && Array.isArray(sc.verses)) {
+    return { kind: 'verse', key: 'verse:' + (sc.label || '') + ':' + sc.verses.map(v => v.n).join(','), title: sc.labelEn || sc.label || '',
+      lines: sc.verses.map(v => String(v.text || '').replace(/[\u064B-\u0652\u0670]/g, '').trim()).filter(Boolean),
+      en: Array.isArray(sc.en) && sc.en.length === sc.verses.length ? sc.en.map(v => String(v.text || '')) : null, enVersion: sc.enVersion || '' };
+  }
+  if (sc.type === 'message') {
+    return { kind: 'message', key: 'message:' + (sc.title || '') + '|' + (sc.text || ''), title: sc.title || '',
+      lines: String(sc.text || '').split(/\n+/).map(l => l.trim()).filter(Boolean).slice(0, 20) };
+  }
+  return { kind: sc.type || 'clear', key: sc.type || 'clear', title: '', lines: [] };
+}
+const translator = require('./translate').createTranslator({ dataDir: DATA, log });
+// ---- the phone remote's calls (POST /api/remote with the PIN on the network; the tunnel's server with its code)
+async function remoteAction(b, res) {
+  const action = String(b.action || '');
+  let extra = {};
+  if (action === 'clear') setScreen({ type: 'clear' }, 'phone');
+  else if (action === 'back') extra.message = screenBack() ? 'Back to what was on screen before.' : 'Nothing to go back to.';
+  else if (action === 'hold-on' || action === 'hold-off') setHold(action === 'hold-on', 'phone');
+  else if (['next', 'prev', 'show-latest', 'plan-next', 'listen-on', 'listen-off'].includes(action)) {
+    if (action === 'listen-on' || action === 'listen-off') {
+      speech.setListening(action === 'listen-on');
+      history(action, { by: 'phone' });
+      logLine('speech', `Listening ${action === 'listen-on' ? 'on' : 'off'} (phone)`);
+    }
+    broadcast('remote', { action });
+  } else if (action === 'message') {
+    setScreen({ type: 'message', title: String(b.title || '').slice(0, 200), text: String(b.text || '').slice(0, 2000) }, 'phone');
+  } else if (action === 'video') videoAction(Object.assign({}, b.video || {}, { why: 'phone' }));
+  else if (action === 'videos') extra.videos = publicLibrary().playlists.flatMap(p => (p.videos || []).map(v => ({ id: v.id, title: v.title, duration: v.duration || '' })));
+  else if (action === 'youtube') {
+    try { const r = await youtubeSearch(String(b.q || '').slice(0, 200)); extra.videos = r.videos; extra.corrected = r.corrected; }
+    catch (e) { return json(res, 502, { error: 'YouTube search failed: ' + e.message }); }
+  } else if (action === 'add-video') {
+    try { await addToLibrary('https://www.youtube.com/watch?v=' + String(b.id || '')); saveVideoLib(); syncPlaylistSetting(); broadcast('videos', publicLibrary()); }
+    catch (e) { return json(res, 400, { error: e.message }); }
+  } else if (action === 'plan-video') {
+    const id = String(b.id || '').slice(0, 20);
+    if (id && !plan.items.some(it => it.kind === 'video' && it.id === id)) {   // already in the plan: nothing to add
+      plan = { items: plan.items.concat([{ kind: 'video', id, title: String(b.title || '').slice(0, 300), text: '', label: '', labelEn: '', book: 0, chapter: 0, verse: null, verseEnd: null }]), updated: Date.now() };
+      savePlan(); broadcast('plan', plan);
+    }
+  } else if (action === 'find-songs') {           // the phone's song search: your playlists first, then the video database
+    const q = String(b.q || '').trim().slice(0, 100);
+    const VE = require('./public/engine.js'), nq = VE.normalize(q), mine = [];
+    if (nq) for (const p of videoLib.playlists) for (const v of p.videos || []) if (VE.normalize(v.title).includes(nq) && !mine.some(x => x.id === v.id)) mine.push({ id: v.id, title: v.title, duration: v.duration || '', mine: true });
+    const more = nq ? songIndexForPhone().search(q, 40).filter(v => !mine.some(x => x.id === v.id)).map(v => ({ id: v.id, title: v.title })) : [];
+    extra.songs = mine.slice(0, 30).concat(more);
+  } else if (action === 'plan-verse') {           // "＋ Plan" on a verse the phone was shown
+    const B = remoteBible(), bk = parseInt(b.book, 10), ch = parseInt(b.chapter, 10), v = parseInt(b.verse, 10), e = parseInt(b.verseEnd, 10) || null;
+    if (!B || !B.bible.valid(bk, ch, v)) return json(res, 400, { error: 'No such verse.' });
+    const ref = { book: bk, chapter: ch, verse: v, verseEnd: e && e > v && B.bible.valid(bk, ch, e) ? e : null };
+    if (!plan.items.some(it => it.kind !== 'video' && it.book === bk && it.chapter === ch && it.verse === v && (it.verseEnd || null) === ref.verseEnd)) {
+      plan = { items: plan.items.concat([Object.assign({ kind: 'verse' }, ref, { label: B.VE.refLabel(ref), labelEn: B.VE.refLabel(ref, { lang: 'en' }) })]), updated: Date.now() };
+      savePlan(); broadcast('plan', plan);
+    }
+    extra.message = 'Added to the plan: ' + B.VE.refLabel(ref, { lang: 'en' });
+  } else if (action === 'unplan-video') {         // "In Plan" tapped on the phone: take that video out of the plan
+    const id = String(b.id || '').slice(0, 20);
+    if (plan.items.some(it => it.kind === 'video' && it.id === id)) {
+      plan = { items: plan.items.filter(it => !(it.kind === 'video' && it.id === id)), updated: Date.now() };
+      savePlan(); broadcast('plan', plan);
+    }
+  } else if (action === 'plan-go') {            // a plan item tapped on the phone: the console runs it (and keeps its place for "Next in plan")
+    const i = parseInt(b.index, 10), it = plan.items[i];
+    if (!it) return json(res, 400, { error: 'That plan item is gone.' });
+    broadcast('remote', { action: 'plan-go', index: i });
+    extra.message = it.kind === 'video' ? 'Playing: ' + it.title : 'On screen: ' + (it.labelEn || it.label);
+  } else if (action === 'command') {           // a verse or hymn typed on the phone: the console does it, like hold-to-speak
+    const text = String(b.text || '').trim().slice(0, 300);
+    if (!text) return json(res, 400, { error: 'Type a verse or a hymn title.' });
+    const id = 'v' + Date.now();
+    const answer = new Promise(resolve => { voiceWaiting.set(id, resolve); setTimeout(() => { if (voiceWaiting.delete(id)) resolve(null); }, 8000); });
+    broadcast('voice-command', { id, text });
+    Object.assign(extra, phoneAnswer(await answer));
+  } else if (action === 'books') {                // the phone's Bible picker: book names and chapter counts…
+    const B = remoteBible();
+    if (!B) return json(res, 503, { error: 'The Arabic Bible is still downloading. Try again in a minute.' });
+    extra.books = B.VE.BOOKS.map(k => ({ n: k.num, ar: k.ar.replace(/[ً-ْ]/g, ''), en: k.en, ch: B.bible.chapterCount(k.num) }));
+  } else if (action === 'chapter') {              // …the verses of one chapter…
+    const B = remoteBible(), bk = parseInt(b.book, 10), ch = parseInt(b.chapter, 10);
+    if (!B || !B.bible.valid(bk, ch)) return json(res, 400, { error: 'No such chapter.' });
+    extra.verses = Array.from({ length: B.bible.verseCount(bk, ch) }, (_, i) => String(B.bible.verse(bk, ch, i + 1) || '').replace(/[ً-ْ]/g, ''));
+  } else if (action === 'show-ref') {             // …and one verse on the screen (the console shows it, as it does for Next)
+    const B = remoteBible(), bk = parseInt(b.book, 10), ch = parseInt(b.chapter, 10), v = parseInt(b.verse, 10), e = parseInt(b.verseEnd, 10) || null;
+    if (!B || !B.bible.valid(bk, ch, v)) return json(res, 400, { error: 'No such verse.' });
+    const verseEnd = e && e > v && B.bible.valid(bk, ch, e) ? e : null;
+    broadcast('remote', { action: 'show-ref', book: bk, chapter: ch, verse: v, verseEnd });
+    extra.message = 'On screen: ' + B.VE.refLabel({ book: bk, chapter: ch, verse: v, verseEnd }, { lang: 'en' });
+  } else if (action === 'live') {                 // the phone's Live view: the sentences said since the last one it has, and the words being said
+    const since = parseInt(b.since, 10) || 0;
+    extra.live = { seq: liveSaid.seq, lines: liveSaid.lines.filter(l => l.seq > since).slice(-30), words: speech.listening ? liveSaid.words : '' };
+  } else if (action === 'translate') {            // lines into English, with how they sound in English letters
+    try { extra.translated = await translator.lines(b.texts, 'en'); }
+    catch (e) { return json(res, 502, { error: 'Could not translate: ' + e.message }); }
+  } else if (action === 'screen-text') {          // what is on the screen as lines (a song's slide, a verse, a message), and in English
+    extra.screenText = screenText();
+    if (b.translate && extra.screenText.lines.length) {
+      try { extra.screenText.translated = await translator.lines(extra.screenText.lines, 'en'); }
+      catch (e) { extra.screenText.error = 'Could not translate: ' + e.message; }
+    }
+  } else if (action !== 'state') return json(res, 400, { error: 'unknown action' });
+  const song = screen.type === 'lyrics' && screen.song;
+  json(res, 200, Object.assign({ ok: true, screen: { type: screen.type, label: screen.label, labelEn: screen.labelEn,
+    title: screen.title || (screen.video && screen.video.title) || (song && song.title) || (screen.type === 'image' && screen.image && screen.image.name) || '',
+    slide: song ? song.slide + 1 : undefined, total: song ? song.total : undefined, key: screenText().key },
+    video: screen.type === 'video' ? Object.assign({ id: screen.video.id, title: screen.video.title, paused: !!screen.paused, volume: videoAudio.volume, muted: videoAudio.muted },
+      videoStatus && videoStatus.id === screen.video.id ? { time: videoStatus.time, duration: videoStatus.duration, playing: videoStatus.playing, age: Date.now() - videoStatus.at } : {}) : null,
+    planItems: plan.items.length, plan: plan.items.map(planForPhone), listening: speech.listening, speech: speech.state, hold, canBack: screenStack.length > 0,
+    found: foundForPhone.slice(0, 15), foundSeq }, extra));
+}
+// spoken command from the phone: hold to speak, let go -> a recording arrives here
+function remoteVoice(req, res) {
+  const chunks = []; let size = 0;
+  req.on('data', d => { size += d.length; if (size > 4e6) req.destroy(); else chunks.push(d); });
+  req.on('end', async () => {
+    const ct = req.headers['content-type'] || '';
+    const ext = /wav/.test(ct) ? '.wav' : /mp4|aac|m4a/.test(ct) ? '.m4a' : /ogg/.test(req.headers['content-type'] || '') ? '.ogg' : '.webm';
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    const file = path.join(UPLOAD_DIR, 'voice-' + Date.now() + ext);
+    try {
+      fs.writeFileSync(file, Buffer.concat(chunks));
+      const text = await speech.transcribeOnce(file);
+      if (!text.trim()) return json(res, 200, { text: '', message: "Didn't catch anything. Hold the button while you speak." });
+      const id = 'v' + Date.now();
+      const answer = new Promise(resolve => { voiceWaiting.set(id, resolve); setTimeout(() => { if (voiceWaiting.delete(id)) resolve(null); }, 8000); });
+      broadcast('voice-command', { id, text });
+      json(res, 200, Object.assign({ text }, phoneAnswer(await answer)));
+    } catch (e) { json(res, 500, { error: e.message }); }
+    finally { setTimeout(() => fs.unlink(file, () => {}), 2000); }
+  });
+}
+// The tunnel's own server (tunnel.js): the remote's page and its two calls, with the code from the QR code; nothing else
+const tunnel = require('./tunnel').createTunnel({
+  dataDir: DATA, log, onChange: st => broadcast('tunnel', st),
+  handle: async (req, res, isToken) => {
+    const url = new URL(req.url, 'http://localhost'), p = url.pathname;
+    const head = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' };
+    for (const [k, v] of Object.entries(head)) res.setHeader(k, v);
+    const expired = { error: 'This link has expired. Scan the QR code in Settings → Phone remote again.', expired: true };
+    if (req.method === 'GET' && p === '/') { res.writeHead(302, { Location: '/remote' }); return res.end(); }
+    if (req.method === 'GET' && p === '/remote') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'remote.html')));
+    }
+    if (req.method === 'POST' && p === '/api/remote') {
+      const b = await readBody(req);
+      if (!isToken(String(b.pin || ''))) return json(res, 403, expired);
+      return remoteAction(b, res);
+    }
+    if (req.method === 'POST' && p === '/api/remote/voice') {
+      if (!isToken(String(url.searchParams.get('pin') || ''))) { req.resume(); return json(res, 403, expired); }
+      return remoteVoice(req, res);
+    }
+    req.resume();
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Not found');
+  },
+});
+
 const PAGES = { '/': '/index.html', '/display': '/display.html', '/settings': '/settings.html', '/remote': '/remote.html', '/history': '/history.html' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -2410,6 +2521,7 @@ function start() {
       logLine('settings', 'Automatic: ' + autoSwitchesLine());
       speech.start();
       startHttps();
+      if (settings.remoteTunnel) setTimeout(() => tunnel.start(), 5000).unref();   // (the phone remote from any network, when it was on)
       resolve({ port, url: `http://localhost:${port}` });
     });
     server.listen(port, '0.0.0.0');
@@ -2420,9 +2532,11 @@ function shutdown() {
   // (first: the sender that goes on after the app is gone waits for this speech engine to finish the recording)
   try { reporter.closing(speech.child && speech.child.pid); } catch { /* ignore */ }
   try { speech.stop(); } catch { /* ignore */ }
+  try { tunnel.stop(); } catch { /* ignore */ }
   stopModelInstall();
+  writeAllNow();
 }
-process.on('exit', () => { if (speech.child) killTree(speech.child); if (modelJob.proc) killTree(modelJob.proc); });
+process.on('exit', () => { if (speech.child) killTree(speech.child); if (modelJob.proc) killTree(modelJob.proc); tunnel.stop(); });
 
 module.exports = { start, shutdown, hub, speech, getSettings: () => settings, getScreen: () => screen, VERSION, lanAddresses, ROOT, DATA, logLine, listenOffForSleep };
 

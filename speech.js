@@ -183,9 +183,13 @@ class Speech extends EventEmitter {
     this.stop();
   }
 
-  // a stuck engine (no word from it for a while) is restarted; while loading a model it can be quiet longer
+  // a stuck engine (no word from it for a while) is restarted; while loading a model it can be quiet longer. Not when
+  // the app itself was held up (this comes 3 s apart): what the engine said meanwhile is still waiting to be read (5 Dec,
+  // a test copy: the app stood still 35 s on a slow disk, and a working engine was restarted after it)
   watch() {
-    if (!this.child) return;
+    const now = Date.now(), held = this.watchedAt != null && now - this.watchedAt > 8000;
+    this.watchedAt = now;
+    if (!this.child || held) return;
     const quiet = Date.now() - this.lastEvent;
     const limit = this.state === 'loading' || this.state === 'starting' ? 240000 : 20000;
     if (quiet > limit) {
@@ -217,6 +221,7 @@ class Speech extends EventEmitter {
         this.emit('status', this.status());
         break;
       case 'level': this.emit('level', { db: ev.db, speech: ev.speech }); break;
+      case 'music': this.emit('music', { music: ev.music, bpm: ev.bpm }); break;
       case 'partial': this.emit('transcript', { text: ev.text, final: false, lang: ev.lang, seg: ev.seg }); break;
       case 'final':
         // rec, at: the sound file this sentence is in and how many seconds into it (when the service is being recorded)
