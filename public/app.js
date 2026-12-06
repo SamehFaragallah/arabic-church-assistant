@@ -404,7 +404,7 @@
     // card nobody wanted is easily closed; a hymn asked for that does not come up is the one that matters.
     const saidShown = !!(said && !found.some(m => m.cued) && (s || (said.close ? said.kind === 'invite' || said.titled : said.matches.length || said.named || said.titled)));
     if (saidShown) {
-      addSongsCard(said, s ? { song: s, slide: song.slide } : null);
+      addSongsCard(said, s ? { song: s, slide: song.slide } : null, said.kind === 'invite' ? 'announced' : 'named');
       api.post('/api/hymn', { heard: said.heard, how: said.kind === 'invite' ? 'announced' : 'named', found: said.matches.length, title: said.matches.length ? said.matches[0].video.title : '',
         song: s ? s.title : undefined, songs: said.matches.slice(0, 6).map(m => ({ id: m.video.id, title: m.video.title })) }).catch(() => {});   // (the phone lists them too)
     }
@@ -486,13 +486,14 @@
   // titles to tell them apart), and when the database has nothing, YouTube's videos with the words and music for it.
   // sg: { song, slide } (SongLines.named), or null. The song may come a sentence later (the name went on: hymnPending).
   let hymnPending = null;
-  function addSongsCard(a, sg) {
+  function addSongsCard(a, sg, how) {
     const key = a.matches.length ? a.matches[0].video.id : sg ? 'song:' + sg.song.id : a.heard;
     const old = a.repeat && [...cardsEl.querySelectorAll('.songs-card')].find(x => x.dataset.key === key);
     if (old) {
       cardsEl.prepend(old);
       old.classList.remove('fresh'); void old.offsetWidth; old.classList.add('fresh');
       clearTimeout(old._fresh); old._fresh = setTimeout(() => old.classList.remove('fresh'), 6000);
+      if (old._card) hymnToPhone(old._card);       // (up again on the phone too)
       return;
     }
     const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
@@ -500,7 +501,8 @@
     el.dataset.key = key;
     el.querySelector('.time').textContent = timeStr();
     el.querySelector('.badge').textContent = a.kind === 'invite' ? 'Hymn announced' : 'Hymn mentioned';
-    const card = { el, t: Date.now(), heard: a.heard, song: null, matches: a.matches.length };
+    const card = { el, t: Date.now(), heard: a.heard, song: null, matches: a.matches.length, how: how || 'named', videos: a.matches.slice(0, 6).map(m => ({ id: m.video.id, title: m.video.title })) };
+    el._card = card;
     hymnNote(card, a.close);
     const list = el.querySelector('.sc-list');
     for (const m of a.matches) list.appendChild(hymnRow(el, m.video));
@@ -511,7 +513,17 @@
     el._fresh = setTimeout(() => el.classList.remove('fresh'), 6000);
     hymnPending = card;
     if (sg) songToHymnCard(card, sg.song, sg.slide);
-    else if (!a.matches.length) setTimeout(() => { if (!card.song && !card.matches) hymnYoutube(card, a.heard); }, 1500);   // (unless its song comes next)
+    else {
+      hymnToPhone(card);
+      if (!a.matches.length) setTimeout(() => { if (!card.song && !card.matches) hymnYoutube(card, a.heard); }, 1500);   // (unless its song comes next)
+    }
+  }
+  // A hymn card in the phone's Found list too: its song's words (PowerPoint) and its videos, to choose from there (the
+  // user, 5 Dec: «on the remote, I need to see the detected cards for songs and PowerPoint also and be able to choose
+  // it»). Sent again when the card gets more: its song named a sentence later, YouTube's videos.
+  function hymnToPhone(card) {
+    api.post('/api/found/song', { key: 'h:' + card.heard, heard: card.heard, how: card.how,
+      lyric: card.song ? { id: card.song.id, title: card.song.title, src: card.src } : null, songs: card.videos }).catch(() => {});
   }
   function hymnNote(card, close) {
     const n = card.matches;
@@ -531,6 +543,7 @@
   // The song of a hymn card: its words (PowerPoint), and its videos by its title when the card has none
   function songToHymnCard(card, s, src) {
     card.song = s;
+    card.src = src;
     lyCarded.set(s.id, Date.now());              // (its words sung next make no second card)
     const opt = card.el.querySelector('.sc-song');
     opt.hidden = false;
@@ -541,12 +554,14 @@
     if (!card.matches) {
       const byTitle = songIndex.lookup(VE.normalize(s.title).split(' ').filter(Boolean), 12);
       card.matches = byTitle.length;
+      card.videos = byTitle.slice(0, 6).map(m => ({ id: m.video.id, title: m.video.title }));
       const list = card.el.querySelector('.sc-list');
       for (const m of byTitle) list.appendChild(hymnRow(card.el, m.video));
       if (byTitle.length) card.el.querySelector('.sc-ytlist').hidden = true;
       else hymnYoutube(card, s.title);
     }
     hymnNote(card, false);
+    hymnToPhone(card);
   }
   // YouTube's videos with the words and music for a hymn, on its card (when the video database has nothing for it)
   async function hymnYoutube(card, name) {
@@ -560,6 +575,8 @@
       if (!vids.length) { box.innerHTML = '<p class="sc-wait"></p>'; box.firstChild.textContent = `YouTube has no video with the words and music for «${name}».`; return; }
       const h = document.createElement('p'); h.className = 'sc-wait'; h.textContent = `On YouTube, with the words and music («${name} ${KALIMA}»):`; box.appendChild(h);
       for (const v of vids.slice(0, 4)) box.appendChild(hymnRow(card.el, v));
+      card.videos = vids.slice(0, 4).map(v => ({ id: v.id, title: v.title }));
+      hymnToPhone(card);
     } catch { if (seq === card.ytSeq) box.innerHTML = '<p class="sc-wait">YouTube could not be searched.</p>'; }
   }
   // YouTube's videos with the words and music: for the name and «كلمه ولحن», then for the name alone
@@ -2103,8 +2120,12 @@
     el.classList.add('fresh');
     setTimeout(() => el.classList.remove('fresh'), 6000);
     api.post('/api/card', { label: s.title, labelEn: 'Song: ' + s.title, source: 'lyrics' }).catch(() => {});   // (the log: for checking afterwards)
+    const toPhone = v => api.post('/api/found/song', { key: 'l:' + s.id, heard, how: 'sung', lyric: { id: s.id, title: s.title, src },
+      songs: v ? [{ id: v.id, title: v.title }] : [] }).catch(() => {});     // (the phone's Found list: PowerPoint, and Video once found)
+    toPhone(null);
     songVideo(s.title).then(v => {
       if (!v) { el.querySelector('.so-vt').textContent = 'No video with the words and music found'; return; }
+      toPhone(v);
       el.querySelector('.so-thumb img').src = ytThumb(v.id);
       el.querySelector('.so-vt').textContent = v.title;
       const play = el.querySelector('.so-play');
@@ -2547,7 +2568,13 @@
     es.addEventListener('voice-command', e => runVoiceCommand(JSON.parse(e.data)));
     es.addEventListener('remote', e => {
       const d = JSON.parse(e.data), a = d.action;
-      if (a === 'next' || a === 'prev') { if (lyOnScreen) stepSlide(a === 'next' ? 1 : -1, 'phone'); else step(a === 'next' ? 1 : -1, 'phone'); }   // (a song up: its slides) else if (a === 'show-latest') showNewest('phone'); else if (a === 'plan-next') $('#planNext').click();
+      if (a === 'next' || a === 'prev') { if (lyOnScreen) stepSlide(a === 'next' ? 1 : -1, 'phone'); else step(a === 'next' ? 1 : -1, 'phone'); }   // (a song up: its slides)
+      else if (a === 'show-latest') showNewest('phone');
+      else if (a === 'plan-next') $('#planNext').click();
+      else if (a === 'show-song' && lyrics && lyrics.byId.has(d.id)) {                    // PowerPoint on a song in the phone's Found list
+        const s = lyrics.byId.get(d.id), slides = songSlides(s);
+        showSlide(Object.assign({}, s, { slides }), Math.max(0, slides.findIndex(sl => sl.src === d.src)), 'phone');
+      }
       else if (a === 'plan-go') runPlanItem(d.index);                                       // tapped in the phone's plan list
       else if (a === 'show-ref' && bible && bible.valid(d.book, d.chapter, d.verse)) {   // picked in the phone's Bible tab
         const r = { book: d.book, chapter: d.chapter, verse: d.verse, verseEnd: d.verseEnd && bible.valid(d.book, d.chapter, d.verseEnd) ? d.verseEnd : null };
@@ -2594,7 +2621,9 @@
       const found = !done && songIndex ? findSongs(text) : [];
       if (found.length) {
         // a hymn by its title: the phone lists the matches and one is chosen there (as on a card here)
-        addSongsCard({ kind: 'cue', heard: text, matches: found, close: false, named: true, repeat: false });
+        const hit = songLines && lyrics ? songLines.named(VE.normalize(text).split(' ').filter(Boolean), true) : null;
+        addSongsCard({ kind: 'cue', heard: text, matches: found, close: false, named: true, repeat: false },
+          hit && lyrics.songs[hit.song] ? { song: lyrics.songs[hit.song], slide: hit.slide } : null, 'phone');
         songs = found.map(m => ({ id: m.video.id, title: m.video.title }));
         api.post('/api/hymn', { heard: text, how: 'phone', found: found.length, title: found[0].video.title, songs }).catch(() => {});
         message = found.length === 1 ? 'Found in the video database: press ▶ to play it.' : `Found ${found.length} in the video database: press ▶ on the one you want.`;

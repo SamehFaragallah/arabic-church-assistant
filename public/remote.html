@@ -202,6 +202,8 @@
   .frow .songs + small, .frow small:has(+ .songs) { white-space: normal; }
   .frow .facts { display: flex; gap: 10px; }
   .frow .btn { min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
+  .frow .facts.two { grid-column: 1 / -1; }          /* a song: Video and PowerPoint, the row's width */
+  .frow .facts.two .btn { flex: 1; }
   .frow.on { border-color: var(--gold); background: rgba(217, 178, 106, .1); }
   .frow .songs { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
   .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0 0; border-top: 1px solid var(--line); }
@@ -563,6 +565,14 @@
     row.querySelector('button').onclick = () => play(s.id, s.title);
     return row;
   }
+  // a song found: PowerPoint (its words on the screen, from the slide heard: the console shows them) and its video
+  const HOW = { announced: 'Hymn announced', named: 'Hymn named', phone: 'Asked for on the phone', sung: 'Heard sung' };
+  function pptButton(l) {
+    const b = document.createElement('button');
+    b.className = 'btn gold'; b.textContent = 'PowerPoint';
+    b.onclick = async () => { const j = await act('show-song', { id: l.id, src: l.src, title: l.title }); if (j) { toast(j.message || 'On screen'); setTimeout(() => act('state'), 800); } };
+    return b;
+  }
   function verseButton(ref, text) {
     const b = document.createElement('button');
     b.className = 'btn gold'; b.textContent = text || 'Show';
@@ -595,11 +605,24 @@
           row.querySelector('small').textContent = f.played ? 'From your playlists · it started by itself' : 'From your playlists · heard';
           const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = '▶ Play'; b.onclick = () => play(f.id, f.title); acts.appendChild(b);
         } else if (f.k === 'songs') {
-          row.querySelector('b').textContent = '🎵 «' + f.heard + '»';
-          row.querySelector('small').textContent = (f.how === 'phone' ? 'Asked for on the phone' : 'Hymn announced') + ' · not in your playlists · the video database has:';
-          const songs = document.createElement('div'); songs.className = 'songs';
-          for (const s of f.songs.slice(0, 3)) songs.appendChild(songRow(s));
-          row.appendChild(songs);
+          // a hymn announced or a song heard sung: its words (PowerPoint) when it is a song of the song database, and its videos
+          const l = f.lyric, vids = f.songs || [];
+          row.dataset.key = l ? 'l:' + l.title : '';
+          row.dataset.key2 = vids[0] ? 'v:' + vids[0].id : '';
+          row.querySelector('b').textContent = '🎵 ' + (l ? l.title : '«' + f.heard + '»');
+          row.querySelector('small').textContent = (HOW[f.how] || 'Hymn announced') + (l ? (f.heard && f.how !== 'sung' ? ': «' + f.heard + '»' : '') + (vids.length ? '' : ' · no video found yet')
+            : ' · not in your playlists');
+          if (l) {
+            acts.classList.add('two');
+            if (vids[0]) { const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = '▶ Video'; b.onclick = () => play(vids[0].id, vids[0].title); acts.appendChild(b); }
+            acts.appendChild(pptButton(l));
+          }
+          const rest = l ? vids.slice(1, 3) : vids.slice(0, 3);
+          if (rest.length) {
+            const songs = document.createElement('div'); songs.className = 'songs';
+            for (const s of rest) songs.appendChild(songRow(s));
+            row.appendChild(songs);
+          }
         }
         box.appendChild(row);
       }
@@ -607,8 +630,8 @@
       $('#foundMore').hidden = list.length <= 5;
       $('#foundMore').textContent = foundAll ? 'Show fewer' : `Show more (${list.length - 5})`;
     }
-    const nowKey = v ? 'v:' + v.id : sc && sc.type === 'show' ? sc.labelEn : '';
-    box.querySelectorAll('.frow').forEach(r => r.classList.toggle('on', !!nowKey && r.dataset.key === nowKey));
+    const nowKey = v ? 'v:' + v.id : sc && sc.type === 'show' ? sc.labelEn : sc && sc.type === 'lyrics' ? 'l:' + sc.title : '';
+    box.querySelectorAll('.frow').forEach(r => r.classList.toggle('on', !!nowKey && (r.dataset.key === nowKey || r.dataset.key2 === nowKey)));
   }
   $('#foundMore').onclick = () => { foundAll = !foundAll; foundSig = ''; act('state'); };
 
@@ -807,6 +830,9 @@
     paintChips();
     if (show.ro || show.en) { if (document.body.dataset.tab === 'translate') loadScreenText(true); else translateWaiting(); }
   });
+  // Google Translate asked the PC to wait (too many requests): when it tries again, by the phone's clock
+  const againAt = ms => 'It tries again by itself at ' + new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
+  const WAIT = 'Google Translate asked us to wait (too many requests). ';
   // one line: the Arabic, then how it sounds, then the English (each shown when its chip is on)
   function lineBox(text, cls) {
     const el = document.createElement('div');
@@ -820,14 +846,14 @@
     const arabic = /[؀-ۿ]/.test(el.querySelector('.ar').textContent);
     ro.textContent = tr && arabic ? tr.roman || '' : '';
     en.textContent = enOwn || (tr && arabic ? tr.en || '' : '');
-    why.textContent = tr && tr.error ? 'Not translated: ' + tr.error : '';
+    why.textContent = tr && tr.error ? 'Not translated: ' + tr.error + (tr.retryIn ? '. ' + againAt(tr.retryIn) : '') : '';
     ro.hidden = !ro.textContent;          // (and hidden with its chip off: body.no-ro, body.no-en)
     en.hidden = !en.textContent;
     why.hidden = !why.textContent;
   }
 
   // Translate: what is on the screen now
-  let shownTextKey = null, textBusy = false, textAgain = false;
+  let shownTextKey = null, textBusy = false, textAgain = false, textRetry = null;
   async function loadScreenText(force) {
     if (textBusy) { textAgain = true; return; }
     textBusy = true;
@@ -843,12 +869,16 @@
       $('#tTitle').textContent = st.title || (st.lines.length ? '' : { clear: 'The screen is clear', video: 'A video is playing', image: 'A picture is showing' }[st.kind] || 'Nothing to translate');
       $('#tTitle').hidden = !$('#tTitle').textContent;
       const box = $('#tList'); box.innerHTML = '';
+      // (Google resting: said once, under the lines, and asked again by itself when it is over)
+      const rest = Math.max(0, ...(st.translated || []).map(t => (t && t.retryIn) || 0));
       st.lines.forEach((text, i) => {
-        const el = lineBox(text);
-        fillLine(el, st.translated && st.translated[i], st.en && st.en[i]);
+        const el = lineBox(text), tr = st.translated && st.translated[i];
+        fillLine(el, tr && tr.retryIn ? null : tr, st.en && st.en[i]);
         box.appendChild(el);
       });
-      $('#tNote').textContent = st.error ? st.error + '.'
+      clearTimeout(textRetry);
+      if (rest) textRetry = setTimeout(() => { if (document.body.dataset.tab === 'translate') loadScreenText(true); }, rest + 1500);
+      $('#tNote').textContent = rest ? 'Not translated: ' + WAIT + againAt(rest) : st.error ? st.error + '.'
         : !st.lines.length ? 'When a song, a verse or a message is on the screen, its words come here with their English.'
         : (st.en ? `English: ${st.enVersion || 'the Bible on the screen'}. ` : '') + 'It follows the screen: a new slide or verse comes in by itself.';
     } finally {
@@ -878,6 +908,10 @@
       if (!j || !j.live) return;
       const stick = nearBottom(), box = $('#said'), L = j.live;
       if (L.seq < liveSeq) { liveSeq = 0; liveRows.clear(); box.innerHTML = ''; }   // (the app started again)
+      // (the Live tab opened, or the phone back, after much was said: only the newest 3 are translated by themselves, the
+      //  ones before keep their Translate button. 5 Dec, the church laptop: the whole backlog went to Google Translate
+      //  in a few seconds, and it stopped answering)
+      const fresh = L.lines.filter(l => !liveRows.has(l.seq));
       for (const l of L.lines) {
         if (liveRows.has(l.seq)) continue;
         const el = lineBox(l.text);
@@ -885,7 +919,7 @@
         meta.className = 'meta';
         meta.innerHTML = '<span></span>';
         meta.querySelector('span').textContent = new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        const row = { el, text: l.text, tr: null, asked: false };
+        const row = { el, text: l.text, tr: null, asked: false, old: fresh.length - fresh.indexOf(l) > 3 };
         if (/[؀-ۿ]/.test(l.text)) {
           const b = document.createElement('button');
           b.className = 'tr'; b.textContent = 'Translate';
@@ -904,16 +938,24 @@
       if (!now) { now = lineBox('', 'now'); now.id = 'saidNow'; box.appendChild(now); }
       now.querySelector('.ar').textContent = L.words || '';
       now.hidden = !L.words;
+      const paused = Date.now() < trRestUntil ? 'Translation paused: ' + WAIT + againAt(trRestUntil - Date.now()) : '';
       $('#liveNote').textContent = !j.listening ? 'Not listening: what is said comes here while Arabic Church Assistant listens (Screen tab → Listening).'
-        : !liveRows.size && !L.words ? 'Listening… what is said comes here.' : '';
+        : paused || (!liveRows.size && !L.words ? 'Listening… what is said comes here.' : '');
       if (liveAuto) translateWaiting();
       if (stick) window.scrollTo(0, document.body.scrollHeight);
     } finally { liveBusy = false; }
   }
-  // the sentences not translated yet (with Translate each sentence on), a few at a time
+  // the sentences not translated yet (with Translate each sentence on), a few at a time: a request at most every 3 s
+  // (what is said meanwhile goes with the next), and none while Google Translate asks the PC to wait (before 3.4.20 a
+  // sentence not translated was asked for again every second, and Google kept refusing: 5 Dec, the church laptop)
+  let trRestUntil = 0, trLast = 0;
   function translateWaiting() {
     if (!liveAuto || !(show.ro || show.en)) return;
-    translateRows([...liveRows.values()].filter(r => r.btn && !r.tr && !r.asked).slice(-8));
+    if (Date.now() < trRestUntil || Date.now() - trLast < 3000) return;
+    const rows = [...liveRows.values()].filter(r => r.btn && !r.tr && !r.asked && !r.old).slice(-8);
+    if (!rows.length) return;
+    trLast = Date.now();
+    translateRows(rows);
   }
   async function translateRows(rows) {
     rows = rows.filter(r => !r.asked);
@@ -923,9 +965,10 @@
     rows.forEach((r, i) => {
       const t = j && j.translated && j.translated[i];
       r.asked = false;
+      if (t && t.retryIn) trRestUntil = Math.max(trRestUntil, Date.now() + t.retryIn);   // (said once, under the sentences)
       if (t && !t.error) { r.tr = t; if (r.btn) r.btn.remove(); r.btn = null; }
       else if (r.btn) r.btn.textContent = 'Try again';
-      fillLine(r.el, t || { error: 'no answer from the PC' });
+      fillLine(r.el, t && t.retryIn ? null : t || { error: 'no answer from the PC' });
     });
   }
   paintChips(); paintAuto();

@@ -15,7 +15,7 @@ eq('cut: «【2】» and a zero-width space kept by the translator', cut('[1] Pr
   // Google's answer: the English in pieces ([text, source]), then how the words sound ([null, null, null, roman])
   const answer = (en, roman) => ({ ok: true, status: 200, json: async () => [[...en.map(e => [e, e]), [null, null, null, roman]]] });
   let reply = null;
-  const tr = createTranslator({ dataDir: dir, fetch: async url => { asked.push(decodeURIComponent(url.split('&q=')[1])); return reply(asked[asked.length - 1]); } });
+  const tr = createTranslator({ dataDir: dir, gap: 0, fetch: async url => { asked.push(decodeURIComponent(url.split('&q=')[1])); return reply(asked[asked.length - 1]); } });
   reply = () => answer(['[1] You promised ', '[2] You would give me another reality'], "[1] 'iint waeudt [2] 'inak tadini waqie tani");
   let r = await tr.together(['إنت وعدت', 'إنَّك تديني واقع تاني'], 'en');
   eq('the screen\'s lines go together, numbered, in one request', asked, ['[1] إنت وعدت [2] إنَّك تديني واقع تاني']);
@@ -27,6 +27,36 @@ eq('cut: «【2】» and a zero-width space kept by the translator', cut('[1] Pr
   reply = q => (q.includes('[1]') ? answer(['You promised. You will make my heart'], 'x') : answer(q.split('\n').map((l, i, a) => (l === 'قلبي' ? 'My heart' : 'Elsewhere') + (i < a.length - 1 ? '\n' : '')), 'qalbi\nfi'));
   r = await tr.together(['قلبي', 'في حتة تاني'], 'en');
   eq('the numbers lost: each line on its own', [asked.length, r.map(x => x.en)], [2, ['My heart', 'Elsewhere']]);
+
+  // Google refusing ("too many requests"): left alone for a minute, then 2…; nothing asked meanwhile (5 Dec, the church
+  // laptop: each refusal was asked again at once, and the phone's Live tab asked every second)
+  let clock = 1e12;
+  const asked2 = [], logged = [];
+  let status = 429;
+  const tr2 = createTranslator({ dataDir: dir, gap: 0, now: () => clock, log: m => logged.push(m),
+    fetch: async url => { asked2.push(url); return status === 200 ? answer(['[1] One ', '[2] Two'], '[1] wahid [2] ithnan') : { ok: false, status, json: async () => null }; } });
+  r = await tr2.together(['واحد', 'اتنين'], 'en');
+  eq('refused: one request, not again for each line', asked2.length, 1);
+  eq('… the lines say so, and in how long it asks again', r.map(x => [x.en, x.error, x.retryIn]), [['', 'Google Translate asked us to wait (too many requests)', 60000], ['', 'Google Translate asked us to wait (too many requests)', 60000]]);
+  eq('… and the log says how many requests went before', /refused \(429\) after 1 requests in 10 minutes/.test(logged[0] || ''), true);
+  clock += 30e3;
+  r = await tr2.lines(['واحد'], 'en');
+  eq('half a minute later: not asked, 30 s to go', [asked2.length, r[0].retryIn], [1, 30000]);
+  clock += 31e3;
+  r = await tr2.lines(['واحد'], 'en');
+  eq('a minute later: asked again, refused again: 2 minutes', [asked2.length, r[0].retryIn], [2, 120000]);
+  clock += 121e3; status = 200;
+  r = await tr2.together(['واحد', 'اتنين'], 'en');
+  eq('then answered', [asked2.length, r.map(x => x.en)], [3, ['One', 'Two']]);
+  // Google's "unusual traffic" page in place of the answer: refused too (and the rest starts again at a minute)
+  const tr3 = createTranslator({ dataDir: dir, gap: 0, now: () => clock, fetch: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } }) });
+  r = await tr3.lines(['تلاتة'], 'en');
+  eq('a web page in place of the answer: refused', r[0].retryIn, 60000);
+  // two phones asking for the same line at once: one request
+  const asked4 = [];
+  const tr4 = createTranslator({ dataDir: dir, gap: 0, fetch: async url => { asked4.push(url); await new Promise(res => setTimeout(res, 30)); return answer(['Four'], 'arba3a'); } });
+  const both = await Promise.all([tr4.lines(['أربعة'], 'en'), tr4.lines(['أربعة'], 'en')]);
+  eq('the same line asked twice at once: one request', [asked4.length, both.map(x => x[0].en)], [1, ['Four', 'Four']]);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(`${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;

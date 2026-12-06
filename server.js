@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.19';
+const VERSION = '3.4.20';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -1709,7 +1709,6 @@ const routes = {
     const song = b.song ? String(b.song).slice(0, 120) : undefined;      // the song (Tasbe7na's) whose title or line the name is
     history('hymn', { id: b.id ? String(b.id).slice(0, 20) : undefined, title: t, heard, how, played: !!b.played, mine: !!b.mine, found: b.mine ? undefined : +b.found || 0, song });
     if (b.mine && b.id) addFound({ k: 'song', key: 's:' + String(b.id).slice(0, 20), id: String(b.id).slice(0, 20), title: t, played: !!b.played });
-    else if (!b.mine && cleanSongs(b.songs).length) addFound({ k: 'songs', key: 'h:' + heard, heard, how, songs: cleanSongs(b.songs) });
     logLine('hymn', b.mine ? `${t}  (heard “${heard}”; ${how}; ${b.played ? 'played by itself' : 'card only'})`
       : `“${heard}”  (${how}; not in the playlists; ${song ? `the song «${song}»; ` : ''}video database: ${+b.found ? (+b.found) + ' found, first: ' + t : 'nothing'})`);
     json(res, 200, { ok: true });
@@ -1728,6 +1727,17 @@ const routes = {
       addFound({ k: 'verse', key: `v:${ref.book}:${ref.chapter}:${ref.verse}:${ref.verseEnd}`, label: String(b.label || '').slice(0, 100), labelEn: String(b.labelEn || '').slice(0, 100),
         ref, source: String(b.source || '').slice(0, 20), auto: !!b.auto, probable: !!b.probable });
     }
+    json(res, 200, { ok: true });
+  },
+  // A song card of the console, for the phone's "Found" list: the song's words (PowerPoint: its id, title and the slide
+  // heard) and its videos, to choose from there. Sent again when the card gets more (its song named a sentence later,
+  // YouTube's videos): the same key, so it replaces the one before.
+  'POST /api/found/song': async (req, res) => {
+    const b = await readBody(req), l = b.lyric && typeof b.lyric === 'object' ? b.lyric : null;
+    const lyric = l && (Number.isFinite(l.id) || (typeof l.id === 'string' && l.id)) ? { id: typeof l.id === 'string' ? l.id.slice(0, 40) : l.id,
+      title: String(l.title || '').slice(0, 200), src: Number.isInteger(l.src) ? l.src : 0 } : null;
+    const songs = cleanSongs(b.songs), heard = String(b.heard || '').slice(0, 120);
+    if (lyric || songs.length) addFound({ k: 'songs', key: String(b.key || 'h:' + heard).slice(0, 140), heard, how: String(b.how || '').slice(0, 12), lyric, songs });
     json(res, 200, { ok: true });
   },
   // the console's Clear: the phone's "Found" list is emptied too
@@ -2272,6 +2282,11 @@ async function remoteAction(b, res) {
       plan = { items: plan.items.filter(it => !(it.kind === 'video' && it.id === id)), updated: Date.now() };
       savePlan(); broadcast('plan', plan);
     }
+  } else if (action === 'show-song') {          // PowerPoint on a song in the phone's Found list: the console shows its words
+    const id = typeof b.id === 'string' ? b.id.slice(0, 40) : Number.isFinite(b.id) ? b.id : null;
+    if (id == null || id === '') return json(res, 400, { error: 'No such song.' });
+    broadcast('remote', { action: 'show-song', id, src: Number.isInteger(b.src) ? b.src : 0 });
+    extra.message = 'On screen: ' + (String(b.title || '').slice(0, 200) || 'the song');
   } else if (action === 'plan-go') {            // a plan item tapped on the phone: the console runs it (and keeps its place for "Next in plan")
     const i = parseInt(b.index, 10), it = plan.items[i];
     if (!it) return json(res, 400, { error: 'That plan item is gone.' });
