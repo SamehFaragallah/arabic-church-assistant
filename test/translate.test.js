@@ -1,12 +1,15 @@
 // Run: node test/translate.test.js  — the phone's Translate: the lines on the screen translated together and cut back
 // into lines (answers shaped like Google's web translator's; no internet needed)
 const os = require('os'), fs = require('fs'), path = require('path');
-const { createTranslator, cut } = require('../translate');
+const { createTranslator, cut, share } = require('../translate');
 let pass = 0, fail = 0;
 const eq = (n, g, w) => { const a = JSON.stringify(g), b = JSON.stringify(w); if (a === b) pass++; else { fail++; console.log('FAIL', n, '\n got ', a, '\n want', b); } };
 
 eq('cut: the numbered pieces', cut('[1] You promised [2] You would give me another reality [3] You promised', 3), ['You promised', 'You would give me another reality', 'You promised']);
 eq('cut: a number missing, or out of order: null', [cut('[1] a [3] b', 2), cut('[2] a [1] b', 2), cut('Before it [1] b [2] c', 2)], [null, null, null]);
+eq('cut: a comma put after a number goes with the line before', cut('[1] I will overcome my weakness [2], my illness, and my fear', 2), ['I will overcome my weakness', 'my illness, and my fear']);
+eq('share: the numbers lost, the English shared out by the length of the lines, at a comma or before "who"', [share('By declaring my faith, I see my God who has authority', ['باعلن إيماني شايف إلهي', 'ليه السلطان']), share('I will overcome my weakness, my illness and my fear with my faith', ['أنا هاغلب ضعفي', 'ومرضي وخوفي بإيماني'])], [['By declaring my faith, I see my God', 'who has authority'], ['I will overcome my weakness,', 'my illness and my fear with my faith']]);
+eq('share: how the words sound, word for word', share("baelin 'iimani shayif 'iilahi lih alsultan", ['باعلن إيماني شايف إلهي', 'ليه السلطان'], true), ["baelin 'iimani shayif 'iilahi", 'lih alsultan']);
 eq('cut: «【2】» and a zero-width space kept by the translator', cut('[1] Praise to the Lord, exalt me ​【2】 And joy', 2), ['Praise to the Lord, exalt me', 'And joy']);
 
 (async () => {
@@ -22,11 +25,18 @@ eq('cut: «【2】» and a zero-width space kept by the translator', cut('[1] Pr
   eq('… and come back a line each, with how they sound', r.map(x => [x.text, x.en, x.roman]), [['إنت وعدت', 'You promised', "'iint wa'udt"], ['إنَّك تديني واقع تاني', 'You would give me another reality', "'inak tadini waqi' tani"]]);
   r = await tr.together(['إنت وعدت', 'إنَّك تديني واقع تاني'], 'en');
   eq('the same screen again: kept, not asked again', [asked.length, r[1].en], [1, 'You would give me another reality']);
-  // the numbers not kept: each line on its own
+  // the numbers not kept: the passage's English shared out among the lines, not each line asked again on its own (that
+  // lost the meaning: «ليه السلطان», "Why the Sultan?")
   asked.length = 0;
-  reply = q => (q.includes('[1]') ? answer(['You promised. You will make my heart'], 'x') : answer(q.split('\n').map((l, i, a) => (l === 'قلبي' ? 'My heart' : 'Elsewhere') + (i < a.length - 1 ? '\n' : '')), 'qalbi\nfi'));
+  reply = () => answer(['You promised. You will make my heart'], 'x');
   r = await tr.together(['قلبي', 'في حتة تاني'], 'en');
-  eq('the numbers lost: each line on its own', [asked.length, r.map(x => x.en)], [2, ['My heart', 'Elsewhere']]);
+  eq('the numbers lost: one request, the English shared out', [asked.length, r.map(x => x.en)], [1, ['You promised.', 'You will make my heart']]);
+  // the line before, for its meaning: sent first, not given back
+  asked.length = 0;
+  reply = () => answer(['[1] By declaring my faith, I see my God ', '[2] Who has the authority'], "[1] baelin 'iimani shayif 'iilahi [2] lih alsultan");
+  r = await tr.together(['ليه السلطان'], 'en', { before: ['باعلن إيماني شايف إلهي'] });
+  eq('the line before goes first, numbered with it', asked, ['[1] باعلن إيماني شايف إلهي [2] ليه السلطان']);
+  eq('… and only the line asked for comes back', r.map(x => [x.text, x.en, x.roman]), [['ليه السلطان', 'Who has the authority', 'lih alsultan']]);
 
   // Google refusing ("too many requests"): left alone for a minute, then 2…; nothing asked meanwhile (5 Dec, the church
   // laptop: each refusal was asked again at once, and the phone's Live tab asked every second)

@@ -3,416 +3,585 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d0f13">
+<meta name="theme-color" content="#111215">
 <title>Arabic Church Assistant — Remote</title>
+<script src="i18n.js"></script>
+<script src="qr.js"></script>
+<script>
+  // The console's fonts: from Arabic Church Assistant (kept on the PC, so they work without internet), and from Google
+  // over the tunnel (its server answers the remote and nothing else).
+  (function () {
+    const tunnel = /\.trycloudflare\.com$/i.test(location.hostname);
+    const google = { ui: 'family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600', naskh: 'family=Noto+Naskh+Arabic:wght@400;700' };
+    for (const k of ['ui', 'naskh']) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = tunnel ? 'https://fonts.googleapis.com/css2?' + google[k] + '&display=swap' : '/fonts/' + k + '.css';
+      document.head.appendChild(l);
+    }
+  })();
+</script>
 <style>
+  /* 6 Dec 2026, the user: "I genuinely hate the way the remote looks … sleek and modern and clean. Use less rounding on
+     buttons and elements." Built from the design canvas they approved: the console's own colours, 4 px corners on
+     buttons and 6 px on panels, stroke icons, the tabs at the bottom. */
   :root {
-    --bg: #0d0f13; --panel: #161920; --panel2: #1d212a; --line: #262b35; --line2: #333a47;
-    --text: #ece9e2; --muted: #8e94a1; --gold: #d9b26a; --gold2: #f0cf8d; --ink: #1a1408;
-    --red: #e5604f; --green: #4fbf8a; --blue: #6aa7ff; --violet: #b48cff;
+    --bg: #0d0e10; --bar: #111215; --panel: #141518; --panel2: #1b1d21; --line: #24272c; --line2: #2e3238; --line3: #3a3f47;
+    --text: #e8eaed; --text2: #c9cdd2; --muted: #9aa0a9; --dim: #80868f; --faint: #5b6069;
+    --gold: #d9b26a; --gold2: #e8c98c; --ink: #1a1408; --green: #3fb27f; --red: #e5484d; --red2: #f08a8d;
+    --ui: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --ar: 'Noto Naskh Arabic', 'IBM Plex Sans Arabic', serif;
+    --top: calc(56px + env(safe-area-inset-top));
+    --tabs: calc(62px + env(safe-area-inset-bottom));
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  html { background: var(--bg); }
-  body { margin: 0 auto; max-width: 560px; padding: 14px 16px calc(32px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text);
-    font: 16px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
-  button, input { font-family: inherit; }
+  html { background: var(--bg); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  body { margin: 0 auto; max-width: 560px; min-height: 100vh; padding-bottom: calc(var(--tabs) + 20px); background: var(--bg); color: var(--text);
+    font: 14px/1.4 var(--ui); }
+  body[data-tab="screen"]:not(.locked):not(.typing) { padding-bottom: calc(var(--tabs) + 73px + 20px); }
+  body.locked, body.typing { padding-bottom: 24px; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; touch-action: manipulation; }
+  button:disabled { opacity: .35; cursor: default; }
+  svg { flex: none; display: block; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  input::placeholder, textarea::placeholder { color: #6b7079; }
 
-  /* header */
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 2px 16px; }
-  .brand { font-weight: 700; font-size: 17px; color: var(--gold); letter-spacing: .2px; }
-  .brand small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; margin-top: 2px; }
-  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line2);
-    font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-  .pill i { width: 8px; height: 8px; border-radius: 50%; background: #5b6170; }
-  .pill.on { color: var(--green); border-color: rgba(79, 191, 138, .45); }
-  .pill.on i { background: var(--green); box-shadow: 0 0 0 3px rgba(79, 191, 138, .2); }
-  .pill.bad { color: var(--red); border-color: rgba(229, 96, 79, .5); }
+  /* header: the tab's name, the connection and speech service, Listening and Hold */
+  .top { position: sticky; top: 0; z-index: 8; height: var(--top); padding: env(safe-area-inset-top) 16px 0; display: flex; align-items: center;
+    justify-content: space-between; gap: 12px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo { color: var(--gold); }
+  .bt { display: flex; flex-direction: column; min-width: 0; }
+  .bt b { font-size: 15px; font-weight: 600; }
+  .pill { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill i { flex: none; width: 6px; height: 6px; border-radius: 1px; background: var(--faint); }
+  .pill.on i { background: var(--green); }
+  .pill.bad { color: var(--red2); }
   .pill.bad i { background: var(--red); }
-
-  /* PIN */
-  .pinbox { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
-  .pinbox input { font: 700 24px ui-monospace, Consolas, monospace; letter-spacing: 8px; text-align: center; }
-  .msg { color: var(--muted); font-size: 13.5px; text-align: center; margin: 0 4px 14px; }
+  .hacts { flex: none; display: flex; gap: 6px; }
+  body.locked .hacts { display: none; }
+  .tog { height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: 4px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    color: var(--muted); border: 1px solid var(--line2); background: transparent; }
+  .tog > i { width: 7px; height: 7px; border-radius: 1px; background: var(--faint); }
+  .tog.on { color: var(--green); border-color: rgba(63, 178, 127, .45); background: rgba(63, 178, 127, .08); }
+  .tog.on > i { background: var(--green); }
+  .tog.hold { gap: 8px; padding: 0 9px 0 10px; }
+  .tog.hold.on { color: var(--red2); border-color: rgba(229, 72, 77, .5); background: rgba(229, 72, 77, .1); }
+  .sw { position: relative; flex: none; width: 24px; height: 14px; border-radius: 3px; background: var(--line2); transition: background-color .15s; }
+  .sw i { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 2px; background: var(--text); transition: left .15s; }
+  .on > .sw i { left: 12px; }
+  .chip.on > .sw { background: var(--gold); }
+  .tog.hold.on > .sw { background: var(--red); }
+  .msg { margin: 12px 16px 0; padding: 10px 12px; border-radius: 4px; font-size: 13px; unicode-bidi: plaintext;
+    color: var(--red2); border: 1px solid rgba(229, 72, 77, .4); background: rgba(229, 72, 77, .08); }
+  .msg.info { color: var(--muted); border-color: var(--line2); background: var(--panel); }
   .msg:empty { display: none; }
-  .msg.bad { color: var(--red); }
-  body.locked .tabs, body.locked .pane, body.locked .player { display: none !important; }
 
-  /* tabs */
-  /* five tabs: the sign over a short name, so they fit a phone */
-  .tabs { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 4px; margin: 0 0 18px;
-    background: rgba(22, 25, 32, .94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 15px; }
-  .tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--muted);
-    font-size: 11.5px; font-weight: 600; padding: 7px 2px 6px; border-radius: 11px; white-space: nowrap; }
-  .tabs button i { font-style: normal; font-size: 18px; line-height: 1; }
-  .tabs button.on { background: var(--gold); color: var(--ink); }
+  /* connect (the PIN) */
+  .connect { display: none; flex-direction: column; gap: 28px; min-height: calc(100vh - var(--top) - 24px); padding: 48px 24px 0; }
+  body.locked .connect { display: flex; }
+  body.locked .pane, body.locked .tabs, body.locked .dock { display: none !important; }
+  /* the viewer (/viewer, no PIN): what is on the screen with its English, Live and Share; nothing that changes the screen */
+  body.viewer .hacts, body.viewer .dock, body.viewer .tabs [data-tab="screen"], body.viewer .tabs [data-tab="bible"], body.viewer .tabs [data-tab="videos"] { display: none !important; }
+  body:not(.viewer) .tabs [data-tab="share"] { display: none; }
+  .sharebox { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 12px; padding: 24px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; text-align: center; }
+  .sharebox .qr { width: min(240px, 70vw); aspect-ratio: 1; padding: 6px; background: #fff; border-radius: 6px; }
+  .sharebox .qr svg { width: 100%; height: 100%; display: block; }
+  .sharebox b { font-size: 17px; font-weight: 600; }
+  .sharebox p { margin: 0; color: var(--muted); }
+  .sharebox code { font-size: 13px; color: var(--text2); word-break: break-all; }
+  .sharebox .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .connect h1 { margin: 0 0 8px; font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
+  .connect .sub { margin: 0; font-size: 14.5px; color: var(--muted); }
+  .pinrow { display: flex; flex-direction: column; gap: 12px; }
+  .pinrow label { display: flex; flex-direction: column; gap: 8px; }
+  .cap { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+  #pin { height: 60px; padding: 0 16px; background: var(--panel); border: 1px solid var(--line3); border-radius: 4px; outline: 0; font-size: 28px; font-weight: 600;
+    letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; }
+  #pin:focus { border-color: var(--gold); }
+  #pin::placeholder { color: var(--faint); letter-spacing: .3em; }
+  .info { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; background: var(--bar); }
+  .info > div { display: flex; gap: 12px; padding: 14px; font-size: 13px; color: var(--text2); }
+  .info > div + div { border-top: 1px solid var(--line); }
+  .info svg { margin-top: 1px; color: var(--muted); }
+  .credit { margin-top: auto; font-size: 12px; color: var(--dim); text-align: center; }
 
-  /* (room between the buttons, so a thumb does not catch the one next to it) */
-  .pane { display: flex; flex-direction: column; gap: 18px; }
-  h2 { margin: 10px 4px -4px; font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  /* panes and sections */
+  .pane { padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 22px; }
+  .sec { display: flex; flex-direction: column; gap: 10px; }
+  .sh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+  .meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .link { display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font-size: 12.5px; font-weight: 600; color: var(--gold); white-space: nowrap; }
+  .hint { font-size: 12px; color: var(--muted); }
+  .hint:empty { display: none; }
+  .dot { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 1px; background: var(--gold); }
 
-  /* buttons */
-  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 12px; margin: 0;
-    font-size: 15px; font-weight: 600; line-height: 1.2; color: var(--text); background: var(--panel2); border: 1px solid var(--line2); border-radius: 14px;
-    cursor: pointer; touch-action: manipulation; transition: transform .08s, background-color .15s, border-color .15s; }
-  .btn:active { transform: scale(.97); border-color: var(--gold); }
-  .btn.gold { background: var(--gold); border-color: var(--gold); color: var(--ink); }
-  .btn.danger { background: rgba(229, 96, 79, .12); border-color: rgba(229, 96, 79, .55); color: #ffb1a6; }
-  .btn em { font-style: normal; font-weight: 500; color: var(--muted); }
-  .btn.gold em { color: rgba(26, 20, 8, .65); }
+  /* buttons and fields */
+  .btn { height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border-radius: 4px; font-size: 14px;
+    font-weight: 600; white-space: nowrap; color: var(--text); background: var(--panel2); border: 1px solid var(--line2); }
+  .btn:active, .sq:active { border-color: var(--gold); }
+  .btn.gold { color: var(--ink); background: var(--gold); border-color: var(--gold); }
+  .btn.gold:active { background: var(--gold2); }
+  .btn.ghost { background: transparent; }
+  .btn.on { color: var(--gold); background: transparent; border-color: rgba(217, 178, 106, .42); }
+  .btn.sm { height: 32px; padding: 0 10px; font-size: 12.5px; }
+  .btn.big { height: 52px; font-size: 15px; }
+  .sq { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 4px; color: var(--text); background: var(--panel2);
+    border: 1px solid var(--line2); }
+  .sq.gold { color: var(--ink); background: var(--gold); border-color: var(--gold); }
+  .sq.sm { width: 32px; height: 32px; }
+  .sq.ghost { color: var(--text2); background: transparent; }
+  .field { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 12px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line2); border-radius: 4px; }
+  .field:focus-within { border-color: var(--gold); }
+  .field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 16px; unicode-bidi: plaintext; }
+  .field .x { flex: none; width: 32px; height: 32px; margin-right: -6px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--muted); }
+  .composer { display: flex; gap: 8px; }
+  .sq.mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .sq.mic.rec { color: #fff; background: var(--red); border-color: var(--red); animation: rec 1.2s ease-out infinite; }
+  .sq.mic.busy { opacity: .6; }
+  @keyframes rec { from { box-shadow: 0 0 0 0 rgba(229, 72, 77, .55); } to { box-shadow: 0 0 0 12px rgba(229, 72, 77, 0); } }
+  .vstat { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+  .vstat b { font-weight: 600; color: var(--text); }
+  .vstat b:empty, .vstat span:empty { display: none; }
+  .vstat span { unicode-bidi: plaintext; }
+  .chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .chips > span { margin-right: 2px; font-size: 12px; color: var(--muted); }
+  .chips button { height: 30px; padding: 0 10px; border-radius: 3px; border: 1px solid var(--line2); background: var(--panel); color: var(--text2); font-size: 13px; }
+  .chips button[dir="rtl"], #ytWords button { font: 15px var(--ar); }
 
-  /* what is on the screen */
-  .now { display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--gold); }
-  .now .kind { font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  .now b { font-size: 21px; line-height: 1.3; unicode-bidi: plaintext; }
-  .now[data-type="message"] { border-left-color: var(--violet); }
-  .now[data-type="lyrics"] { border-left-color: var(--blue); }
-  .now[data-type="clear"] { border-left-color: #4a5060; }
-  .now[data-type="clear"] b { color: var(--muted); font-weight: 600; }
+  /* the projector, as it is now: a black 16:9 picture, the song's slides under it, and the next slide's words */
+  .now { position: relative; width: 100%; aspect-ratio: 16 / 9; padding: 14px 18px 26px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; background: #000; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  @supports not (aspect-ratio: 1 / 1) { .now { height: 56vw; max-height: 300px; } }
+  .nl { max-width: 100%; max-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; overflow: hidden; }
+  .nl p, .nl b { margin: 0; max-width: 100%; unicode-bidi: plaintext; }
+  .now[data-type="lyrics"] .nl p { font: 700 20px/1.75 var(--ar); color: #fff; }
+  .now.n3 .nl p { font-size: 17px; line-height: 1.6; }
+  .now.n5 .nl p { font-size: 14px; line-height: 1.5; }
+  .now[data-type="show"] .nl p { font: 400 15.5px/1.75 var(--ar); color: #fff; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .now[data-type="message"] .nl b { font-size: 17px; font-weight: 600; color: #fff; }
+  .now[data-type="message"] .nl p { font-size: 14.5px; color: var(--text2); }
+  .now[data-type="clear"] .nl p, .now[data-type="image"] .nl p { font-size: 13.5px; color: var(--dim); }
+  .nlab, .nnum { position: absolute; bottom: 8px; max-width: 58%; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nlab { right: 12px; unicode-bidi: plaintext; }
+  .nnum { left: 12px; }
+  .strip { display: flex; gap: 3px; }
+  .strip button { flex: 1; min-width: 0; height: 20px; display: flex; align-items: center; padding: 0; border: 0; background: transparent; }
+  .strip span { display: block; width: 100%; height: 4px; border-radius: 1px; background: var(--line2); }
+  .strip .past span { background: var(--faint); }
+  .strip .cur span { background: var(--gold); }
+  .nextbox { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+  .nk { flex: none; display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .nt { flex: 1; min-width: 0; font: 15px/1.5 var(--ar); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acts4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .acts4 button { position: relative; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0 2px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; font-weight: 500; color: var(--text2); white-space: nowrap; }
+  .acts4 button:active { border-color: var(--gold); }
+  .acts4 #clear { color: var(--red2); }
+  .acts4 em { position: absolute; top: 5px; right: 7px; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); }
 
-  /* the video player (shown on both tabs while a video is on) */
-  .player { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; border-color: rgba(217, 178, 106, .45);
-    background: linear-gradient(180deg, #1c2029, var(--panel)); }
-  .ph { display: flex; gap: 12px; align-items: center; }
-  .thumb { width: 104px; aspect-ratio: 16 / 9; flex: none; border-radius: 10px; background: #000 center / cover no-repeat; }
-  .pt { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .pt small { font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
-  .pt b { font-size: 15.5px; line-height: 1.3; unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  /* rows in a panel: found while listening, the plan, videos */
+  .rows { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .rows:empty { display: none; }
+  .rows > * + * { border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 12px; }
+  .row.on, .fitem.on { background: rgba(217, 178, 106, .06); }
+  .fitem.tap { cursor: pointer; }
+  .ric { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 4px; background: var(--panel2); color: var(--text2); }
+  .fitem.on .ric { color: var(--gold); }
+  .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .rt b { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+  .rt small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+  .subs { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 10px 52px; }
+  .srow { display: flex; align-items: center; gap: 8px; }
+  .srow span { flex: 1; min-width: 0; font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+  .pn { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 3px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--panel2); }
+  .row.on .pn { color: var(--ink); background: var(--gold); }
+  .empty { padding: 14px 12px; font-size: 13px; color: var(--muted); text-align: center; }
+  .rowbtn { width: 100%; height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--gold); font-size: 13px; font-weight: 600; }
+  .item { display: flex; gap: 12px; padding: 12px; }
+  .item .th { position: relative; flex: none; width: 96px; height: 54px; border: 1px solid var(--line); border-radius: 3px; background: #000; overflow: hidden; }
+  .item .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .item .th span { position: absolute; right: 3px; bottom: 3px; padding: 1px 4px; border-radius: 2px; background: rgba(0, 0, 0, .8); font-size: 10.5px; color: var(--text); }
+  .item .it { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .item .t { font-size: 14px; font-weight: 500; line-height: 1.35; unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .item .d { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .ia { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+  /* a message on the screen, folded away */
+  .fold { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .fold summary { display: flex; align-items: center; gap: 10px; padding: 12px; list-style: none; cursor: pointer; }
+  .fold summary::-webkit-details-marker { display: none; }
+  .fold .chev { color: var(--muted); transition: transform .15s; }
+  .fold[open] .chev { transform: rotate(180deg); }
+  .fbody { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
+  .fbody input, textarea { width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line2); border-radius: 4px; outline: 0; font-size: 16px; unicode-bidi: plaintext; }
+  textarea { min-height: 84px; resize: vertical; }
+  .fbody input:focus, textarea:focus { border-color: var(--gold); }
+
+  /* the video on the screen (Screen and Videos tabs) */
+  .player { display: flex; flex-direction: column; gap: 12px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .ph { display: flex; align-items: center; gap: 12px; }
+  .thumb { flex: none; width: 112px; height: 63px; border: 1px solid var(--line); border-radius: 3px; background: #000 center / cover no-repeat; }
+  .pt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .pt b { font-size: 15px; font-weight: 600; line-height: 1.35; unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .pt small { font-size: 12px; color: var(--muted); }
   .prog { display: flex; flex-direction: column; gap: 4px; }
-  .bar { position: relative; height: 32px; cursor: pointer; touch-action: none; }
-  .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: #2e3440; }
-  .fill { position: absolute; left: 0; top: 50%; width: 0; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--gold); }
-  .knob { position: absolute; left: 0; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--gold2);
-    box-shadow: 0 0 0 4px rgba(217, 178, 106, .25); transition: transform .1s; }
-  .bar.drag .knob { transform: scale(1.3); }
+  .bar { position: relative; height: 24px; cursor: pointer; touch-action: none; }
+  .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 1px; background: var(--line2); }
+  .fill { position: absolute; left: 0; top: 50%; width: 0; height: 4px; margin-top: -2px; border-radius: 1px; background: var(--gold); }
+  .knob { position: absolute; left: 0; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 2px; background: var(--text); transition: transform .1s; }
+  .bar.drag .knob { transform: scale(1.4); }
   .prog.nodur .bar { opacity: .35; pointer-events: none; }
-  .times { display: flex; justify-content: space-between; font: 600 12.5px ui-monospace, Consolas, monospace; color: var(--muted); }
-  .transport { display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 16px; }
-  .transport .btn { min-height: 56px; flex-direction: column; gap: 2px; font-size: 20px; }
-  .transport .btn span { font-size: 12px; }
-  .tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-  .tools .btn { min-height: 50px; flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 16px; border-radius: 12px; }
-  .tools .btn span { font-size: 11px; color: var(--muted); }
-  .tools .btn.danger span { color: #ffb1a6; }
+  .times { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .transport { display: flex; gap: 8px; }
+  .transport .btn { flex: 1; gap: 6px; font-size: 13px; }
+  .transport .btn.gold { flex: 1.4; font-size: 14px; }
+  .tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .tools button { height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; background: transparent;
+    border: 1px solid var(--line2); border-radius: 4px; font-size: 11px; font-weight: 500; color: var(--text2); }
+  .tools button:active { border-color: var(--gold); }
+  .tools .danger { color: var(--red2); }
 
-  /* voice and typing: a round hold-to-speak button */
-  .voice { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 16px 16px; }
-  .mic { position: relative; width: 104px; height: 104px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #fff;
-    background: radial-gradient(circle at 34% 28%, #5b97ff, #2f63e0 58%, #1f429f); cursor: pointer;
-    box-shadow: 0 12px 32px rgba(47, 99, 224, .38), inset 0 2px 0 rgba(255, 255, 255, .22), inset 0 -6px 14px rgba(0, 0, 0, .25);
-    user-select: none; -webkit-user-select: none; touch-action: none; transition: transform .12s, box-shadow .2s; }
-  .mic::before, .mic::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; }
-  .mic::before { inset: -9px; border: 2px solid rgba(91, 151, 255, .35); }
-  .mic::after { inset: -17px; border: 2px solid rgba(91, 151, 255, .14); }
-  .mic svg { width: 42px; height: 42px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .3)); }
-  .mic:active { transform: scale(.95); }
-  .mic.rec { background: radial-gradient(circle at 34% 28%, #ff8a7c, #e5604f 58%, #a9372a); box-shadow: 0 12px 36px rgba(229, 96, 79, .5), inset 0 2px 0 rgba(255, 255, 255, .22); transform: scale(1.04); }
-  .mic.rec::before, .mic.rec::after { border-color: rgba(229, 96, 79, .6); animation: ring 1.3s ease-out infinite; }
-  .mic.rec::after { animation-delay: .65s; }
-  .mic.busy { opacity: .6; }
-  @keyframes ring { from { transform: scale(.92); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
-  .voice .vt { font-size: 18px; font-weight: 700; }
-  .voice .vh { min-height: 20px; margin: -4px 0 6px; font-size: 13.5px; text-align: center; color: var(--muted); unicode-bidi: plaintext; }
-  .voice .field { align-self: stretch; }
+  /* Bible: books (one testament at a time), chapters in a sheet, then the verses */
+  .bstep { display: flex; flex-direction: column; gap: 14px; }
+  .seg { display: flex; gap: 3px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+  .seg button { flex: 1; height: 34px; border: 0; border-radius: 3px; background: transparent; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .seg button.on { color: var(--text); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line2); }
+  .bgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .bk { min-width: 0; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0 3px; border-radius: 4px;
+    color: var(--text); background: var(--panel); border: 1px solid var(--line); }
+  .bk:active { border-color: var(--gold); }
+  .bk.on { border-color: rgba(217, 178, 106, .5); background: rgba(217, 178, 106, .08); }
+  .bk b { max-width: 100%; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bk small { max-width: 100%; font-size: 10.5px; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bk.long b { font-size: 12.5px; line-height: 1.15; white-space: normal; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }   /* كورنثوس الثانية */
+  .bk.long { gap: 2px; }
+  #bible.vmode { padding-top: 0; }
+  .vbar { position: sticky; top: var(--top); z-index: 4; height: 52px; margin: 0 -16px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 8px;
+    background: var(--bg); border-bottom: 1px solid var(--line); }
+  .vb { height: 36px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text2); font-size: 13px; font-weight: 500; }
+  .vt { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: center; gap: 8px; white-space: nowrap; overflow: hidden; }
+  .vt b { font-size: 16px; font-weight: 600; }
+  .vt span { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .vlist { margin: -14px -16px 0; }
+  .vrow { border-bottom: 1px solid var(--panel2); }
+  .vrow > button { width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border: 0; background: transparent; color: var(--text); text-align: right; }
+  .vn { flex: none; width: 26px; height: 26px; margin-top: 3px; display: grid; place-items: center; border-radius: 3px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--panel2); }
+  .vx { flex: 1; min-width: 0; font: 400 16.5px/1.75 var(--ar); }
+  .vrow.on { background: rgba(217, 178, 106, .07); }
+  .vrow.on .vn { color: var(--ink); background: var(--gold); }
+  .von { display: flex; align-items: center; gap: 8px; padding: 0 16px 12px; }
+  .von .tag { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .scrim { position: fixed; inset: 0; z-index: 9; background: rgba(0, 0, 0, .55); }
+  .sheet { position: fixed; z-index: 10; left: 50%; bottom: 0; width: 100%; max-width: 560px; transform: translateX(-50%); padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 12px; background: var(--panel); border-top: 1px solid var(--line2); border-radius: 6px 6px 0 0; animation: up .18s ease-out; }
+  @keyframes up { from { transform: translate(-50%, 24px); opacity: .5; } }
+  .shead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .shead > div { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+  .shead b { font-size: 16px; font-weight: 600; }
+  .shead span { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .cgrid { max-height: min(50vh, 330px); overflow-y: auto; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .cgrid button { height: 40px; padding: 0; border-radius: 4px; border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font-size: 14px; font-weight: 500; }
+  .cgrid button.on { color: var(--ink); background: var(--gold); border-color: var(--gold); }
 
-  /* Previous / Next: pinned to the bottom, where the thumb rests */
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding: 22px 16px calc(14px + env(safe-area-inset-bottom));
-    background: linear-gradient(180deg, rgba(13, 15, 19, 0), rgba(13, 15, 19, .94) 30%, var(--bg)); }
-  .dock .inner { max-width: 528px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1.3fr; gap: 18px; }
-  .dock .btn { min-height: 64px; font-size: 18px; border-radius: 17px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
-  .dock .btn b { font-size: 20px; }
-  .dock .btn:not(.gold) { background: #232833; }
-  body:not([data-tab="screen"]) .dock, body.locked .dock, body.typing .dock { display: none; }
+  /* Translate (the words on the screen) and Live (what is being said) */
+  .toggles { display: flex; gap: 8px; }
+  .chip { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 0 12px; border-radius: 4px;
+    font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--muted); border: 1px solid var(--line2); background: transparent; }
+  .chip.on { color: var(--text); border-color: var(--line3); background: var(--panel2); }
+  .chip.ck { height: 36px; justify-content: center; gap: 7px; padding: 0 6px; font-size: 12.5px; }
+  .box { flex: none; width: 12px; height: 12px; display: grid; place-items: center; border-radius: 2px; border: 1px solid var(--faint); }
+  .chip.on .box { border-color: var(--gold); background: var(--gold); }
+  .chip.on .box::after { content: ""; width: 6px; height: 3px; margin-top: -2px; border: solid var(--ink); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+  .tpanel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .tpanel.next { background: var(--bar); }
+  .thead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+  .thead > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .thead small { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+  .thead b { font-size: 16px; font-weight: 600; unicode-bidi: plaintext; text-align: left; }
+  .thead > span { flex: none; font-size: 12px; color: var(--muted); }
+  #tList:not(:empty) { border-top: 1px solid var(--line); }
+  .tlist { counter-reset: tl; }
+  .tline { display: flex; flex-direction: column; gap: 6px; }
+  .tlist .tline { position: relative; padding: 14px 14px 14px 44px; counter-increment: tl; }
+  .tlist .tline + .tline { border-top: 1px solid var(--line); }
+  .tlist .tline::before { content: counter(tl); position: absolute; left: 14px; top: 21px; font-size: 11.5px; font-weight: 600; color: var(--dim); }
+  .tline .ar { font: 700 21px/1.6 var(--ar); color: #fff; unicode-bidi: plaintext; text-align: start; }
+  .tline .ro { font-size: 13.5px; color: var(--text2); unicode-bidi: plaintext; }
+  .tline .en { font-size: 14.5px; font-weight: 500; color: var(--text); unicode-bidi: plaintext; }
+  .tline .ver { font-size: 11.5px; color: var(--dim); }
+  .tline .why { font-size: 12.5px; color: var(--red2); }
+  #tNext .tline { padding-top: 12px; padding-bottom: 12px; }
+  #tNext .tline::before { top: 18px; }
+  #tNext .ar { font-size: 17px; font-weight: 400; color: var(--text2); }
+  #tNext .ro { font-size: 12.5px; color: var(--muted); }
+  #tNext .en { font-size: 13.5px; font-weight: 400; color: var(--text2); }
+  body.no-ro .tline .ro, body.no-en .tline .en, body.no-en .tline .ver, body.no-ro .tr.ro-only { display: none; }
+  #live { gap: 0; padding-top: 0; }
+  .lbar { position: sticky; top: var(--top); z-index: 4; margin: 0 -16px; padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  #liveNote { margin-top: 12px; }
+  .said { margin: 0 -16px; }
+  .said .tline { gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--panel2); }
+  .said .meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; font-size: 11.5px; color: var(--dim); }
+  .said .ar { font-size: 17.5px; font-weight: 400; line-height: 1.7; }
+  .said .ro { font-size: 13px; }
+  .said .en { font-size: 14px; }
+  .said .now .ar { color: var(--muted); }
+  .said .now { border-bottom: 0; }
+  .being { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--green); }
+  .being .dot { background: var(--green); }
+  .said .verse { background: rgba(217, 178, 106, .05); }
+  .vtag { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--gold); }
+  .vref { font-size: 13px; font-weight: 600; color: var(--text2); unicode-bidi: plaintext; }
+  .said .meta .end { display: flex; align-items: center; gap: 10px; }
+  .tr { height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--line2); background: transparent; color: var(--gold); font-size: 12px; font-weight: 600; }
 
-  /* Bible picker: book → chapter → verse */
-  .step { display: flex; flex-direction: column; gap: 12px; }
-  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .crumbs .sep { color: var(--muted); font-size: 18px; }
-  .crumb { border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font-size: 14.5px; font-weight: 600; padding: 9px 15px; border-radius: 999px; unicode-bidi: plaintext; }
-  .crumb:disabled { background: transparent; border-color: transparent; color: var(--gold); padding: 9px 4px; }
-  .bgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .bk { min-height: 54px; flex-direction: column; gap: 3px; padding: 8px 4px; border-radius: 13px; }
-  .bk b { font-size: 15.5px; line-height: 1.2; text-align: center; }
-  .bk small { font-size: 11px; font-weight: 500; color: var(--muted); }
-  .ngrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 10px; }
-  .ngrid .btn { min-height: 46px; padding: 6px; font-size: 16px; border-radius: 12px; }
-  .vlist { display: flex; flex-direction: column; gap: 10px; }
-  .vrow { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; margin: 0; padding: 12px 12px 12px 14px; text-align: right;
-    color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; touch-action: manipulation; }
-  .vrow:active { border-color: var(--gold); }
-  .vrow .num { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--panel2); color: var(--gold); font-weight: 700; font-size: 14px; }
-  .vrow .tx { font-size: 16.5px; line-height: 1.6; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-  .vrow.on { border-color: var(--gold); background: rgba(217, 178, 106, .12); }
-  .vrow.on .num { background: var(--gold); color: var(--ink); }
-  body[data-tab="screen"]:not(.locked):not(.typing) { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-  body[data-tab="screen"]:not(.locked):not(.typing) .toast { bottom: calc(104px + env(safe-area-inset-bottom)); }
-  .field { display: flex; gap: 12px; }
-  .field .btn { flex: none; padding: 12px 20px; }
-  input { flex: 1; width: 100%; min-width: 0; min-height: 48px; font-size: 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line2);
-    border-radius: 15px; padding: 12px 14px; outline: none; unicode-bidi: plaintext; }
-  input:focus { border-color: var(--gold); }
-  input::placeholder { color: #6b7180; }
-  .listen { justify-content: flex-start; gap: 12px; padding-left: 18px; margin-top: 4px; }
-  .listen i { width: 12px; height: 12px; border-radius: 50%; background: #5b6170; flex: none; }
-  .listen.on { background: rgba(79, 191, 138, .1); border-color: rgba(79, 191, 138, .5); color: var(--green); }
-  .listen.on i { background: var(--green); box-shadow: 0 0 0 4px rgba(79, 191, 138, .2); }
-
-  /* the service plan (Screen tab, under Listening) */
-  .prow { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 14px; padding: 10px 10px 10px 12px; }
-  .prow .pn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--panel2); color: var(--muted); font-weight: 700; font-size: 13px; }
-  .prow .ptx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .prow b { font-size: 15px; unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .prow small { font-size: 12.5px; color: var(--muted); unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .prow .btn { min-height: 40px; padding: 6px 14px; font-size: 13.5px; }
-  .prow.on { border-color: var(--gold); background: rgba(217, 178, 106, .1); }
-  .prow.on .pn { background: var(--gold); color: var(--ink); }
-  .btn.inplan { background: #fff; border-color: #fff; color: var(--ink); }
-  /* YouTube search box with a clear (✕) button at its right end */
-  .search { position: relative; flex: 1; min-width: 0; display: flex; }
-  .search input { padding-right: 50px; }
-  .search .x { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 50%;
-    display: grid; place-items: center; background: var(--panel2); color: var(--text); font-size: 17px; font-weight: 700; cursor: pointer; }
-  .search .x:active { background: var(--line2); }
-  .ytwords { display: flex; gap: 8px; margin-top: 10px; }
-  .ytwords button { min-height: 42px; padding: 6px 16px; border: 1px solid var(--line2); border-radius: 999px; background: var(--panel2); color: var(--gold2);
-    font: 17px/1.3 "Noto Naskh Arabic", "Segoe UI", system-ui, sans-serif; cursor: pointer; }
-  .ytwords button:active { border-color: var(--gold); transform: scale(.97); }
-  .ytothers { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel2); color: var(--text); font: inherit; cursor: pointer; }
-
-  /* video lists */
-  .list { display: flex; flex-direction: column; gap: 14px; }
-  .item { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px 12px; align-items: center; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 16px; padding: 10px; }
-  .item img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: #000; }
-  .item .t { font-size: 14.5px; font-weight: 600; line-height: 1.3; unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .item .d { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .item .acts { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }
-  .item .acts .btn { min-height: 40px; padding: 6px; font-size: 13.5px; border-radius: 11px; }
-  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 16px 8px; }
-
-  /* what the console found while listening: the newest first */
-  .frow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 14px; padding: 10px 10px 10px 14px; }
-  .frow .ftx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .frow b { font-size: 16px; unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .frow small { font-size: 12.5px; color: var(--muted); unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .frow .songs + small, .frow small:has(+ .songs) { white-space: normal; }
-  .frow .facts { display: flex; gap: 10px; }
-  .frow .btn { min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
-  .frow .facts.two { grid-column: 1 / -1; }          /* a song: Video and PowerPoint, the row's width */
-  .frow .facts.two .btn { flex: 1; }
-  .frow.on { border-color: var(--gold); background: rgba(217, 178, 106, .1); }
-  .frow .songs { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
-  .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0 0; border-top: 1px solid var(--line); }
-  .srow span { font-size: 14px; unicode-bidi: plaintext; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .srow .btn { min-height: 38px; padding: 5px 12px; font-size: 13px; }
-  .more { align-self: center; border: 0; background: none; color: var(--gold); font-size: 14px; font-weight: 600; padding: 6px 12px; }
-  /* what a spoken or typed command found */
-  .out { align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
-  .out:empty { display: none; }
-  /* a message on the screen */
-  .msgbox { display: flex; flex-direction: column; gap: 10px; }
-  textarea { width: 100%; min-height: 84px; font: inherit; font-size: 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line2);
-    border-radius: 15px; padding: 12px 14px; outline: none; resize: vertical; unicode-bidi: plaintext; }
-  textarea:focus { border-color: var(--gold); }
-
-  /* Translate: the words on the screen, how they sound, and in English; Live: what is being said */
-  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
-  .chip { min-height: 38px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--muted);
-    font: 600 13.5px "Segoe UI", system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
-  .chip::before { content: "○ "; }
-  .chip.on { background: rgba(217, 178, 106, .14); border-color: var(--gold); color: var(--gold2); }
-  .chip.on::before { content: "● "; }
-  .thead { display: flex; flex-direction: column; gap: 4px; border-left: 4px solid var(--blue); }
-  .thead small { font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  .thead b { font-size: 18px; line-height: 1.35; unicode-bidi: plaintext; }
-  .tlist, .said { display: flex; flex-direction: column; gap: 12px; }
-  .tpanel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
-  .tpanel .thead { padding: 12px 16px; background: var(--panel2); border-left: 4px solid var(--gold); }
-  .tpanel.verse .thead { border-left-color: var(--blue); }
-  .tpanel.message .thead { border-left-color: var(--violet); }
-  .tpanel #tList:not(:empty) { border-top: 1px solid var(--line); }
-  #tList { gap: 0; counter-reset: tl; }
-  #tList .tline { position: relative; background: none; border: 0; border-radius: 0; padding: 12px 16px 13px 48px; counter-increment: tl; }
-  #tList .tline + .tline { border-top: 1px solid rgba(255,255,255,.05); }
-  #tList .tline::before { content: counter(tl); position: absolute; left: 12px; top: 15px; width: 24px; height: 24px; border-radius: 50%; z-index: 1;
-    display: grid; place-items: center; background: var(--panel2); border: 1px solid var(--line2); color: var(--gold2); font-size: 12px; font-weight: 700; }
-  #tList .tline::after { content: ""; position: absolute; left: 23px; top: 0; bottom: 0; width: 2px; background: var(--line2); }
-  #tList .tline:first-child::after { top: 27px; }
-  #tList .tline:last-child::after { bottom: auto; height: 27px; }
-  #tList .tline:only-child::after { display: none; }
-  .tline { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
-  .tline .ar { font: 21px/1.6 "Noto Naskh Arabic", "Segoe UI", system-ui, sans-serif; unicode-bidi: plaintext; text-align: start; }
-  .tline .ro { font-size: 16px; line-height: 1.45; font-style: italic; color: var(--gold2); unicode-bidi: plaintext; }
-  .tline .en { font-size: 16px; line-height: 1.45; color: #cfd6e4; unicode-bidi: plaintext; }
-  .tline .why { font-size: 13px; color: var(--red); }
-  .tline .meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-size: 12px; color: var(--muted); }
-  .tline .tr { min-height: 34px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--gold2);
-    font: 600 13px "Segoe UI", system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
-  body.no-ro .tline .ro, body.no-en .tline .en { display: none; }
-  .tline.now { border-style: dashed; }
-  .tline.now .ar { color: var(--muted); }
-  .hint { color: var(--muted); font-size: 13px; text-align: center; margin: -4px 8px 0; }
-  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); z-index: 10; max-width: 90%;
-    background: rgba(0, 0, 0, .88); color: #fff; padding: 11px 18px; border-radius: 12px; font-size: 14px; text-align: center; unicode-bidi: plaintext;
-    opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  /* Previous / Next over the tabs (Screen tab), and the tabs at the bottom */
+  .dock, .tabs { position: fixed; z-index: 7; left: 50%; width: 100%; max-width: 560px; transform: translateX(-50%); }
+  .dock { bottom: var(--tabs); display: flex; gap: 8px; padding: 10px 16px; background: var(--bg); border-top: 1px solid var(--line); }
+  .dock .btn { height: 52px; font-size: 15px; }
+  #prev { flex: 2; }
+  #next { flex: 3; }
+  body:not([data-tab="screen"]) .dock, body.typing .dock, body.typing .tabs { display: none; }
+  .tabs { bottom: 0; height: var(--tabs); padding-bottom: env(safe-area-inset-bottom); display: flex; background: var(--bar); border-top: 1px solid var(--line); }
+  .tabs button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0;
+    background: transparent; font-size: 11px; font-weight: 500; color: #8b919a; }
+  .tabs button.on { color: var(--text); font-weight: 600; }
+  .tabs button.on::before { content: ""; position: absolute; top: -1px; left: 50%; width: 20px; height: 2px; margin-left: -10px; background: var(--gold); }
+  .toast { position: fixed; z-index: 20; left: 50%; bottom: calc(var(--tabs) + 14px); max-width: min(90%, 480px); transform: translate(-50%, 8px); padding: 10px 14px;
+    border-radius: 4px; background: var(--line); border: 1px solid var(--line3); color: var(--text); font-size: 13.5px; text-align: center; unicode-bidi: plaintext;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .5); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body[data-tab="screen"]:not(.typing) .toast { bottom: calc(var(--tabs) + 73px + 12px); }
+  body.locked .toast, body.typing .toast { bottom: 24px; }
 </style>
 </head>
 <body class="locked" data-tab="screen">
   <header class="top">
-    <div class="brand">✦ Arabic Church Assistant <small>Phone remote · by Sameh Welson Faragallah</small></div>
-    <div class="pill" id="pill"><i></i><span id="pillText">Not connected</span></div>
+    <div class="brand">
+      <span class="logo" data-ic="star"></span>
+      <div class="bt"><b id="hTitle">Phone remote</b><span class="pill" id="pill"><i></i><span id="pillText">Not connected</span></span></div>
+    </div>
+    <div class="hacts">
+      <button id="listen" class="tog" aria-pressed="false"><i></i><span id="listenText">Listen</span></button>
+      <button id="hold" class="tog hold" aria-pressed="false">Hold<span class="sw"><i></i></span></button>
+    </div>
   </header>
+  <div class="msg" id="msg"></div>
 
-  <div class="card pinbox" id="pinRow">
-    <div class="field">
-      <input id="pin" inputmode="numeric" maxlength="8" placeholder="PIN" autocomplete="off">
-      <button id="pinGo" class="btn gold">Connect</button>
+  <!-- connect: the PIN (on the church network), or the link from the QR code (any network) -->
+  <section class="connect" id="connect">
+    <div><h1>Connect to the church computer</h1><p class="sub" id="connSub">Enter the PIN shown in Arabic Church Assistant, under Settings → Phone remote.</p></div>
+    <div class="pinrow" id="pinRow">
+      <label><span class="cap">PIN</span><input id="pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••••"></label>
+      <button id="pinGo" class="btn gold big" data-ic="next" data-ic-end>Connect</button>
     </div>
-  </div>
-  <div class="msg" id="msg">The PIN is shown in Arabic Church Assistant → Settings → Phone remote.</div>
-
-  <nav class="tabs"><button data-tab="screen" class="on"><i>📺</i>Screen</button><button data-tab="bible"><i>📖</i>Bible</button><button data-tab="videos"><i>🎵</i>Videos</button><button data-tab="translate"><i>🌐</i>Translate</button><button data-tab="live"><i>🎙</i>Live</button></nav>
-
-  <!-- the video on the screen: shown on both tabs -->
-  <section class="card player" id="player" hidden>
-    <div class="ph">
-      <div class="thumb" id="pThumb"></div>
-      <div class="pt"><small id="pState">Playing</small><b id="pTitle" dir="auto"></b></div>
+    <div class="info">
+      <div><span data-ic="screen"></span><span>The phone shows and moves what is on the projector: verses, song slides, videos and messages.</span></div>
+      <div><span data-ic="globe"></span><span>Works on the church Wi-Fi, or from any network with the link from the QR code.</span></div>
     </div>
-    <div class="prog" id="prog">
-      <div class="bar" id="bar"><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div>
-      <div class="times"><span id="tNow">0:00</span><span id="tDur">–:––</span></div>
-    </div>
-    <div class="transport">
-      <button class="btn" data-v="skip:-10">⏪<span>10 s</span></button>
-      <button class="btn gold" data-v="toggle" id="pToggle">⏸<span>Pause</span></button>
-      <button class="btn" data-v="skip:10">⏩<span>10 s</span></button>
-    </div>
-    <div class="tools">
-      <button class="btn" data-v="vol:-10">🔉<span>Quieter</span></button>
-      <button class="btn" data-v="mute" id="pMute">🔇<span>Mute</span></button>
-      <button class="btn" data-v="vol:10">🔊<span>Louder</span></button>
-      <button class="btn" data-v="restart">⟲<span>Restart</span></button>
-      <button class="btn danger" data-v="stop">■<span>Stop</span></button>
-    </div>
+    <span class="credit">Arabic Church Assistant · by Sameh Welson Faragallah</span>
   </section>
 
   <!-- the screen -->
   <main class="pane" id="screen">
-    <section class="card now" id="now" data-type="clear"><span class="kind" id="nowKind">On screen</span><b id="nowLabel">—</b></section>
-    <div class="grid2">
-      <button class="btn" id="back">⟲ Back</button>
-      <button class="btn danger" id="clear">✕ Clear</button>
-    </div>
-    <div class="grid2">
-      <button class="btn" id="latest">✦ Show newest</button>
-      <button class="btn" id="planNext">☰ Next in plan <em id="planN"></em></button>
-    </div>
-    <h2 id="foundHead" hidden>Found while listening</h2>
-    <div class="list" id="foundList"></div>
-    <button class="more" id="foundMore" hidden>Show more</button>
-    <h2>Say it or type it</h2>
-    <section class="card voice">
-      <button id="talk" class="mic" aria-label="Hold to speak">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/>
-        </svg>
-      </button>
-      <div class="vt" id="talkText">Hold to speak</div>
-      <div class="vh" id="heard">Say a verse («يوحنا ٣ ١٦») or a hymn title, then let go</div>
-      <div class="field">
-        <input id="cmd" dir="auto" placeholder="Or type: يوحنا ٣ ١٦ · a hymn">
-        <button id="cmdGo" class="btn gold">Show</button>
+    <section class="sec">
+      <div class="composer">
+        <label class="field"><span data-ic="search" data-s="16"></span><span class="sr">A verse or a hymn to show</span><input id="cmd" dir="auto" placeholder="A verse or hymn: يوحنا ٣ ١٦" enterkeyhint="go" autocomplete="off"></label>
+        <button id="cmdGo" class="sq gold" aria-label="Show it" data-ic="send" hidden></button>
+        <button id="talk" class="sq mic" aria-label="Hold to speak" title="Hold to speak, then let go" data-ic="live"></button>
       </div>
-      <div class="out list" id="cmdOut"></div>
+      <div class="vstat" id="vstat" hidden><b id="talkText"></b><span id="heard" dir="auto"></span></div>
+      <div class="rows" id="cmdOut"></div>
     </section>
-    <button id="listen" class="btn listen"><i></i><span id="listenText">Listening: …</span></button>
-    <button id="hold" class="btn"><span id="holdText">Hold: off</span></button>
-    <h2>Message on the screen</h2>
-    <section class="card msgbox">
-      <input id="mTitle" dir="auto" placeholder="Title (optional): Announcements">
-      <textarea id="mText" dir="auto" placeholder="The words to show: an announcement, prayer points…"></textarea>
-      <button id="mShow" class="btn">Show the message</button>
+
+    <section class="sec" id="nowSec">
+      <div class="sh"><h2>On the screen</h2><span class="meta" id="nowKind"></span></div>
+      <div id="pSlotScreen">
+        <!-- the video on the screen: here on the Screen tab, at the top of Videos -->
+        <div class="player" id="player" hidden>
+          <div class="ph"><div class="thumb" id="pThumb"></div><div class="pt"><b id="pTitle" dir="auto"></b><small id="pState">Playing</small></div></div>
+          <div class="prog" id="prog">
+            <div class="bar" id="bar"><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div>
+            <div class="times"><span id="tNow">0:00</span><span id="tDur">–:––</span></div>
+          </div>
+          <div class="transport">
+            <button class="btn" data-v="skip:-10" data-ic="rew" data-s="16">10 s</button>
+            <button class="btn gold" data-v="toggle" id="pToggle">Pause</button>
+            <button class="btn" data-v="skip:10" data-ic="fwd" data-ic-end data-s="16">10 s</button>
+          </div>
+          <div class="tools">
+            <button data-v="vol:-10" data-ic="quieter" data-s="17">Quieter</button>
+            <button data-v="mute" id="pMute">Mute</button>
+            <button data-v="vol:10" data-ic="louder" data-s="17">Louder</button>
+            <button data-v="restart" data-ic="restart" data-s="17">Restart</button>
+            <button data-v="stop" class="danger" data-ic="stop" data-s="17">Stop</button>
+          </div>
+        </div>
+      </div>
+      <div class="now" id="now" data-type="clear"><div class="nl" id="nowLines" dir="rtl"></div><span class="nlab" id="nowLabel" dir="auto"></span><span class="nnum" id="nowNum" dir="ltr"></span></div>
+      <div class="strip" id="strip" role="group" aria-label="The song's slides" hidden></div>
+      <div class="nextbox" id="nextBox" hidden><span class="nk"><i class="dot"></i>Next</span><span class="nt" id="nextLine" dir="rtl"></span></div>
     </section>
-    <h2 id="planHead" hidden>Service plan</h2>
-    <div class="list" id="planList"></div>
+
+    <div class="acts4">
+      <button id="back" data-ic="back" title="What was on the screen before">Back</button>
+      <button id="clear" data-ic="x" title="Clear the screen">Clear</button>
+      <button id="latest" data-ic="newest" title="Show the newest verse found">Newest</button>
+      <button id="planNext" data-ic="plan" title="The next item of the service plan">Next in plan<em id="planN"></em></button>
+    </div>
+
+    <section class="sec" id="foundSec" hidden>
+      <div class="sh"><h2 id="foundHead">Found while listening</h2><button class="link" id="foundMore" hidden>See all</button></div>
+      <div class="rows" id="foundList"></div>
+    </section>
+
+    <section class="sec" id="planSec" hidden>
+      <div class="sh"><h2 id="planHead">Service plan</h2><button class="link" id="planNext2" data-ic="next" data-ic-end data-s="14">Next in plan</button></div>
+      <div class="rows" id="planList"></div>
+    </section>
+
+    <details class="fold" id="msgBox">
+      <summary><span class="ric" data-ic="message" data-s="16"></span><span class="rt"><b>Message on the screen</b><small>Announcements, prayer points</small></span><span class="chev" data-ic="down" data-s="16"></span></summary>
+      <div class="fbody">
+        <input id="mTitle" dir="auto" placeholder="Title (optional): Announcements">
+        <textarea id="mText" dir="auto" placeholder="The words to show: an announcement, prayer points…"></textarea>
+        <button id="mShow" class="btn gold">Show the message</button>
+      </div>
+    </details>
   </main>
 
-  <!-- Bible picker: tap a book, a chapter, then a verse to put it on the screen -->
+  <!-- Bible: a book, a chapter (in a sheet), then a verse to put it on the screen -->
   <main class="pane" id="bible" hidden>
-    <div class="crumbs" id="crumbs"></div>
-    <div class="step" id="bBooks" dir="rtl">   <!-- only the books read right to left (Genesis at the top right); chapter numbers start at the left -->
-      <input id="bFind" dir="rtl" placeholder="ابحث عن سفر: يوحنا · John">
-      <h2>العهد القديم · Old Testament</h2>
-      <div class="bgrid" id="otGrid"></div>
-      <h2>العهد الجديد · New Testament</h2>
-      <div class="bgrid" id="ntGrid"></div>
+    <div class="bstep" id="bBooks">
+      <label class="field"><span data-ic="search" data-s="16"></span><span class="sr">Find a book or a verse</span><input id="bFind" dir="auto" placeholder="Find a book, or type يوحنا ٣ ١٦" enterkeyhint="go" autocomplete="off"></label>
+      <div class="seg" id="testSeg" role="tablist" aria-label="Testament"><button role="tab" data-t="ot">Old Testament</button><button role="tab" data-t="nt">New Testament</button></div>
+      <div class="chips" id="recent" hidden></div>
+      <div class="hint" id="bNote"></div>
+      <h2 id="otHead" hidden>العهد القديم · Old Testament</h2>
+      <div class="bgrid" id="otGrid" dir="rtl"></div>
+      <h2 id="ntHead" hidden>العهد الجديد · New Testament</h2>
+      <div class="bgrid" id="ntGrid" dir="rtl"></div>
     </div>
-    <div class="step" id="bChapters" hidden>
-      <h2 id="chTitle"></h2>
-      <div class="ngrid" id="chGrid"></div>
-    </div>
-    <div class="step" id="bVerses" hidden>
-      <h2 id="vTitle"></h2>
+    <div class="bstep" id="bVerses" hidden>
+      <div class="vbar"><button class="vb" id="vBack" data-ic="prev" data-s="16">Books</button><div class="vt" id="vTitle"></div><button class="sq sm ghost" id="chPrev" data-ic="prev" data-s="15"></button><button class="sq sm ghost" id="chNext" data-ic="next" data-s="15"></button></div>
       <div class="vlist" id="vList"></div>
-      <div class="grid2" id="chNav"></div>
     </div>
   </main>
 
   <!-- videos -->
   <main class="pane" id="videos" hidden>
-    <h2>Search YouTube</h2>
-    <div class="field">
-      <div class="search">
-        <input id="yt" dir="auto" placeholder="Any song or video…">
-        <button id="ytClear" class="x" aria-label="Clear the search" hidden>✕</button>
+    <section class="sec" id="vidNowSec" hidden><h2>On the screen now</h2><div id="pSlotVideos"></div></section>
+    <section class="sec">
+      <h2>Search YouTube</h2>
+      <div class="composer">
+        <label class="field"><span data-ic="search" data-s="16"></span><span class="sr">Search YouTube</span><input id="yt" dir="auto" placeholder="Any song or video" enterkeyhint="search" autocomplete="off"><button id="ytClear" class="x" aria-label="Clear the search" data-ic="x" data-s="14" hidden></button></label>
+        <button id="ytGo" class="btn gold">Search</button>
       </div>
-      <button id="ytGo" class="btn gold">Search</button>
-    </div>
-    <!-- while the search is being typed: words most hymn searches need, put in where the cursor is -->
-    <div class="ytwords" id="ytWords" hidden><button type="button" data-w="ترنيمه">ترنيمه</button><button type="button" data-w="كلمه ولحن">كلمه ولحن</button></div>
-    <div class="list" id="ytList"></div>
-    <h2>Your playlists and the video database</h2>
-    <input id="filter" dir="auto" placeholder="Find a hymn: your playlists and the video database…">
-    <div class="list" id="libList"></div>
-    <h2 id="dbHead" hidden>From the video database</h2>
-    <div class="list" id="dbList"></div>
+      <!-- while the search is being typed: words most hymn searches need, put in where the cursor is -->
+      <div class="chips" id="ytWords" hidden><span>Add</span><button type="button" data-w="ترنيمه">ترنيمه</button><button type="button" data-w="كلمه ولحن">كلمه ولحن</button></div>
+      <div class="rows" id="ytList"></div>
+    </section>
+    <section class="sec">
+      <h2>Your playlists and the video database</h2>
+      <label class="field"><span data-ic="filter" data-s="16"></span><span class="sr">Find a hymn</span><input id="filter" dir="auto" placeholder="Find a hymn in your playlists" autocomplete="off"></label>
+      <div class="rows" id="libList"></div>
+      <h2 id="dbHead" hidden>From the video database</h2>
+      <div class="rows" id="dbList"></div>
+    </section>
   </main>
+
   <!-- Translate: the words on the screen now (a song's slide, a verse, a message), how they sound in English letters, and in English -->
   <main class="pane" id="translate" hidden>
-    <div class="chips"><button class="chip" data-show="ro">How to say it</button><button class="chip" data-show="en">English</button></div>
-    <!-- one panel: what is up, then its lines joined down a numbered rail (translated together, see translate.js) -->
+    <div class="toggles"><button class="chip" data-show="ro">How to say it<span class="sw"><i></i></span></button><button class="chip" data-show="en">English<span class="sw"><i></i></span></button></div>
     <section class="tpanel" id="tPanel">
-      <header class="thead"><small id="tKind">On the screen</small><b id="tTitle" dir="auto">—</b></header>
+      <header class="thead"><div><small><i class="dot"></i><span id="tKind">On the screen</span></small><b id="tTitle" dir="auto">—</b></div><span id="tMeta"></span></header>
       <div class="tlist" id="tList"></div>
     </section>
+    <section class="sec" id="tNextSec" hidden><h2>Next slide</h2><div class="tpanel next"><div class="tlist" id="tNext"></div></div></section>
     <div class="hint" id="tNote">It follows the screen: a new slide or verse comes in by itself.</div>
   </main>
 
-  <!-- Live: what is being said, as it is said; each sentence can be put into English -->
+  <!-- Live: what is being said, as it is said, and the verses put on the screen; each can be put into English -->
   <main class="pane" id="live" hidden>
-    <div class="chips"><button class="chip" id="liveAuto">Translate each sentence</button><button class="chip" data-show="ro">How to say it</button><button class="chip" data-show="en">English</button></div>
+    <div class="lbar"><div class="toggles"><button class="chip ck" id="liveAuto"><span class="box"></span>Translate all</button><button class="chip ck" data-show="ro"><span class="box"></span>How to say it</button><button class="chip ck" data-show="en"><span class="box"></span>English</button></div></div>
     <div class="hint" id="liveNote"></div>
     <div class="said" id="said"></div>
   </main>
 
-  <!-- Previous / Next, pinned to the bottom of the phone (Screen tab) -->
-  <nav class="dock" id="dock">
-    <div class="inner">
-      <button class="btn" id="prev"><b>◀</b> Previous</button>
-      <button class="btn gold" id="next">Next <b>▶</b></button>
-    </div>
+  <!-- Share (the viewer): this page's link and QR code, to pass on -->
+  <main class="pane" id="share" hidden>
+    <section class="sharebox">
+      <div class="qr" id="shareQr" aria-label="QR code for this page"></div>
+      <b>Follow along on your phone</b>
+      <p id="shareWhere">Scan it with the phone's camera.</p>
+      <code id="shareUrl" dir="ltr"></code>
+      <div class="row"><button class="btn gold" id="shareGo" data-ic="share">Share</button><button class="btn" id="shareCopy" data-ic="copy">Copy link</button></div>
+    </section>
+  </main>
+
+  <nav class="dock" id="dock"><button class="btn" id="prev" data-ic="prev">Previous</button><button class="btn gold" id="next" data-ic="next" data-ic-end><span id="nextLabel">Next</span></button></nav>
+  <nav class="tabs" aria-label="Remote sections">
+    <button data-tab="screen" class="on" data-ic="screen" data-s="20">Screen</button>
+    <button data-tab="bible" data-ic="bible" data-s="20">Bible</button>
+    <button data-tab="videos" data-ic="videos" data-s="20">Videos</button>
+    <button data-tab="translate" data-ic="translate" data-s="20">Translate</button>
+    <button data-tab="live" data-ic="live" data-s="20">Live</button>
+    <button data-tab="share" data-ic="share" data-s="20">Share</button>
   </nav>
+  <div class="scrim" id="chScrim" hidden></div>
+  <section class="sheet" id="bChapters" aria-label="Chapters" hidden>
+    <div class="shead"><div><b id="chBook" dir="rtl"></b><span id="chInfo"></span></div><button class="sq sm ghost" id="chClose" aria-label="Close" data-ic="x" data-s="14"></button></div>
+    <div class="cgrid" id="chGrid"></div>
+  </section>
   <div class="toast" id="toast"></div>
 
 <script>
 (function () {
   const $ = s => document.querySelector(s);
+  // ---- stroke icons, 24 × 24 (no emoji: they look different on every phone)
+  const I = {
+    star: 'M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z',
+    screen: 'M3 4.5h18v11.5H3z M8 20h8 M12 16v4',
+    bible: 'M12 6.5C10.5 5.2 8.3 4.5 4 4.5v13c4.3 0 6.5.7 8 2 1.5-1.3 3.7-2 8-2v-13c-4.3 0-6.5.7-8 2z M12 6.5v13',
+    videos: 'M3.5 5.5h17v13h-17z M10 9.2v5.6l4.8-2.8z',
+    translate: 'M4 5h9 M8.5 3v2 M6 5c.6 3.4 2.6 6 5.5 7.5 M11 5c-.8 3.8-3.2 6.7-6.5 8 M13 21l4-9 4 9 M14.5 18h5',
+    live: 'M9 4.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5.5 10.5a6.5 6.5 0 0 0 13 0 M12 17v3.5 M8.5 20.5h7',
+    share: 'M12 3v12 M8 7l4-4 4 4 M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7',
+    copy: 'M9 9h10v11H9z M5 15V4h10',
+    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4',
+    filter: 'M4 6h16 M7 12h10 M10 18h4',
+    next: 'M9 5l7 7-7 7', prev: 'M15 5l-7 7 7 7', down: 'M6 9l6 6 6-6', send: 'M5 12h14 M13 6l6 6-6 6',
+    back: 'M9 14L4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+    x: 'M6 6l12 12 M18 6L6 18',
+    newest: 'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z',
+    plan: 'M4 6h10 M4 12h7 M4 18h10 M16 9.5l4 2.5-4 2.5z',
+    music: 'M9 18V5.5l11-2V16 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    plus: 'M12 5v14 M5 12h14',
+    play: 'M8 5.5v13l10-6.5z', pause: 'M7 5h3.5v14H7z M13.5 5H17v14h-3.5z',
+    rew: 'M11 6L5 12l6 6 M19 6l-6 6 6 6', fwd: 'M13 6l6 6-6 6 M5 6l6 6-6 6',
+    quieter: 'M4 9.5h3.5L12 6v12l-4.5-3.5H4z M15.5 10a3 3 0 0 1 0 4',
+    louder: 'M4 9.5h3.5L12 6v12l-4.5-3.5H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a7.5 7.5 0 0 1 0 11',
+    mute: 'M4 9.5h3.5L12 6v12l-4.5-3.5H4z M16 9.5l5 5 M21 9.5l-5 5',
+    restart: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3 M4 4.5v4h4',
+    stop: 'M6.5 6.5h11v11h-11z',
+    message: 'M4 5h16v11H9l-5 4z',
+    globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9s1.2-6.4 3.7-9z',
+  };
+  const FILLED = new Set(['star', 'play', 'pause']);
+  const ic = (n, s) => `<svg width="${s || 18}" height="${s || 18}" viewBox="0 0 24 24" ${FILLED.has(n) ? 'fill="currentColor"'
+    : 'fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true"><path d="${I[n]}"/></svg>`;
+  document.querySelectorAll('[data-ic]').forEach(el => el.insertAdjacentHTML(el.hasAttribute('data-ic-end') ? 'beforeend' : 'afterbegin', ic(el.dataset.ic, +el.dataset.s || 18)));
+
+  // The viewer (6 Dec 2026, the user: "an admin remote and a viewer remote … the translation abilities, what is on
+  // screen, and the ability to share the QR code/website with others. This should not have a pin"): this page at
+  // /viewer. It asks /api/viewer, which only reads.
+  const VIEWER = document.documentElement.dataset.mode === 'viewer';
   let pin = ''; try { pin = localStorage.getItem('vf.remotePin') || ''; } catch { /* private mode */ }
   // From any network (Settings → Phone remote → the QR code): a trycloudflare.com address with a long code after #t=, made
   // afresh each time the tunnel opens. The code stands in for the PIN (kept on this phone for that address only) and is
@@ -426,25 +595,36 @@
       try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
     }
   }
-  if (onTunnel) $('#pinRow').hidden = true;
+  const SCAN = 'Scan the QR code in Arabic Church Assistant, under Settings → Phone remote.';
+  if (onTunnel) { $('#pinRow').hidden = true; $('#connSub').textContent = SCAN; }
   $('#pin').value = onTunnel ? '' : pin;
   let state = {}, library = [], connected = false, pinBad = false;
   let planned = new Set(), plannedSig = '', planSig = '', ytResults = null;   // videos in the plan; what the plan list and YouTube list show
   const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3000); };
   const thumb = (id, q) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/${q || 'mqdefault'}.jpg`;
   const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
-  function setMsg(text, bad) { $('#msg').textContent = text || ''; $('#msg').className = bad ? 'msg bad' : 'msg'; }
+  const hhmm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const arNum = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const TAB = VIEWER ? { translate: 'On screen', live: 'Live', share: 'Share' } : { screen: 'Screen', bible: 'Bible', videos: 'Videos', translate: 'Translate', live: 'Live' };
+  const TABKEY = VIEWER ? 'vf.viewerTab' : 'vf.remoteTab';
+  const ENGINE = { google: 'Google', soniox: 'Soniox', local: 'On this PC' };
+  function setMsg(text, bad) { $('#msg').textContent = text || ''; $('#msg').className = bad ? 'msg' : 'msg info'; }
   function setPill(text, cls) { $('#pillText').textContent = text; $('#pill').className = 'pill' + (cls ? ' ' + cls : ''); }
+  function lock(on) {
+    document.body.classList.toggle('locked', on);
+    $('#hTitle').textContent = on ? 'Phone remote' : TAB[document.body.dataset.tab] || 'Remote';
+  }
+  // a heading of Arabic and English parts, each kept in its own direction, joined by " · "
+  function heading(el, ...parts) { el.replaceChildren(...parts.filter(Boolean).flatMap((p, i) => { const b = document.createElement('bdi'); b.textContent = p; return i ? [' · ', b] : [b]; })); }
 
   async function act(action, more) {
-    if (!pin) { setMsg(onTunnel ? 'Scan the QR code in Arabic Church Assistant → Settings → Phone remote.' : 'Enter the PIN first.', true); return null; }
+    if (!pin && !VIEWER) { setMsg(onTunnel ? SCAN : 'Enter the PIN first.', true); return null; }
     try {
-      const r = await fetch('/api/remote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ pin, action }, more || {})) });
+      const r = await fetch(VIEWER ? '/api/viewer' : '/api/remote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(VIEWER ? { action } : { pin, action }, more || {})) });
       const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
       if (!r.ok) { const err = new Error(j.error || 'HTTP ' + r.status); err.expired = !!j.expired; throw err; }
       connected = true; pinBad = false;
-      document.body.classList.remove('locked');
-      $('#pinRow').hidden = true;
+      lock(false);
       setMsg('');
       render(j);
       return j;
@@ -453,10 +633,13 @@
       const badPin = /PIN/i.test(e.message) || e.expired;
       setMsg(badPin || !connected ? e.message : 'Lost touch with Arabic Church Assistant: ' + e.message, true);
       setPill(e.expired ? 'Link expired' : badPin ? 'Wrong PIN' : 'Not connected', 'bad');
-      if (badPin) { connected = false; pinBad = true; document.body.classList.add('locked'); $('#pinRow').hidden = onTunnel; }
+      if (badPin) { connected = false; pinBad = true; lock(true); $('#pinRow').hidden = onTunnel; }
       return null;
     }
   }
+  // (what the console does with a tap arrives a moment later: the state is asked for again then)
+  const later = ms => setTimeout(() => act('state'), ms || 700);
+  const actSoon = async (action, more) => { const j = await act(action, more); if (j) later(); return j; };
 
   // ---- progress bar: the display reports the position every second; the phone moves the bar smoothly in between
   let pos = null, drag = null, movedAt = 0;   // movedAt: when this phone last seeked/skipped (older reports are ignored)
@@ -480,7 +663,7 @@
     const t = Math.round(drag * pos.duration);
     drag = null; bar.classList.remove('drag');
     pos.time = t; pos.at = movedAt = performance.now(); paint();
-    act('video', { video: { action: 'seek', t } }).then(() => setTimeout(() => act('state'), 700));
+    act('video', { video: { action: 'seek', t } }).then(() => later());
   });
   bar.addEventListener('pointercancel', () => { drag = null; bar.classList.remove('drag'); paint(); });
   setInterval(() => { if (state.video && drag == null) paint(); }, 250);
@@ -488,42 +671,116 @@
   function render(j) {
     state = j;
     const sc = j.screen || {}, v = j.video;
-    // header and listening
-    setPill(j.listening ? 'Listening' : 'Not listening', j.listening ? 'on' : '');
+    // header: connected, the speech service, Listening and Hold
+    const eng = ENGINE[j.engine] || (j.engine ? j.engine[0].toUpperCase() + j.engine.slice(1) : '');
+    setPill('Connected' + (eng ? ' · ' + eng : ''), 'on');
     $('#pill').title = j.speech ? 'Speech: ' + j.speech : '';
-    $('#listenText').textContent = j.listening ? 'Listening — tap to stop' : 'Not listening — tap to start';
     $('#listen').classList.toggle('on', !!j.listening);
-    $('#holdText').textContent = j.hold ? 'Hold is ON: nothing goes up by itself — tap to turn off' : 'Hold: off — tap to stop the screen changing by itself';
-    $('#hold').classList.toggle('danger', !!j.hold);
+    $('#listen').setAttribute('aria-pressed', j.listening ? 'true' : 'false');
+    $('#listenText').textContent = j.listening ? 'Listening' : 'Listen';
+    $('#listen').title = j.listening ? 'Listening. Tap to stop.' : 'Not listening. Tap to start.';
+    $('#hold').classList.toggle('on', !!j.hold);
+    $('#hold').setAttribute('aria-pressed', j.hold ? 'true' : 'false');
+    $('#hold').title = j.hold ? 'Hold is on: nothing goes up by itself. Tap to turn it off.' : 'Hold is off. Tap to stop the screen changing by itself.';
     $('#back').disabled = !j.canBack;
-    $('#planN').textContent = j.planItems ? `(${j.planItems})` : '';
+    $('#planN').textContent = j.planItems || '';
     renderPlanList(j.plan || [], sc, v);
     renderFound(j.found || [], j.foundSeq, sc, v);
-    // what is on the screen
-    $('#now').hidden = sc.type === 'video';
-    $('#now').dataset.type = sc.type || 'clear';
-    $('#nowKind').textContent = { show: 'On screen', message: 'Message on screen', clear: 'The screen is clear', lyrics: 'Song on screen', image: 'Picture on screen' }[sc.type] || 'On screen';
-    // (each label inside its own direction marks: the 1 of "1 John 4:21" otherwise joins the Arabic number before it)
-    $('#nowLabel').textContent = sc.type === 'show' ? `\u2067${sc.label || ''}\u2069${sc.labelEn ? '  ·  \u2066' + sc.labelEn + '\u2069' : ''}` : sc.type === 'clear' ? 'Nothing is showing'
-      : sc.type === 'lyrics' ? `\u2068${sc.title || 'Song'}\u2069${sc.total ? `  ·  slide ${sc.slide} of ${sc.total}` : ''}` : (sc.title || '—');
+    renderNow(sc);
+    if (VIEWER && document.body.dataset.tab === 'share') paintShare();
     // the Translate tab follows the screen: new words there are translated as they come up
     if (document.body.dataset.tab === 'translate' && sc.key !== shownTextKey) loadScreenText();
-    // the video
-    $('#player').hidden = !v;
+    placePlayer();
     if (!v) { pos = null; return; }
     const playing = v.playing != null ? v.playing : !v.paused;
     if ($('#pThumb').dataset.id !== v.id) { $('#pThumb').dataset.id = v.id; $('#pThumb').style.backgroundImage = `url("${thumb(v.id)}")`; }
     $('#pTitle').textContent = v.title || 'Video';
     $('#pState').textContent = (playing ? 'Playing' : 'Paused') + ' · ' + (v.muted ? 'muted' : `volume ${v.volume}%`);
-    $('#pToggle').innerHTML = playing ? '⏸<span>Pause</span>' : '▶<span>Play</span>';
-    $('#pMute').innerHTML = v.muted ? '🔈<span>Unmute</span>' : '🔇<span>Mute</span>';
+    $('#pToggle').innerHTML = ic(playing ? 'pause' : 'play', 16) + (playing ? 'Pause' : 'Play');
+    $('#pMute').innerHTML = ic(v.muted ? 'louder' : 'mute', 17) + (v.muted ? 'Unmute' : 'Mute');
     const reportedAt = performance.now() - (v.age || 0);
     if (v.time != null && drag == null && reportedAt > movedAt + 150) pos = { id: v.id, time: v.time + (v.playing ? (v.age || 0) / 1000 : 0), duration: v.duration || 0, playing: !!v.playing, at: performance.now() };
     else if (pos && pos.id !== v.id) pos = null;
     paint();
   }
+  // the video's controls: under "On the screen" on the Screen tab, at the top of Videos
+  function placePlayer() {
+    const v = state.video, tab = document.body.dataset.tab, p = $('#player');
+    const slot = tab === 'screen' ? $('#pSlotScreen') : tab === 'videos' ? $('#pSlotVideos') : null;
+    if (slot && p.parentNode !== slot) slot.appendChild(p);
+    p.hidden = !v || !slot;
+    $('#vidNowSec').hidden = !v;
+  }
 
-  // ---- the service plan, under Listening: tap an item to show or play it
+  // ---- what is on the screen: its words in a black 16:9 picture, the song's slides (tap one to show it), the next slide
+  let stripSig = '';
+  function renderNow(sc) {
+    const type = sc.type || 'clear', lyr = type === 'lyrics', lines = sc.lines || [];
+    $('#nowKind').textContent = { show: 'Verse', message: 'Message', clear: 'Clear', image: 'Picture', video: 'Video' }[type]
+      || (lyr ? 'Song' + (sc.total ? ` · slide ${sc.slide} of ${sc.total}` : '') : '');
+    const now = $('#now'), box = $('#nowLines');
+    now.hidden = type === 'video';
+    now.dataset.type = type;
+    box.replaceChildren();
+    const put = (t, tag) => { const el = document.createElement(tag || 'p'); el.textContent = t; el.dir = 'auto'; box.appendChild(el); };
+    let lab = '', num = '';
+    if (lyr) { lines.slice(0, 6).forEach(t => put(t)); lab = sc.title || ''; num = sc.total ? `${sc.slide} / ${sc.total}` : ''; }
+    else if (type === 'show') { put(lines.join(' ') || sc.label || ''); lab = sc.label || ''; num = sc.labelEn || ''; }
+    else if (type === 'message') { if (sc.title) put(sc.title, 'b'); lines.slice(0, 4).forEach(t => put(t)); }
+    else if (type === 'image') put(sc.title ? 'Picture: ' + sc.title : 'A picture is showing');
+    else if (type !== 'video') put('The screen is clear');
+    now.classList.toggle('n3', lyr && lines.length >= 3 && lines.length < 5);
+    now.classList.toggle('n5', lyr && lines.length >= 5);
+    $('#nowLabel').textContent = lab;
+    $('#nowNum').textContent = num;
+    const strip = $('#strip'), total = lyr ? Math.min(sc.total || 0, 80) : 0, sig = (lyr ? sc.key : '') + ':' + total;
+    if (sig !== stripSig) {
+      stripSig = sig;
+      strip.replaceChildren();
+      for (let k = 0; k < total; k++) {
+        const b = document.createElement('button');
+        b.className = k + 1 === sc.slide ? 'cur' : k + 1 < sc.slide ? 'past' : '';
+        b.setAttribute('aria-label', 'Slide ' + (k + 1));
+        b.innerHTML = '<span></span>';
+        b.onclick = () => {
+          strip.querySelectorAll('button').forEach((x, n) => { x.className = n === k ? 'cur' : n < k ? 'past' : ''; });
+          actSoon('slide', { index: k });
+        };
+        strip.appendChild(b);
+      }
+    }
+    strip.hidden = total < 2;
+    const next = lyr && sc.next && sc.next.length ? sc.next.join(' / ') : '';
+    $('#nextLine').textContent = next;
+    $('#nextBox').hidden = !next;
+    $('#nextLabel').textContent = lyr ? 'Next slide' : 'Next verse';
+  }
+
+  // ---- buttons in rows
+  function mkBtn(label, fn, cls) { const b = document.createElement('button'); b.className = 'btn sm ' + (cls || 'gold'); b.textContent = label; b.onclick = fn; return b; }
+  function sqBtn(icon, label, fn) { const b = document.createElement('button'); b.className = 'sq sm ghost'; b.innerHTML = ic(icon, 15); b.title = label; b.setAttribute('aria-label', label); b.onclick = fn; return b; }
+  function fRow(icon, title, sub) {
+    const item = document.createElement('div');
+    item.className = 'fitem';
+    item.innerHTML = `<div class="row"><span class="ric">${ic(icon, 16)}</span><div class="rt"><b dir="auto"></b><small dir="auto"></small></div></div>`;
+    item.querySelector('b').textContent = title;
+    item.querySelector('small').textContent = sub || '';
+    return item;
+  }
+  function primary(item, label, fn) { const b = mkBtn(label, fn); item._p = b; item._pl = label; item.firstChild.appendChild(b); }
+  const play = async (id, title) => { const j = await act('video', { video: { action: 'play', id, title } }); if (j) { toast('Playing: ' + title); later(800); } };
+  const showRef = async ref => { const j = await act('show-ref', ref); if (j) { toast(j.message || 'On screen'); later(800); } };
+  const showSong = async l => { const j = await act('show-song', { id: l.id, src: l.src, title: l.title }); if (j) { toast(j.message || 'On screen'); later(800); } };
+  function subRow(s) {
+    const r = document.createElement('div');
+    r.className = 'srow';
+    r.innerHTML = '<span dir="auto"></span>';
+    r.firstChild.textContent = s.title;
+    r.appendChild(mkBtn('Play', () => play(s.id, s.title), 'ghost'));
+    return r;
+  }
+
+  // ---- the service plan: tap an item to show or play it
   function renderPlanList(items, sc, v) {
     const box = $('#planList'), sig = JSON.stringify(items);
     if (sig !== planSig) {
@@ -531,116 +788,109 @@
       box.innerHTML = '';
       items.forEach((it, i) => {
         const row = document.createElement('div');
-        row.className = 'prow';
+        row.className = 'row';
         row.dataset.key = it.kind === 'video' ? 'v:' + it.id : 'r:' + it.labelEn;
-        row.innerHTML = '<span class="pn"></span><div class="ptx"><b dir="auto"></b><small dir="auto"></small></div><button class="btn"></button>';
+        row.innerHTML = '<span class="pn"></span><div class="rt"><b dir="auto"></b><small dir="auto"></small></div>';
         row.querySelector('.pn').textContent = i + 1;
-        row.querySelector('b').textContent = it.kind === 'video' ? '🎵 ' + it.title : (it.label || it.labelEn);
-        row.querySelector('small').textContent = it.kind === 'video' ? 'Hymn / video' : [it.labelEn, it.text].filter(Boolean).join(' — ');
-        const go = row.querySelector('button');
-        go.textContent = it.kind === 'video' ? '▶ Play' : 'Show';
-        go.onclick = async () => { const j = await act('plan-go', { index: i }); if (j) { toast(j.message || 'Done'); setTimeout(() => act('state'), 800); } };
+        row.querySelector('b').textContent = it.kind === 'video' ? it.title : (it.label || it.labelEn);
+        row.querySelector('small').textContent = it.kind === 'video' ? 'Hymn · video' : [it.labelEn, it.text].filter(Boolean).join(' · ');
+        row.appendChild(mkBtn(it.kind === 'video' ? 'Play' : 'Show', async () => { const j = await act('plan-go', { index: i }); if (j) { toast(j.message || 'Done'); later(800); } }, 'ghost'));
         box.appendChild(row);
       });
-      $('#planHead').textContent = `Service plan (${items.length})`;
-      $('#planHead').hidden = !items.length;
-      // videos already in the plan say "In Plan" in the video lists
+      $('#planHead').textContent = 'Service plan · ' + items.length;
+      $('#planSec').hidden = !items.length;
+      // videos already in the plan say "In plan" in the video lists
       const ids = new Set(items.filter(it => it.kind === 'video').map(it => it.id));
       const idSig = [...ids].sort().join(',');
       if (idSig !== plannedSig) { plannedSig = idSig; planned = ids; if (library.length) renderLibrary(); renderYt(); }
     }
     const nowKey = v ? 'v:' + v.id : sc && sc.type === 'show' ? 'r:' + sc.labelEn : '';   // what is on the screen now
-    box.querySelectorAll('.prow').forEach(r => r.classList.toggle('on', !!nowKey && r.dataset.key === nowKey));
+    box.querySelectorAll('.row').forEach(r => r.classList.toggle('on', !!nowKey && r.dataset.key === nowKey));
   }
 
-  // ---- what the console found while listening: tap to show a verse, or to play a hymn (it never plays by itself from here)
+  // ---- what the console found while listening, the newest first: tap to show a verse, the words of a song (PowerPoint),
+  //      or to play a hymn (it never plays by itself from here)
   let foundSig = '', foundAll = false;
   const SOURCE = { reference: 'Mentioned', context: 'Same chapter', quote: 'Quoted', next: 'Next verse', prev: 'Previous verse', read: 'Read on', phrase: 'Set prayer' };
-  const play = async (id, title) => { const j = await act('video', { video: { action: 'play', id, title } }); if (j) { toast('Playing: ' + title); setTimeout(() => act('state'), 800); } };
-  function songRow(s) {
-    const row = document.createElement('div');
-    row.className = 'srow';
-    row.innerHTML = '<span dir="auto"></span><button class="btn gold">▶ Play</button>';
-    row.querySelector('span').textContent = s.title;
-    row.querySelector('button').onclick = () => play(s.id, s.title);
-    return row;
-  }
-  // a song found: PowerPoint (its words on the screen, from the slide heard: the console shows them) and its video
   const HOW = { announced: 'Hymn announced', named: 'Hymn named', phone: 'Asked for on the phone', sung: 'Heard sung' };
-  function pptButton(l) {
-    const b = document.createElement('button');
-    b.className = 'btn gold'; b.textContent = 'PowerPoint';
-    b.onclick = async () => { const j = await act('show-song', { id: l.id, src: l.src, title: l.title }); if (j) { toast(j.message || 'On screen'); setTimeout(() => act('state'), 800); } };
-    return b;
-  }
-  function verseButton(ref, text) {
-    const b = document.createElement('button');
-    b.className = 'btn gold'; b.textContent = text || 'Show';
-    b.onclick = async () => { const j = await act('show-ref', ref); if (j) { toast(j.message || 'On screen'); setTimeout(() => act('state'), 800); } };
-    return b;
-  }
   function renderFound(list, seq, sc, v) {
-    const box = $('#foundList'), shown = foundAll ? list : list.slice(0, 5), sig = seq + ':' + foundAll + ':' + list.length;
+    const box = $('#foundList'), sig = seq + ':' + foundAll + ':' + list.length;
     if (sig !== foundSig) {
       foundSig = sig;
       box.innerHTML = '';
-      for (const f of shown) {
-        const row = document.createElement('div');
-        row.className = 'frow';
-        row.innerHTML = '<div class="ftx"><b dir="auto"></b><small dir="auto"></small></div><div class="facts"></div>';
-        const acts = row.querySelector('.facts');
+      for (const f of foundAll ? list : list.slice(0, 5)) {
+        let item = null;
         if (f.k === 'verse') {
-          row.dataset.key = f.labelEn;
-          row.querySelector('b').textContent = f.label || f.labelEn;
-          row.querySelector('small').textContent = [f.labelEn, (SOURCE[f.source] || f.source || 'Found') + (f.auto ? ', went up' : '') + (f.probable ? ', not sure' : '')].filter(Boolean).join(' · ');
+          item = fRow('bible', f.label || f.labelEn, [f.labelEn, (SOURCE[f.source] || f.source || 'Found') + (f.auto ? ', went up' : '') + (f.probable ? ', not sure' : '')].filter(Boolean).join(' · '));
+          item.dataset.key = f.labelEn;
           if (f.ref && f.ref.verse != null) {
-            acts.appendChild(verseButton(f.ref));
-            const p = document.createElement('button'); p.className = 'btn'; p.textContent = '＋ Plan';
-            p.onclick = async () => { const j = await act('plan-verse', f.ref); if (j) toast(j.message || 'Added to the plan'); };
-            acts.appendChild(p);
+            primary(item, 'Show', () => showRef(f.ref));
+            item.firstChild.appendChild(sqBtn('plus', 'Add to the plan', async () => { const j = await act('plan-verse', f.ref); if (j) toast(j.message || 'Added to the plan'); }));
+          } else if (f.ref && f.ref.book && f.ref.chapter) {
+            // a book and a chapter, no verse («يوحنا ٣»): the chapter's verses, to choose the one
+            const go = () => pickInChapter(f.ref.book, f.ref.chapter);
+            primary(item, 'Choose the verse', go);
+            item.classList.add('tap');
+            item.addEventListener('click', e => { if (!e.target.closest('button')) go(); });
           }
         } else if (f.k === 'song') {
-          row.dataset.key = 'v:' + f.id;
-          row.querySelector('b').textContent = '🎵 ' + f.title;
-          row.querySelector('small').textContent = f.played ? 'From your playlists · it started by itself' : 'From your playlists · heard';
-          const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = '▶ Play'; b.onclick = () => play(f.id, f.title); acts.appendChild(b);
+          item = fRow('music', f.title, f.played ? 'From your playlists · it started by itself' : 'From your playlists · heard');
+          item.dataset.key = 'v:' + f.id;
+          primary(item, 'Play', () => play(f.id, f.title));
         } else if (f.k === 'songs') {
           // a hymn announced or a song heard sung: its words (PowerPoint) when it is a song of the song database, and its videos
           const l = f.lyric, vids = f.songs || [];
-          row.dataset.key = l ? 'l:' + l.title : '';
-          row.dataset.key2 = vids[0] ? 'v:' + vids[0].id : '';
-          row.querySelector('b').textContent = '🎵 ' + (l ? l.title : '«' + f.heard + '»');
-          row.querySelector('small').textContent = (HOW[f.how] || 'Hymn announced') + (l ? (f.heard && f.how !== 'sung' ? ': «' + f.heard + '»' : '') + (vids.length ? '' : ' · no video found yet')
-            : ' · not in your playlists');
+          item = fRow('music', l ? l.title : '«' + f.heard + '»', (HOW[f.how] || 'Hymn announced') + (l ? (f.heard && f.how !== 'sung' ? ': «' + f.heard + '»' : '')
+            + (vids.length ? '' : ' · no video found yet') : ' · not in your playlists'));
           if (l) {
-            acts.classList.add('two');
-            if (vids[0]) { const b = document.createElement('button'); b.className = 'btn gold'; b.textContent = '▶ Video'; b.onclick = () => play(vids[0].id, vids[0].title); acts.appendChild(b); }
-            acts.appendChild(pptButton(l));
+            item.dataset.key = 'l:' + l.title;
+            if (vids[0]) item.dataset.key2 = 'v:' + vids[0].id;
+            primary(item, 'PowerPoint', () => showSong(l));
+            if (vids[0]) item.firstChild.appendChild(sqBtn('play', 'Play its video: ' + vids[0].title, () => play(vids[0].id, vids[0].title)));
+          } else if (vids[0]) {
+            item.dataset.key = 'v:' + vids[0].id;
+            primary(item, 'Play', () => play(vids[0].id, vids[0].title));
           }
-          const rest = l ? vids.slice(1, 3) : vids.slice(0, 3);
+          const rest = vids.slice(1, 3);
           if (rest.length) {
-            const songs = document.createElement('div'); songs.className = 'songs';
-            for (const s of rest) songs.appendChild(songRow(s));
-            row.appendChild(songs);
+            const subs = document.createElement('div');
+            subs.className = 'subs';
+            for (const s of rest) subs.appendChild(subRow(s));
+            item.appendChild(subs);
           }
         }
-        box.appendChild(row);
+        if (item) box.appendChild(item);
       }
-      $('#foundHead').hidden = !list.length;
+      $('#foundHead').textContent = 'Found while listening · ' + list.length;
+      $('#foundSec').hidden = !list.length;
       $('#foundMore').hidden = list.length <= 5;
-      $('#foundMore').textContent = foundAll ? 'Show fewer' : `Show more (${list.length - 5})`;
+      $('#foundMore').textContent = foundAll ? 'Show fewer' : `See all (${list.length})`;
     }
+    // the one on the screen now: tinted, and its button says so
     const nowKey = v ? 'v:' + v.id : sc && sc.type === 'show' ? sc.labelEn : sc && sc.type === 'lyrics' ? 'l:' + sc.title : '';
-    box.querySelectorAll('.frow').forEach(r => r.classList.toggle('on', !!nowKey && (r.dataset.key === nowKey || r.dataset.key2 === nowKey)));
+    box.querySelectorAll('.fitem').forEach(r => {
+      const mine = !!nowKey && r.dataset.key === nowKey;
+      r.classList.toggle('on', mine || (!!nowKey && r.dataset.key2 === nowKey));
+      if (r._p) { r._p.textContent = mine ? 'On screen' : r._pl; r._p.classList.toggle('gold', !mine); r._p.classList.toggle('on', mine); }
+    });
   }
   $('#foundMore').onclick = () => { foundAll = !foundAll; foundSig = ''; act('state'); };
 
   // what a spoken or typed command found: songs to choose from (the video database), or a verse to show
   function showCmdResult(j) {
-    const out = $('#cmdOut'); out.innerHTML = '';
+    const out = $('#cmdOut');
+    out.innerHTML = '';
     if (!j) return;
-    for (const s of j.songs || []) { const r = songRow(s); r.style.borderTop = '0'; out.appendChild(r); }
-    if (j.verse) out.appendChild(verseButton(j.verse, 'Show ' + (j.verse.labelEn || 'the verse') + ' instead'));
+    for (const s of j.songs || []) {
+      const r = fRow('music', s.title, s.channel || s.playlist || 'Video');
+      r.firstChild.appendChild(mkBtn('Play', () => play(s.id, s.title)));
+      out.appendChild(r);
+    }
+    if (j.verse) {
+      const r = fRow('bible', j.verse.label || j.verse.labelEn || 'The verse', [j.verse.label && j.verse.labelEn, 'Show this verse instead'].filter(Boolean).join(' · '));
+      r.firstChild.appendChild(mkBtn('Show', () => showRef(j.verse)));
+      out.appendChild(r);
+    }
   }
 
   // a message on the screen
@@ -652,35 +902,46 @@
   };
 
   // ---- the screen
-  $('#next').onclick = () => act('next');
-  $('#prev').onclick = () => act('prev');
-  $('#latest').onclick = () => act('show-latest');
-
+  $('#next').onclick = () => actSoon('next');
+  $('#prev').onclick = () => actSoon('prev');
+  $('#latest').onclick = () => actSoon('show-latest');
   $('#clear').onclick = () => act('clear');
   $('#back').onclick = () => act('back');          // what was on the screen before: undoes a wrong change
-  $('#hold').onclick = () => act(state.hold ? 'hold-off' : 'hold-on');
+  $('#planNext').onclick = $('#planNext2').onclick = () => actSoon('plan-next');
+  $('#hold').onclick = async () => {
+    const on = !state.hold, j = await act(on ? 'hold-on' : 'hold-off');
+    if (j) toast(on ? 'Hold is on: nothing goes up by itself' : 'Hold is off');
+  };
+  $('#listen').onclick = async () => {
+    const on = !state.listening, j = await act(on ? 'listen-on' : 'listen-off');
+    if (j) { toast(on ? 'Listening' : 'Stopped listening'); later(900); }
+  };
 
-  // hide the Previous / Next bar while typing, so the keyboard doesn't push it over the text box
-  document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input')) document.body.classList.add('typing'); });
-  document.addEventListener('focusout', () => setTimeout(() => {
-    const a = document.activeElement;
-    if (!(a && a.matches && a.matches('input'))) document.body.classList.remove('typing');
-  }, 500));
-  $('#planNext').onclick = () => act('plan-next');
-  $('#listen').onclick = () => act(state.listening ? 'listen-off' : 'listen-on');
+  // hide Previous / Next and the tabs while typing, so the keyboard doesn't push them over the text box
+  const typingIn = el => el && el.matches && el.matches('input, textarea');
+  document.addEventListener('focusin', e => { if (typingIn(e.target)) document.body.classList.add('typing'); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!typingIn(document.activeElement)) document.body.classList.remove('typing'); }, 500));
+
+  // ---- type it (a verse or a hymn title), or hold the microphone and say it
+  const cmdIn = $('#cmd'), heard = $('#heard');
+  const paintCmd = () => { const has = !!cmdIn.value.trim(); $('#cmdGo').hidden = !has; $('#talk').hidden = has; };
+  const vstat = () => { $('#vstat').hidden = !($('#talkText').textContent || heard.textContent); };
+  const say = t => { heard.textContent = t || ''; vstat(); };
+  const label = t => { $('#talkText').textContent = t || ''; vstat(); };
+  cmdIn.addEventListener('input', paintCmd);
   const runCmd = async () => {
-    const text = $('#cmd').value.trim(); if (!text) return;
-    $('#heard').textContent = 'Sending…';
+    const text = cmdIn.value.trim(); if (!text) return;
+    say('Sending…');
     const j = await act('command', { text });
-    $('#heard').textContent = j ? (j.message || '') : '';
+    say(j ? (j.message || '') : '');
     showCmdResult(j);
-    if (j) $('#cmd').value = '';
+    if (j) { cmdIn.value = ''; paintCmd(); cmdIn.blur(); later(800); }
   };
   $('#cmdGo').onclick = runCmd;
-  $('#cmd').onkeydown = e => { if (e.key === 'Enter') runCmd(); };
+  cmdIn.onkeydown = e => { if (e.key === 'Enter') runCmd(); };
 
   // ---- video buttons
-  document.querySelectorAll('.player [data-v]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#player [data-v]').forEach(b => b.onclick = () => {
     const v = b.dataset.v, cur = state.video || {};
     const playing = cur.playing != null ? cur.playing : !cur.paused;
     let video;
@@ -691,32 +952,33 @@
     } else if (v.startsWith('vol:')) video = { action: 'volume', volume: Math.max(0, Math.min(100, (cur.volume || 0) + +v.slice(4))) };
     else if (v === 'mute') video = { action: 'mute', muted: !cur.muted };
     else video = { action: v };
-    act('video', { video }).then(() => setTimeout(() => act('state'), 600));
+    act('video', { video }).then(() => later(600));
   });
 
   // ---- videos: YouTube search and the church's playlists
   function itemRow(v, opts) {
     const row = document.createElement('div');
     row.className = 'item';
-    row.innerHTML = '<img alt="" loading="lazy"><div><div class="t" dir="auto"></div><div class="d"></div></div><div class="acts"></div>';
-    row.querySelector('img').src = thumb(v.id, 'default');
+    row.innerHTML = '<div class="th"><img alt="" loading="lazy"><span hidden></span></div><div class="it"><div class="t" dir="auto"></div><div class="d"></div><div class="ia"></div></div>';
+    row.querySelector('img').src = thumb(v.id);
+    if (v.duration) { const d = row.querySelector('.th span'); d.textContent = v.duration; d.hidden = false; }
     row.querySelector('.t').textContent = v.title;
-    row.querySelector('.d').textContent = [v.duration, v.channel || v.playlist].filter(Boolean).join(' · ');
-    const acts = row.querySelector('.acts');
-    const add = (label, fn, cls) => { const b = document.createElement('button'); b.className = 'btn' + (cls ? ' ' + cls : ''); b.textContent = label; b.onclick = fn; acts.appendChild(b); return b; };
-    add('▶ Play now', async () => { const j = await act('video', { video: { action: 'play', id: v.id, title: v.title } }); if (j) toast('Playing: ' + v.title); }, 'gold');
-    // "+ Plan" adds the video to the plan; "In Plan" (white) takes it out again
-    add(planned.has(v.id) ? 'In Plan' : '＋ Plan', async () => {
+    row.querySelector('.d').textContent = v.channel || v.playlist || '';
+    const acts = row.querySelector('.ia');
+    const add = (text, fn, cls) => { const b = mkBtn(text, fn, cls || 'ghost'); acts.appendChild(b); return b; };
+    add('Play now', async () => { const j = await act('video', { video: { action: 'play', id: v.id, title: v.title } }); if (j) { toast('Playing: ' + v.title); later(800); } }, 'gold');
+    // "Plan" adds the video to the plan; "In plan" takes it out again
+    add(planned.has(v.id) ? 'In plan' : 'Plan', async () => {
       const j = planned.has(v.id) ? await act('unplan-video', { id: v.id }) : await act('plan-video', { id: v.id, title: v.title });
       if (j) toast(planned.has(v.id) ? 'Added to the plan' : 'Removed from the plan');   // the lists redraw with the new button
-    }, planned.has(v.id) ? 'inplan' : '');
-    if (opts && opts.canSave && library.some(x => x.id === v.id)) add('✓ Mine', () => toast('Already in your videos'), 'inplan');
+    }, planned.has(v.id) ? 'on' : 'ghost');
+    if (opts && opts.canSave && library.some(x => x.id === v.id)) add('Mine', () => toast('Already in your videos'), 'on');
     else if (opts && opts.canSave) {
-      const sb = add('＋ My videos', async () => {
+      const sb = add('Save', async () => {
         sb.textContent = '…';
         const j = await act('add-video', { id: v.id });
-        sb.textContent = j ? '✓ Saved' : '＋ My videos';
-        if (j) { toast('Added to your videos'); loadLibrary(); }
+        sb.textContent = j ? 'Saved' : 'Save';
+        if (j) { sb.className = 'btn sm on'; toast('Added to your videos'); loadLibrary(); }
       });
     }
     return row;
@@ -745,10 +1007,11 @@
     const box = $('#dbList'); box.innerHTML = '';
     for (const s of more.slice(0, 40)) box.appendChild(itemRow(s, { canSave: true }));
     $('#dbHead').hidden = !more.length;
-    $('#dbHead').textContent = `From the video database (${more.length})`;
+    $('#dbHead').textContent = `From the video database · ${more.length}`;
   }
   $('#filter').oninput = () => { renderLibrary(); clearTimeout(dbTimer); dbTimer = setTimeout(findInDatabase, 350); };
   function ytX() { $('#ytClear').hidden = !($('#yt').value || ytResults); }   // the ✕ shows while there is something to clear
+  let ytCorrected = null, ytOthers = false;
   function renderYt() {
     ytX();
     if (!ytResults) return;
@@ -760,7 +1023,7 @@
     for (const v of lyr) box.appendChild(itemRow(v, { canSave: true }));
     if (other.length) {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'ytothers';
+      b.type = 'button'; b.className = 'rowbtn';
       b.textContent = ytOthers ? `Hide the ${other.length} other videos` : `Show ${other.length} other videos (not words and music)`;
       b.onclick = () => { ytOthers = !ytOthers; renderYt(); };
       box.appendChild(b);
@@ -768,10 +1031,10 @@
     }
     if (!ytResults.length) box.innerHTML = '<div class="empty">Nothing found.</div>';
   }
-  let ytCorrected = null, ytOthers = false;
   const ytSearch = async () => {
     const q = $('#yt').value.trim(); if (!q) return;
     $('#ytList').innerHTML = '<div class="empty">Searching YouTube…</div>';
+    $('#yt').blur();
     const j = await act('youtube', { q });
     ytResults = (j && j.videos) || [];
     ytCorrected = (j && j.corrected) || null; ytOthers = false;
@@ -804,23 +1067,30 @@
   $('#yt').addEventListener('input', ytX);
   $('#yt').onkeydown = e => { if (e.key === 'Enter') ytSearch(); };
 
-  // ---- tabs, PIN
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
-    const tab = b.dataset.tab;
-    document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  // ---- tabs
+  function openTab(tab) {
+    if (!TAB[tab]) tab = VIEWER ? 'translate' : 'screen';
+    document.querySelectorAll('.tabs button').forEach(x => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-current', on ? 'page' : 'false'); });
     document.body.dataset.tab = tab;
-    for (const id of ['screen', 'bible', 'videos', 'translate', 'live']) $('#' + id).hidden = tab !== id;
+    for (const id of Object.keys(TAB)) $('#' + id).hidden = tab !== id;
+    try { sessionStorage.setItem(TABKEY, tab); } catch { /* ignore */ }
+    lock(document.body.classList.contains('locked'));
+    placePlayer();
+    closeSheet();
+    window.scrollTo(0, 0);
     if (tab === 'videos' && !library.length) loadLibrary();
     if (tab === 'bible' && !books.length) loadBooks();
     if (tab === 'translate') loadScreenText();
+    if (tab === 'share') paintShare();
     if (tab === 'live') { pollLive(); setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50); }
-  });
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
 
   // ---- Translate and Live: Arabic into English (Google Translate, on the PC), and how the Arabic sounds in English letters
   const show = { ro: true, en: true };
   try { Object.assign(show, JSON.parse(localStorage.getItem('vf.remoteShow') || '{}')); } catch { /* the defaults */ }
   function paintChips() {
-    document.querySelectorAll('.chip[data-show]').forEach(c => c.classList.toggle('on', !!show[c.dataset.show]));
+    document.querySelectorAll('.chip[data-show]').forEach(c => { c.classList.toggle('on', !!show[c.dataset.show]); c.setAttribute('aria-pressed', show[c.dataset.show] ? 'true' : 'false'); });
     document.body.classList.toggle('no-ro', !show.ro);
     document.body.classList.toggle('no-en', !show.en);
   }
@@ -828,12 +1098,12 @@
     show[c.dataset.show] = !show[c.dataset.show];
     try { localStorage.setItem('vf.remoteShow', JSON.stringify(show)); } catch { /* ignore */ }
     paintChips();
-    if (show.ro || show.en) { if (document.body.dataset.tab === 'translate') loadScreenText(true); else translateWaiting(); }
+    if (show.ro || show.en) { if (document.body.dataset.tab === 'translate') loadScreenText(true); else pollLive(); }
   });
   // Google Translate asked the PC to wait (too many requests): when it tries again, by the phone's clock
   const againAt = ms => 'It tries again by itself at ' + new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
   const WAIT = 'Google Translate asked us to wait (too many requests). ';
-  // one line: the Arabic, then how it sounds, then the English (each shown when its chip is on)
+  // one line: the Arabic, then how it sounds, then the English (each shown when its switch is on)
   function lineBox(text, cls) {
     const el = document.createElement('div');
     el.className = 'tline' + (cls ? ' ' + cls : '');
@@ -847,12 +1117,12 @@
     ro.textContent = tr && arabic ? tr.roman || '' : '';
     en.textContent = enOwn || (tr && arabic ? tr.en || '' : '');
     why.textContent = tr && tr.error ? 'Not translated: ' + tr.error + (tr.retryIn ? '. ' + againAt(tr.retryIn) : '') : '';
-    ro.hidden = !ro.textContent;          // (and hidden with its chip off: body.no-ro, body.no-en)
+    ro.hidden = !ro.textContent;          // (and hidden with its switch off: body.no-ro, body.no-en)
     en.hidden = !en.textContent;
     why.hidden = !why.textContent;
   }
 
-  // Translate: what is on the screen now
+  // Translate: what is on the screen now, and the song's next slide (asked for ahead, so its English is ready when it is up)
   let shownTextKey = null, textBusy = false, textAgain = false, textRetry = null;
   async function loadScreenText(force) {
     if (textBusy) { textAgain = true; return; }
@@ -865,7 +1135,8 @@
       if (!st) return;
       shownTextKey = st.key;
       $('#tPanel').className = 'tpanel ' + st.kind;
-      $('#tKind').textContent = ({ song: 'Song on the screen', verse: 'Verse on the screen', message: 'Message on the screen' }[st.kind] || 'On the screen') + (st.kind === 'song' && st.total ? '  ·  slide ' + st.slide + ' of ' + st.total : '');
+      $('#tKind').textContent = { song: 'Song on the screen', verse: 'Verse on the screen', message: 'Message on the screen' }[st.kind] || 'On the screen';
+      $('#tMeta').textContent = st.kind === 'song' && st.total ? 'slide ' + st.slide + ' of ' + st.total : '';
       $('#tTitle').textContent = st.title || (st.lines.length ? '' : { clear: 'The screen is clear', video: 'A video is playing', image: 'A picture is showing' }[st.kind] || 'Nothing to translate');
       $('#tTitle').hidden = !$('#tTitle').textContent;
       const box = $('#tList'); box.innerHTML = '';
@@ -881,151 +1152,264 @@
       $('#tNote').textContent = rest ? 'Not translated: ' + WAIT + againAt(rest) : st.error ? st.error + '.'
         : !st.lines.length ? 'When a song, a verse or a message is on the screen, its words come here with their English.'
         : (st.en ? `English: ${st.enVersion || 'the Bible on the screen'}. ` : '') + 'It follows the screen: a new slide or verse comes in by itself.';
+      loadNextText(st, want && !rest);
     } finally {
       textBusy = false;
       // (the screen changed while this was asked: once more)
       if (textAgain) { textAgain = false; if (state.screen && state.screen.key !== shownTextKey) loadScreenText(); }
     }
   }
+  async function loadNextText(st, translate) {
+    const lines = st.kind === 'song' ? st.next || [] : [], box = $('#tNext');
+    $('#tNextSec').hidden = !lines.length;
+    box.replaceChildren(...lines.map(t => lineBox(t)));
+    if (!translate || !lines.length) return;
+    // (put into English on the PC after this slide, for its meaning, and kept there for when it is up)
+    const j = await act('screen-text', { translate: true, next: true }), nt = j && j.screenText;
+    if (shownTextKey !== st.key || !nt || nt.key !== st.key) return;          // (the screen moved on meanwhile)
+    [...box.children].forEach((el, i) => { const t = nt.nextTranslated && nt.nextTranslated[i]; fillLine(el, t && t.retryIn ? null : t); });
+  }
 
-  // Live: the sentences said (the newest at the bottom) and the words being said now
+  // Live: the sentences said (the newest at the bottom), the verses put on the screen (with their words and the Bible's
+  // English: the user, 6 Dec 2026, "when a Bible verse shows on screen, I need it to show here too, not just the reference
+  // for it"), and the words being said now
   let liveSeq = 0, liveBusy = false, liveAuto = true;
   try { liveAuto = localStorage.getItem('vf.liveAuto') !== '0'; } catch { /* the default */ }
-  const liveRows = new Map();          // seq -> { el, text, tr }
-  const paintAuto = () => $('#liveAuto').classList.toggle('on', liveAuto);
+  const liveRows = new Map();          // id (a verse) or seq (a sentence) -> { el, text, tr, btn, … }
+  const paintAuto = () => { $('#liveAuto').classList.toggle('on', liveAuto); $('#liveAuto').setAttribute('aria-pressed', liveAuto ? 'true' : 'false'); };
   $('#liveAuto').onclick = () => {
     liveAuto = !liveAuto;
     try { localStorage.setItem('vf.liveAuto', liveAuto ? '1' : '0'); } catch { /* ignore */ }
     paintAuto();
-    if (liveAuto) translateWaiting();
+    if (liveAuto) pollLive();
   };
   const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 140;
+  function trButton(row, roOnly) {
+    const b = document.createElement('button');
+    b.className = 'tr' + (roOnly ? ' ro-only' : '');
+    b.textContent = 'Translate';
+    b.onclick = () => askTr(row);
+    return b;
+  }
+  function saidRow(l) {
+    const el = lineBox(l.text);
+    el.insertAdjacentHTML('afterbegin', '<div class="meta"><span></span></div>');
+    el.querySelector('.meta span').textContent = hhmm(l.t);
+    const row = { el, id: l.id, text: l.text, tr: null, asked: false };
+    if (/[؀-ۿ]/.test(l.text)) { row.btn = trButton(row); el.querySelector('.meta').appendChild(row.btn); }
+    return row;
+  }
+  // a verse on the screen: its reference, its words, and its English from the Bible on the screen (Translate only adds how it sounds)
+  function verseRow(l) {
+    const el = lineBox(l.text, 'verse');
+    el.insertAdjacentHTML('afterbegin', '<div class="meta"><span class="vtag"><i class="dot"></i>Verse on the screen</span><span class="end"><span class="time"></span></span></div><div class="vref"></div>');
+    el.querySelector('.en').insertAdjacentHTML('afterend', '<div class="ver" hidden></div>');
+    el.querySelector('.time').textContent = hhmm(l.t);
+    const row = { el, id: l.id, text: l.text, tr: null, asked: false, verse: true };
+    row.btn = trButton(row, true);
+    el.querySelector('.end').appendChild(row.btn);
+    updateVerse(row, l);
+    return row;
+  }
+  function updateVerse(row, l) {
+    const el = row.el;
+    heading(el.querySelector('.vref'), l.label, l.labelEn);
+    if (row.text !== l.text) {             // (the verses on the screen changed: a verse added to the passage)
+      row.text = l.text; row.tr = null;
+      el.querySelector('.ar').textContent = l.text;
+      if (!row.btn) { row.btn = trButton(row, true); el.querySelector('.end').appendChild(row.btn); }
+    }
+    row.enOwn = l.en || '';
+    fillLine(el, row.tr, row.enOwn);
+    const ver = el.querySelector('.ver');
+    ver.textContent = row.enOwn && l.enVersion ? l.enVersion : '';
+    ver.hidden = !ver.textContent;
+  }
+  // The PC puts what is said into English, once for every phone that shows it (6 Dec 2026: a church full of phones on the
+  // viewer, each asking Google, would have it refuse the PC): with Translate all on, the newest sentences as they come,
+  // each after the sentence before it for its meaning; an older one when it is tapped. They come with the next poll.
+  const asking = new Set();
   async function pollLive() {
     if (liveBusy) return;
     liveBusy = true;
+    const ask = [...asking];
+    asking.clear();
     try {
-      const j = await act('live', { since: liveSeq });
-      if (!j || !j.live) return;
+      const j = await act('live', { since: liveSeq, translate: liveAuto && (show.ro || show.en), ro: show.ro, ask: ask.length ? ask : undefined });
+      if (!j || !j.live) { ask.forEach(id => asking.add(id)); return; }
       const stick = nearBottom(), box = $('#said'), L = j.live;
       if (L.seq < liveSeq) { liveSeq = 0; liveRows.clear(); box.innerHTML = ''; }   // (the app started again)
-      // (the Live tab opened, or the phone back, after much was said: only the newest 3 are translated by themselves, the
-      //  ones before keep their Translate button. 5 Dec, the church laptop: the whole backlog went to Google Translate
-      //  in a few seconds, and it stopped answering)
-      const fresh = L.lines.filter(l => !liveRows.has(l.seq));
       for (const l of L.lines) {
-        if (liveRows.has(l.seq)) continue;
-        const el = lineBox(l.text);
-        const meta = document.createElement('div');
-        meta.className = 'meta';
-        meta.innerHTML = '<span></span>';
-        meta.querySelector('span').textContent = new Date(l.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        const row = { el, text: l.text, tr: null, asked: false, old: fresh.length - fresh.indexOf(l) > 3 };
-        if (/[؀-ۿ]/.test(l.text)) {
-          const b = document.createElement('button');
-          b.className = 'tr'; b.textContent = 'Translate';
-          b.onclick = () => translateRows([row]);
-          meta.appendChild(b);
-          row.btn = b;
-        }
-        el.appendChild(meta);
-        box.insertBefore(el, $('#saidNow'));
-        liveRows.set(l.seq, row);
         liveSeq = Math.max(liveSeq, l.seq);
+        const key = l.id || l.seq;
+        let row = liveRows.get(key);
+        if (row) { if (row.verse) updateVerse(row, l); }
+        else {
+          row = l.kind === 'verse' ? verseRow(l) : saidRow(l);
+          box.insertBefore(row.el, $('#saidNow'));
+          liveRows.set(key, row);
+        }
+        gotTr(row, l);
       }
       while (liveRows.size > 120) { const [k, r] = liveRows.entries().next().value; r.el.remove(); liveRows.delete(k); }
       // the words being said now, under the last sentence
       let now = $('#saidNow');
-      if (!now) { now = lineBox('', 'now'); now.id = 'saidNow'; box.appendChild(now); }
+      if (!now) {
+        now = lineBox('', 'now'); now.id = 'saidNow';
+        now.insertAdjacentHTML('afterbegin', '<div class="meta"><span class="being"><i class="dot"></i>Being said</span></div>');
+        box.appendChild(now);
+      }
       now.querySelector('.ar').textContent = L.words || '';
       now.hidden = !L.words;
-      const paused = Date.now() < trRestUntil ? 'Translation paused: ' + WAIT + againAt(trRestUntil - Date.now()) : '';
-      $('#liveNote').textContent = !j.listening ? 'Not listening: what is said comes here while Arabic Church Assistant listens (Screen tab → Listening).'
-        : paused || (!liveRows.size && !L.words ? 'Listening… what is said comes here.' : '');
-      if (liveAuto) translateWaiting();
+      $('#liveNote').textContent = !j.listening ? (VIEWER ? 'Not listening right now: what is said comes here while the church computer listens.'
+        : 'Not listening: what is said comes here while Arabic Church Assistant listens (Listen, at the top).')
+        : L.rest ? 'Translation paused: ' + WAIT + againAt(L.rest) : !liveRows.size && !L.words ? 'Listening… what is said comes here.' : '';
       if (stick) window.scrollTo(0, document.body.scrollHeight);
     } finally { liveBusy = false; }
   }
-  // the sentences not translated yet (with Translate each sentence on), a few at a time: a request at most every 3 s
-  // (what is said meanwhile goes with the next), and none while Google Translate asks the PC to wait (before 3.4.20 a
-  // sentence not translated was asked for again every second, and Google kept refusing: 5 Dec, the church laptop)
-  let trRestUntil = 0, trLast = 0;
-  function translateWaiting() {
-    if (!liveAuto || !(show.ro || show.en)) return;
-    if (Date.now() < trRestUntil || Date.now() - trLast < 3000) return;
-    const rows = [...liveRows.values()].filter(r => r.btn && !r.tr && !r.asked && !r.old).slice(-8);
-    if (!rows.length) return;
-    trLast = Date.now();
-    translateRows(rows);
+  // a sentence's English from the PC, or why there is none
+  function gotTr(row, l) {
+    if (l.tr) {
+      row.tr = l.tr; row.asked = false;
+      if (row.btn) { row.btn.remove(); row.btn = null; }
+      fillLine(row.el, l.tr, row.enOwn);
+    } else if (l.trError && row.btn) {
+      row.asked = false;
+      row.btn.textContent = 'Try again';
+      fillLine(row.el, { error: l.trError }, row.enOwn);
+    }
   }
-  async function translateRows(rows) {
-    rows = rows.filter(r => !r.asked);
-    if (!rows.length) return;
-    rows.forEach(r => { r.asked = true; if (r.btn) r.btn.textContent = '…'; });
-    const j = await act('translate', { texts: rows.map(r => r.text) });
-    rows.forEach((r, i) => {
-      const t = j && j.translated && j.translated[i];
-      r.asked = false;
-      if (t && t.retryIn) trRestUntil = Math.max(trRestUntil, Date.now() + t.retryIn);   // (said once, under the sentences)
-      if (t && !t.error) { r.tr = t; if (r.btn) r.btn.remove(); r.btn = null; }
-      else if (r.btn) r.btn.textContent = 'Try again';
-      fillLine(r.el, t && t.retryIn ? null : t || { error: 'no answer from the PC' });
-    });
+  function askTr(row) {
+    if (row.asked || !row.id) return;
+    row.asked = true;
+    if (row.btn) row.btn.textContent = '…';
+    asking.add(row.id);
+    pollLive();
   }
-  paintChips(); paintAuto();
 
-  // ---- Bible picker: book → chapter → verse; tapping a verse puts it on the screen
-  let books = [], sel = { book: null, chapter: null }, shownKey = '';
+  // ---- Share (the viewer): this page's link and QR code, to pass on: the link from any network while the PC's "From any
+  // network" is on, else this page's own address (the church Wi-Fi)
+  function paintShare() {
+    const web = (state.share && state.share.web) || '';
+    // (opened on the PC itself: its address on the network, not «localhost»)
+    const own = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname) ? (state.share && state.share.lan) || '' : '';
+    const url = onTunnel ? location.origin + '/viewer' : web || own || location.origin + '/viewer';
+    if ($('#shareUrl').textContent !== url) { $('#shareQr').innerHTML = window.QR ? QR.svg(url, { border: 2 }) : ''; $('#shareUrl').textContent = url; }
+    $('#shareWhere').textContent = onTunnel || url === web ? 'Scan it with the phone\'s camera. It works on any network.' : 'Scan it with the phone\'s camera. It works on the church Wi-Fi.';
+    $('#shareGo').hidden = !navigator.share;
+  }
+  $('#shareGo').onclick = () => navigator.share({ title: 'Follow along', url: $('#shareUrl').textContent }).catch(() => {});
+  $('#shareCopy').onclick = () => (navigator.clipboard ? navigator.clipboard.writeText($('#shareUrl').textContent) : Promise.reject())
+    .then(() => toast('Link copied'), () => toast($('#shareUrl').textContent));
+
+  // ---- Bible: a book (one testament at a time), a chapter in the sheet, then a verse; tapping a verse puts it on the screen
+  let books = [], sel = { book: null, chapter: null }, shownKey = '', testament = 'nt', recent = [];
+  try { testament = localStorage.getItem('vf.remoteTestament') || 'nt'; recent = JSON.parse(localStorage.getItem('vf.remoteRecent') || '[]'); } catch { /* the defaults */ }
+  if (!Array.isArray(recent)) recent = [];
   const chapters = new Map();
   const bookOf = n => books.find(x => x.n === n);
-  // a heading of Arabic and English parts, each kept in its own direction, joined by " · " (reads right to left)
-  const heading = (el, ...parts) => el.replaceChildren(...parts.flatMap((p, i) => { const b = document.createElement('bdi'); b.textContent = p; return i ? [' · ', b] : [b]; }));
   async function loadBooks() {
-    $('#otGrid').innerHTML = '<div class="empty">Loading the Bible…</div>';
+    $('#bNote').textContent = 'Loading the Bible…';
     const j = await act('books');
-    if (j && j.books) { books = j.books; renderBooks(); bStep('books'); }
+    if (j && j.books) { books = j.books; $('#bNote').textContent = ''; bStep('books'); }
   }
   function bStep(step) {
     $('#bBooks').hidden = step !== 'books';
-    $('#bChapters').hidden = step !== 'chapters';
     $('#bVerses').hidden = step !== 'verses';
-    const box = $('#crumbs'), bk = bookOf(sel.book);
-    box.innerHTML = '';
-    const add = (text, fn) => {
-      if (box.children.length) box.insertAdjacentHTML('beforeend', '<span class="sep">›</span>');
-      const b = document.createElement('button'); b.className = 'crumb'; b.textContent = text; b.disabled = !fn; if (fn) b.onclick = fn; box.appendChild(b);
-    };
-    add('📖 All books', step === 'books' ? null : () => bStep('books'));
-    if (step !== 'books' && bk) add(bk.ar, step === 'verses' && bk.ch > 1 ? () => openBook(bk.n) : null);
-    if (step === 'verses') add(`${bk.en} ${sel.chapter}`, null);
+    $('#bible').classList.toggle('vmode', step === 'verses');
+    if (step === 'books') { renderRecent(); renderBooks(); }
     window.scrollTo(0, 0);
   }
+  const paintSeg = () => document.querySelectorAll('#testSeg button').forEach(b => { const on = b.dataset.t === testament; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  document.querySelectorAll('#testSeg button').forEach(b => b.onclick = () => {
+    testament = b.dataset.t;
+    try { localStorage.setItem('vf.remoteTestament', testament); } catch { /* ignore */ }
+    paintSeg(); renderBooks();
+  });
   function renderBooks() {
-    const f = norm($('#bFind').value);
-    for (const [id, from, to] of [['#otGrid', 1, 39], ['#ntGrid', 40, 66]]) {
-      const box = $(id); box.innerHTML = '';
-      for (const b of books.filter(b => b.n >= from && b.n <= to && (!f || norm(b.ar).includes(f) || norm(b.en).includes(f)))) {
-        const el = document.createElement('button');
-        el.className = 'btn bk';
-        el.innerHTML = '<b dir="rtl"></b><small dir="ltr"></small>';   // ltr: "1 Samuel", not "Samuel 1"
-        el.querySelector('b').textContent = b.ar;
-        el.querySelector('small').textContent = b.en;
-        el.onclick = () => openBook(b.n);
-        box.appendChild(el);
+    // (the words only: «يوحنا ٣ ١٦» finds John, and Enter shows the verse)
+    const raw = $('#bFind').value.trim(), f = norm(raw.replace(/[0-9٠-٩:.,،\-]+/g, ' ')).trim(), searching = !!raw;
+    $('#testSeg').hidden = searching;
+    $('#recent').hidden = searching || !$('#recent').querySelector('button');
+    let shown = 0;
+    for (const [grid, head, from, to, t] of [['#otGrid', '#otHead', 1, 39, 'ot'], ['#ntGrid', '#ntHead', 40, 66, 'nt']]) {
+      const box = $(grid); box.innerHTML = '';
+      if (searching || testament === t) {
+        for (const b of books.filter(b => b.n >= from && b.n <= to && (!f || norm(b.ar).includes(f) || norm(b.en).includes(f)))) {
+          const el = document.createElement('button');
+          el.className = 'bk' + (b.n === sel.book ? ' on' : '') + (b.ar.length > 10 ? ' long' : '');
+          el.dataset.n = b.n;
+          el.innerHTML = '<b dir="rtl"></b><small dir="ltr"></small>';   // ltr: "1 Samuel", not "Samuel 1"
+          el.querySelector('b').textContent = b.ar;
+          el.querySelector('small').textContent = b.en;
+          el.onclick = () => openBook(b.n);
+          box.appendChild(el);
+        }
       }
-      box.previousElementSibling.hidden = !box.children.length;   // the testament heading
+      shown += box.children.length;
+      $(head).hidden = !searching || !box.children.length;
+      box.hidden = !box.children.length;
     }
+    if (books.length) $('#bNote').textContent = searching && /[0-9٠-٩]/.test(raw) ? 'Press Enter to show it on the screen.' : searching && !shown ? 'No book by that name.' : '';
   }
   $('#bFind').oninput = renderBooks;
+  $('#bFind').onkeydown = async e => {
+    if (e.key !== 'Enter') return;
+    const text = $('#bFind').value.trim();
+    if (!text) return;
+    if (!/[0-9٠-٩]/.test(text)) { const first = document.querySelector('#bBooks .bk'); if (first) first.click(); return; }
+    const j = await act('command', { text });   // a reference typed: the console shows it, as for a typed command
+    if (j) { toast(j.message || 'On screen'); $('#bFind').value = ''; $('#bFind').blur(); renderBooks(); later(800); }
+  };
+  // the last chapters opened, to go back to them in one tap
+  function renderRecent() {
+    const box = $('#recent'), label = document.createElement('span');
+    label.textContent = 'Recent';
+    const chips = recent.map(r => {
+      const bk = bookOf(r.book); if (!bk) return null;
+      const b = document.createElement('button');
+      b.dir = 'rtl'; b.textContent = bk.ar + ' ' + arNum(r.chapter);
+      b.onclick = () => { sel = { book: r.book, chapter: null }; openChapter(r.chapter); };
+      return b;
+    }).filter(Boolean);
+    box.replaceChildren(label, ...chips);
+    box.hidden = !chips.length || !!$('#bFind').value.trim();
+  }
+  function remember(book, chapter) {
+    recent = [{ book, chapter }, ...recent.filter(r => !(r.book === book && r.chapter === chapter))].slice(0, 3);
+    try { localStorage.setItem('vf.remoteRecent', JSON.stringify(recent)); } catch { /* ignore */ }
+  }
   function openBook(n) {
     const bk = bookOf(n); if (!bk) return;
     sel = { book: n, chapter: null };
+    document.querySelectorAll('#bBooks .bk').forEach(x => x.classList.toggle('on', +x.dataset.n === n));
     if (bk.ch === 1) { openChapter(1); return; }   // one-chapter books go straight to the verses
-    heading($('#chTitle'), bk.ar, bk.en, 'choose a chapter');
+    $('#chBook').textContent = bk.ar;
+    $('#chInfo').textContent = `${bk.en} · ${bk.ch} chapters`;
+    const last = (recent.find(r => r.book === n) || {}).chapter;
     const grid = $('#chGrid'); grid.innerHTML = '';
     for (let c = 1; c <= bk.ch; c++) {
-      const el = document.createElement('button'); el.className = 'btn'; el.textContent = c; el.onclick = () => openChapter(c); grid.appendChild(el);
+      const el = document.createElement('button');
+      el.textContent = c;
+      if (c === last) el.className = 'on';
+      el.onclick = () => { closeSheet(); openChapter(c); };
+      grid.appendChild(el);
     }
-    bStep('chapters');
+    $('#chScrim').hidden = false;
+    $('#bChapters').hidden = false;
+  }
+  function closeSheet() { $('#chScrim').hidden = true; $('#bChapters').hidden = true; }
+  $('#chScrim').onclick = closeSheet;
+  $('#chClose').onclick = closeSheet;
+  $('#vBack').onclick = () => bStep('books');
+  // from a found card with a book and a chapter only: the Bible tab, open at that chapter
+  async function pickInChapter(book, chapter) {
+    openTab('bible');
+    if (!books.length) await loadBooks();
+    if (!bookOf(book)) return;
+    sel = { book, chapter: null };
+    document.querySelectorAll('#bBooks .bk').forEach(x => x.classList.toggle('on', +x.dataset.n === book));
+    await openChapter(chapter);
   }
   async function openChapter(c) {
     const bk = bookOf(sel.book); if (!bk) return;
@@ -1037,51 +1421,78 @@
       verses = j.verses; chapters.set(key, verses);
     }
     sel.chapter = c;
-    heading($('#vTitle'), `${bk.ar} ${c}`, `${bk.en} ${c}`, 'tap a verse to show it');
+    remember(sel.book, c);
+    $('#vTitle').innerHTML = '<b dir="rtl"></b><span></span>';
+    $('#vTitle b').textContent = bk.ar + ' ' + arNum(c);
+    $('#vTitle span').textContent = `${bk.en} ${c} · ${verses.length} verses`;
     const list = $('#vList'); list.innerHTML = '';
     verses.forEach((text, i) => {
-      const v = i + 1, row = document.createElement('button');
-      row.className = 'vrow' + (shownKey === key + ':' + v ? ' on' : '');
-      row.dir = 'rtl';
-      row.innerHTML = '<span class="num"></span><span class="tx"></span>';
-      row.querySelector('.num').textContent = v;
-      row.querySelector('.tx').textContent = text;
-      row.onclick = async () => {
-        const j = await act('show-ref', { book: sel.book, chapter: c, verse: v });
-        if (!j) return;
-        shownKey = key + ':' + v;
-        list.querySelectorAll('.vrow.on').forEach(x => x.classList.remove('on'));
-        row.classList.add('on');
-        toast(j.message || 'On screen');
-        setTimeout(() => act('state'), 800);
-      };
+      const v = i + 1, row = document.createElement('div');
+      row.className = 'vrow';
+      row.dataset.v = v;
+      row.innerHTML = '<button dir="rtl"><span class="vn"></span><span class="vx"></span></button>';
+      row.querySelector('.vn').textContent = v;
+      row.querySelector('.vx').textContent = text;
+      row.querySelector('button').onclick = () => showVerse(bk, c, v);
       list.appendChild(row);
     });
-    const nav = $('#chNav'); nav.innerHTML = '';
-    const navBtn = (text, ch) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = text; b.disabled = !ch; b.style.visibility = ch ? '' : 'hidden'; if (ch) b.onclick = () => openChapter(ch); nav.appendChild(b); };
-    navBtn(`◀ Chapter ${c - 1}`, c > 1 ? c - 1 : 0);
-    navBtn(`Chapter ${c + 1} ▶`, c < bk.ch ? c + 1 : 0);
+    for (const [id, to] of [['#chPrev', c - 1], ['#chNext', c + 1]]) {
+      const b = $(id);
+      b.disabled = to < 1 || to > bk.ch;
+      b.setAttribute('aria-label', 'Chapter ' + to);
+      b.onclick = () => openChapter(to);
+    }
     bStep('verses');
+    const v = shownKey.startsWith(key + ':') ? +shownKey.slice(key.length + 1) : 0;
+    if (v) { markVerse(bk, c, v); const on = list.querySelector('.vrow.on'); if (on) setTimeout(() => on.scrollIntoView({ block: 'center' }), 30); }
   }
+  // the verse on the screen: tinted, with "Add to plan" and "Next verse"
+  function markVerse(bk, c, v) {
+    const list = $('#vList');
+    list.querySelectorAll('.vrow.on').forEach(x => { x.classList.remove('on'); const d = x.querySelector('.von'); if (d) d.remove(); });
+    const row = list.querySelector(`.vrow[data-v="${v}"]`);
+    if (!row) return;
+    row.classList.add('on');
+    const d = document.createElement('div');
+    d.className = 'von';
+    d.innerHTML = '<span class="tag"><i class="dot"></i></span>';
+    d.querySelector('.tag').append('On the screen · ' + bk.en + ' ' + c + ':' + v);
+    d.appendChild(mkBtn('Add to plan', async () => { const j = await act('plan-verse', { book: bk.n, chapter: c, verse: v }); if (j) toast(j.message || 'Added to the plan'); }, 'ghost'));
+    const n = (chapters.get(bk.n + ':' + c) || []).length;
+    if (v < n) d.appendChild(mkBtn('Next verse', () => showVerse(bk, c, v + 1), 'ghost'));
+    row.appendChild(d);
+    return row;
+  }
+  async function showVerse(bk, c, v) {
+    const j = await act('show-ref', { book: bk.n, chapter: c, verse: v });
+    if (!j) return;
+    shownKey = bk.n + ':' + c + ':' + v;
+    const row = markVerse(bk, c, v);
+    if (row && row.getBoundingClientRect().bottom > window.innerHeight - 90) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    toast(j.message || 'On screen');
+    later(800);
+  }
+
+  // ---- connect
   const connect = () => { pin = $('#pin').value.trim(); try { localStorage.setItem('vf.remotePin', pin); } catch { /* ignore */ } act('state'); };
   $('#pinGo').onclick = connect;
   $('#pin').onkeydown = e => { if (e.key === 'Enter') connect(); };
 
   // ---- hold to speak: record while held, send when let go
   let rec = null, chunks = [], stream = null, startedAt = 0, held = false;
-  const talk = $('#talk'), heard = $('#heard'), label = t => { $('#talkText').textContent = t; };
+  const talk = $('#talk');
   async function startTalk(e) {
     e.preventDefault();
     held = true;
-    try { talk.setPointerCapture(e.pointerId); } catch { /* ignore */ }   // sliding off the circle keeps recording
-    if (!pin) { heard.textContent = 'Enter the PIN first.'; return; }
+    try { talk.setPointerCapture(e.pointerId); } catch { /* ignore */ }   // sliding off the button keeps recording
+    if (!pin) { say('Enter the PIN first.'); return; }
     if (!window.isSecureContext || !navigator.mediaDevices) {
-      heard.textContent = 'The microphone needs the secure address: ' + location.href.replace(/^http:/, 'https:').replace(/:(\d+)\//, (m, p) => ':' + (+p + 393) + '/');
+      say('The microphone needs the secure address: ' + location.href.replace(/^http:/, 'https:').replace(/:(\d+)\//, (m, p) => ':' + (+p + 393) + '/'));
       return;
     }
     try {
       stream = stream || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      if (!held) { heard.textContent = 'Microphone ready. Now hold the button while you speak.'; return; }   // let go while the phone asked for the mic
+      if (!held) { say('Microphone ready. Now hold the button while you speak.'); return; }   // let go while the phone asked for the mic
       chunks = [];
       rec = new MediaRecorder(stream);
       rec.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
@@ -1091,8 +1502,8 @@
       talk.classList.add('rec');
       if (navigator.vibrate) navigator.vibrate(25);
       label('Listening… let go to send');
-      heard.textContent = '';
-    } catch (err) { heard.textContent = 'Microphone not allowed: ' + err.message; }
+      say('Say a verse («يوحنا ٣ ١٦») or a hymn title');
+    } catch (err) { say('Microphone not allowed: ' + err.message); }
   }
   function stopTalk() {
     held = false;
@@ -1101,30 +1512,44 @@
     rec.stop();
   }
   async function send() {
-    if (performance.now() - startedAt < 400) { label('Hold to speak'); heard.textContent = 'Keep holding the button while you speak.'; return; }
+    if (performance.now() - startedAt < 400) { label(''); say('Keep holding the microphone button while you speak.'); return; }
     const blob = new Blob(chunks, { type: (rec && rec.mimeType) || 'audio/webm' });
-    label('Sending…');
+    label('Sending…'); say('');
     talk.classList.add('busy');
     try {
       const r = await fetch('/api/remote/voice?pin=' + encodeURIComponent(pin), { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-      heard.textContent = (j.text ? '“' + j.text + '” — ' : '') + (j.message || '');
+      say((j.text ? '“' + j.text + '” — ' : '') + (j.message || ''));
       showCmdResult(j);
       act('state');
-    } catch (err) { heard.textContent = 'Could not send: ' + err.message; }
-    finally { label('Hold to speak'); talk.classList.remove('busy'); }
+    } catch (err) { say('Could not send: ' + err.message); }
+    finally { label(''); talk.classList.remove('busy'); }
   }
   talk.addEventListener('pointerdown', startTalk);
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) talk.addEventListener(ev, stopTalk);
   document.addEventListener('pointerup', () => { if (held) stopTalk(); });
   talk.addEventListener('contextmenu', e => e.preventDefault());
 
-  if (pin) act('state');
-  else if (onTunnel) setMsg('Scan the QR code in Arabic Church Assistant → Settings → Phone remote.', true);
+  paintChips(); paintAuto(); paintSeg(); paintCmd();
+  if (VIEWER) {
+    document.body.classList.add('viewer');
+    document.body.classList.remove('locked');
+    $('#screen').hidden = true;
+    document.title = 'Arabic Church Assistant — Follow along';
+    const tb = document.querySelector('.tabs [data-tab="translate"]');
+    tb.lastChild.textContent = TAB.translate;
+    let tab = 'translate'; try { tab = sessionStorage.getItem(TABKEY) || tab; } catch { /* ignore */ }
+    openTab(tab);
+    act('state');
+  } else if (pin) {
+    let tab = 'screen'; try { tab = sessionStorage.getItem(TABKEY) || 'screen'; } catch { /* ignore */ }
+    if (tab !== 'screen') openTab(tab);
+    act('state');
+  } else if (onTunnel) setMsg(SCAN, true);
   // every 2 s what is on the screen; on the Live tab every second what is being said (which brings the rest with it)
-  setInterval(() => { if (pin && !pinBad && document.visibilityState === 'visible' && document.body.dataset.tab !== 'live') act('state'); }, 2000);
-  setInterval(() => { if (pin && !pinBad && document.visibilityState === 'visible' && document.body.dataset.tab === 'live') pollLive(); }, 1000);
+  setInterval(() => { if ((VIEWER || (pin && !pinBad)) && document.visibilityState === 'visible' && document.body.dataset.tab !== 'live') act('state'); }, 2000);
+  setInterval(() => { if ((VIEWER || (pin && !pinBad)) && document.visibilityState === 'visible' && document.body.dataset.tab === 'live') pollLive(); }, 1000);
 })();
 </script>
 </body>

@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.20';
+const VERSION = '3.4.21';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -230,6 +230,7 @@ const DEFAULT_SETTINGS = {
   speakerBefore: '',          // the same, for 'loopback'
   pause: 0.5,                 // seconds of quiet that end a sentence
   sensitivity: 0.5,           // voice detection: higher hears quieter speech, lower ignores more noise
+  autoGain: true,             // a quiet microphone made louder for the speech service and the recording (engine AutoGain)
   speechDevice: 'auto',       // 'auto' (graphics card if there is one) | 'cuda' | 'cpu'
   speechProvider: 'google',   // 'google' (through Chrome, free; the default) | 'local' (the model on this PC, free; downloaded
                               // when it is chosen) | 'auto' (the model when it is installed and the graphics card is good,
@@ -278,12 +279,16 @@ const DEFAULT_SETTINGS = {
   playlists: [],
   // phone remote
   remotePin: '',
+  // the app's own words: '' until it is chosen in the welcome at the first start, then 'en' or 'ar' (Settings, first row)
+  uiLang: '',
+  welcomeSeen: false,         // the welcome (what the app does, where to ask for help) was read to the end
   settingsVersion: 5,
 };
 const ALLOWED = {
   listenLang: ['ar', 'en', 'auto'],
   inputKind: ['mic', 'loopback'],
   speechDevice: ['auto', 'cuda', 'cpu'],
+  uiLang: ['', 'en', 'ar'],
   speechProvider: ['auto', 'local', 'google', 'soniox'],
   englishVersion: ['kjv', 'bsb', 'web', 'asv', 'esv', 'apibible'],
   font: ['naskh', 'cairo', 'tajawal', 'kufi', 'readex', 'amiri', 'scheherazade'],
@@ -452,6 +457,7 @@ function setScreen(next, why) {
   screen = Object.assign({}, next, { at: Date.now() });
   broadcast('screen', screen);
   recordScreen(why || '');
+  try { liveVerse(screen); } catch { /* (at start, before the Live view is set up) */ }
 }
 function recordScreen(why) {
   const s = screen;
@@ -710,7 +716,7 @@ function keyterms() {
 function applySpeechSettings(before) {
   const provider = speechProvider(), was = speech.config.provider;
   const cfg = { language: settings.listenLang, pause: settings.pause, sensitivity: settings.sensitivity, device: settings.speechDevice,
-    provider, keyterms: PAID.includes(provider) && settings.speechHints !== false ? keyterms() : [], record: settings.recordService ? RECORD_DIR : '' };
+    provider, keyterms: PAID.includes(provider) && settings.speechHints !== false ? keyterms() : [], record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false };
   const key = cloudKey(), keyChanged = key !== speech.cloudKey;      // (a key pasted into settings.json in Notepad, too)
   speech.cloudKey = key;
   speech.chrome = hardware.chrome;
@@ -724,7 +730,7 @@ function applySpeechSettings(before) {
 refreshHardware();
 speech.input = liveInput();
 speech.config = { language: settings.listenLang, pause: settings.pause, maxLen: 15, sensitivity: settings.sensitivity, device: settings.speechDevice,
-  provider: speechProvider(), record: settings.recordService ? RECORD_DIR : '' };
+  provider: speechProvider(), record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false };
 speech.chrome = hardware.chrome;
 speech.cloudKey = '';
 setImmediate(() => { speech.cloudKey = cloudKey(); });
@@ -962,12 +968,34 @@ speech.on('file', f => {
 speech.on('warn', m => broadcast('speech-warn', { message: m }));
 // What is being said, for the phone's Live view: the last sentences and the words still being said (nothing is kept)
 const liveSaid = { seq: 0, lines: [], words: '' };
+// A verse going on the screen comes into the Live view too, with its words (and its English, when the screen has it),
+// not only what was said around it (the user, 6 Dec: «when a Bible verse shows on screen, I need it to show here too, not
+// just the reference»). Its English often comes a moment after the verse: the same verse within a minute is changed where
+// it is (a new seq, so the phones that have it take the change), not added again.
+function liveVerse(sc) {
+  if (!sc || sc.type !== 'show' || !Array.isArray(sc.verses) || !sc.verses.length) return;
+  const many = sc.verses.length > 1, strip = s => String(s || '').replace(/[ً-ْٰ]/g, '').trim();
+  const text = sc.verses.map(v => (many && v.n != null ? v.n + ' ' : '') + strip(v.text)).filter(Boolean).join(' ').slice(0, 2400);
+  const en = Array.isArray(sc.en) && sc.en.length ? sc.en.map(v => (many && v.n != null ? v.n + ' ' : '') + String(v.text || '').trim()).join(' ').slice(0, 2400) : '';
+  const key = (sc.labelEn || sc.label || '') + ':' + sc.verses.map(v => v.n).join(',');
+  const last = liveSaid.lines.slice().reverse().find(l => l.kind === 'verse');
+  if (last && last.key === key && Date.now() - last.t < 60000) {
+    if (last.text !== text || last.en !== en) Object.assign(last, last.text !== text ? { tr: null, trError: '' } : {}, { text, en, enVersion: sc.enVersion || '', seq: ++liveSaid.seq });
+    return;
+  }
+  const seq = ++liveSaid.seq;
+  liveSaid.lines.push({ seq, id: 'verse' + seq, t: Date.now(), kind: 'verse', key, text, en, enVersion: sc.enVersion || '', label: sc.label || '', labelEn: sc.labelEn || '', lang: 'ar' });
+  if (liveSaid.lines.length > 60) liveSaid.lines.shift();
+  liveTranslate();
+}
 speech.on('transcript', t => {
   broadcast('transcript', t);
   if (!t.text) return;
   if (t.final) {
-    liveSaid.lines.push({ seq: ++liveSaid.seq, t: Date.now(), text: String(t.text).slice(0, 600), lang: t.lang || '' });
+    const sq = ++liveSaid.seq;
+    liveSaid.lines.push({ seq: sq, id: 's' + sq, t: Date.now(), text: String(t.text).slice(0, 600), lang: t.lang || '' });
     if (liveSaid.lines.length > 60) liveSaid.lines.shift();
+    liveTranslate();
     liveSaid.words = '';
   } else liveSaid.words = String(t.text).slice(-400);
   const seg = t.seg == null ? '-' : t.seg;
@@ -1614,6 +1642,16 @@ function json(res, code, obj) {
   res.writeHead(code, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
 }
+// A page in the app's language: with Arabic chosen, <html> is marked so i18n.js puts the Arabic words in before it shows
+// A page, marked Arabic when the app's language is Arabic (i18n.js changes its words). The viewer (the remote's page, for
+// anyone in church) goes by each phone's own language instead.
+function sendPage(res, file, cache, viewer) {
+  if (!viewer && (settings.uiLang !== 'ar' || !file.endsWith('.html'))) return sendFile(res, file, cache);
+  const html = fs.readFileSync(file, 'utf8').replace(/<html([^>]*)>/i, (m, a) => (viewer ? `<html${a} data-mode="viewer" data-ui="auto">`
+    : `<html${a.replace(/\slang="[^"]*"/, '')} lang="ar" data-ui="ar">`));
+  res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': cache || 'no-cache' });
+  res.end(html);
+}
 function sendFile(res, file, cache) {
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': cache || 'no-cache' });
   fs.createReadStream(file).pipe(res);
@@ -1838,8 +1876,10 @@ const routes = {
     const b = await readBody(req);
     const lines = (Array.isArray(b.lines) ? b.lines : []).map(x => String(x).slice(0, 300)).filter(Boolean).slice(0, 12);
     if (!lines.length) return json(res, 400, { error: 'No words to show.' });
+    // (next: the first lines of the slide after it, for the phone's "Next" and its Translate tab)
+    const next = (Array.isArray(b.next) ? b.next : []).map(x => String(x).slice(0, 300)).filter(Boolean).slice(0, 12);
     setScreen({ type: 'lyrics', song: { id: b.id, title: String(b.title || '').slice(0, 200), slide: Math.max(0, +b.slide || 0), total: Math.max(0, +b.total || 0),
-      tag: String(b.tag || '').slice(0, 40), lines } }, String(b.why || 'operator').slice(0, 30));
+      tag: String(b.tag || '').slice(0, 40), lines, next } }, String(b.why || 'operator').slice(0, 30));
     json(res, 200, { ok: true });
   },
   // a picture on the screen: whole (zoom 1), or zoomed in on a part of it (x, y: where the middle of the screen is on the
@@ -1999,6 +2039,8 @@ const routes = {
     if (String(url.searchParams.get('pin') || '') !== settings.remotePin) { req.resume(); return json(res, 403, { error: 'Wrong PIN.' }); }
     return remoteVoice(req, res);
   },
+  // the viewer (no PIN): what is on the screen and what is said, in English; it changes nothing
+  'POST /api/viewer': async (req, res) => viewerAction(await readBody(req), res),
   // ---- the phone remote from any network (tunnel.js): its address with the code in it, on this PC only
   'GET /api/tunnel': (req, res) => (isLocal(req) ? json(res, 200, tunnel.status()) : json(res, 403, { error: 'Only on this PC.' })),
   'POST /api/tunnel': async (req, res) => {
@@ -2216,8 +2258,9 @@ function loadPhrases() {
 function screenText() {
   const sc = screen || {};
   if (sc.type === 'lyrics' && sc.song) {
+    const words = list => (list || []).map(l => String(l).replace(/\s*×\d+\s*$/, '').trim()).filter(Boolean);
     return { kind: 'song', key: 'song:' + sc.song.id + ':' + sc.song.slide, title: sc.song.title || '', slide: sc.song.slide + 1, total: sc.song.total || 0,
-      lines: (sc.song.lines || []).map(l => String(l).replace(/\s*×\d+\s*$/, '').trim()).filter(Boolean) };
+      lines: words(sc.song.lines), next: words(sc.song.next) };
   }
   if (sc.type === 'show' && Array.isArray(sc.verses)) {
     return { kind: 'verse', key: 'verse:' + (sc.label || '') + ':' + sc.verses.map(v => v.n).join(','), title: sc.labelEn || sc.label || '',
@@ -2231,8 +2274,73 @@ function screenText() {
   return { kind: sc.type || 'clear', key: sc.type || 'clear', title: '', lines: [] };
 }
 const translator = require('./translate').createTranslator({ dataDir: DATA, log });
+// ---- The phones' English (6 Dec 2026): put into English here, once for every phone that shows it (the remote's and the
+// viewers'), not by each phone: a church full of phones on the viewer, each asking Google, would have it refuse this PC.
+// Live: while a phone has "Translate all" on, the newest sentences as they are said, a few to a request, each after the
+// sentence before it for its meaning (the user: "give it more context around it so it can translate correctly"), at
+// most a request every 4 s; a verse on the screen by itself (for how it sounds, when a phone shows that); an older
+// sentence when a phone taps it. The phones get it with their next poll (the sentence comes again, with a new seq).
+const trWant = { until: 0, ro: 0 };
+let trRestUntil = 0, liveTrBusy = false, liveTrLast = 0, liveTrTimer = null;
+function liveWant(b) {
+  const now = Date.now();
+  if (b.translate) { trWant.until = now + 30e3; if (b.ro) trWant.ro = now + 30e3; }
+  for (const id of Array.isArray(b.ask) ? b.ask.slice(0, 6) : []) {
+    const l = liveSaid.lines.find(x => x.id === String(id));
+    if (l && !l.tr) { l.ask = true; l.trError = ''; }
+  }
+  liveTranslate();
+}
+function liveTranslate() {
+  if (liveTrBusy || liveTrTimer) return;
+  const now = Date.now(), L = liveSaid.lines, newest = now < trWant.until ? L.slice(-3) : [];
+  const todo = L.filter(l => !l.tr && !l.trError && /[\u0600-\u06FF]/.test(l.text)
+    && (l.ask || (newest.includes(l) && (l.kind !== 'verse' || now < trWant.ro))));
+  if (!todo.length) return;
+  const wait = Math.max(liveTrLast + 4000, trRestUntil) - now;
+  if (wait > 0) { liveTrTimer = setTimeout(() => { liveTrTimer = null; liveTranslate(); }, wait); return; }
+  const verse = todo.find(l => l.kind === 'verse');
+  const batch = verse ? [verse] : todo.slice(-4);
+  const prev = verse ? null : L.slice(0, L.indexOf(batch[0])).reverse().find(l => l.kind !== 'verse');
+  liveTrBusy = true;
+  liveTrLast = now;
+  translator.together(batch.map(l => l.text), 'en', { before: prev ? [prev.text] : [] }).then(res => {
+    batch.forEach((l, k) => {
+      const t = res[k] || { error: 'not translated' };
+      if (t.retryIn) { trRestUntil = Math.max(trRestUntil, Date.now() + t.retryIn); return; }   // (again when Google lets it)
+      if (t.error) l.trError = t.error; else l.tr = { en: t.en, roman: t.roman };
+      l.ask = false;
+      l.seq = ++liveSaid.seq;
+    });
+  }, e => log('Live translation: ' + e.message)).finally(() => { liveTrBusy = false; liveTranslate(); });
+}
+const liveForPhone = l => { const { ask, ...rest } = l; return rest; };
+// a song's slides seen on the phones (key -> lines): the slide before is sent with a slide, for its meaning
+const slidesSeen = new Map();
+function slideBefore(st) {
+  if (st.kind !== 'song') return [];
+  slidesSeen.set(st.key, st.lines);
+  if (slidesSeen.size > 200) slidesSeen.delete(slidesSeen.keys().next().value);
+  return slidesSeen.get(st.key.replace(/:(\d+)$/, (m, n) => ':' + (n - 1))) || [];
+}
+// ---- The viewer (6 Dec 2026): the remote's page at /viewer, with no PIN, for anyone in church to follow along in
+// English: what is on the screen, what is said, and the link to pass on. It changes nothing, and it cannot send words
+// of its own to Google: only what is on the screen and what was said are put into English, here, once for all.
+function viewerAction(b, res, viaTunnel) {
+  const action = String(b.action || '');
+  if (!['state', 'screen-text', 'live'].includes(action)) return json(res, 403, { error: 'This page only follows along.' });
+  return remoteAction({ action, since: b.since, translate: !!b.translate, ro: !!b.ro, next: !!b.next, ask: Array.isArray(b.ask) ? b.ask.slice(0, 3) : undefined }, res, { tunnel: !!viaTunnel });
+}
+// its link from any network, while the remote's "From any network" is on (the tunnel's address, without the remote's
+// code), and on this network (for a viewer opened on this PC; not told through the tunnel)
+function viewerShare(viaTunnel) {
+  const st = tunnel.status(), ip = viaTunnel ? '' : lanAddresses()[0];
+  let web = '';
+  try { if (st.url) web = new URL(st.url).origin + '/viewer'; } catch { /* none */ }
+  return { web, lan: ip ? `http://${ip}:${server.address() ? server.address().port : PORT}/viewer` : '' };
+}
 // ---- the phone remote's calls (POST /api/remote with the PIN on the network; the tunnel's server with its code)
-async function remoteAction(b, res) {
+async function remoteAction(b, res, viewer) {
   const action = String(b.action || '');
   let extra = {};
   if (action === 'clear') setScreen({ type: 'clear' }, 'phone');
@@ -2287,6 +2395,10 @@ async function remoteAction(b, res) {
     if (id == null || id === '') return json(res, 400, { error: 'No such song.' });
     broadcast('remote', { action: 'show-song', id, src: Number.isInteger(b.src) ? b.src : 0 });
     extra.message = 'On screen: ' + (String(b.title || '').slice(0, 200) || 'the song');
+  } else if (action === 'slide') {              // a slide tapped in the phone's strip under the song on the screen: the console shows it
+    const i = parseInt(b.index, 10);
+    if (!(screen.type === 'lyrics' && screen.song && i >= 0 && i < (screen.song.total || 0))) return json(res, 400, { error: 'That slide is not there.' });
+    broadcast('remote', { action: 'slide', index: i });
   } else if (action === 'plan-go') {            // a plan item tapped on the phone: the console runs it (and keeps its place for "Next in plan")
     const i = parseInt(b.index, 10), it = plan.items[i];
     if (!it) return json(res, 400, { error: 'That plan item is gone.' });
@@ -2315,24 +2427,36 @@ async function remoteAction(b, res) {
     extra.message = 'On screen: ' + B.VE.refLabel({ book: bk, chapter: ch, verse: v, verseEnd }, { lang: 'en' });
   } else if (action === 'live') {                 // the phone's Live view: the sentences said since the last one it has, and the words being said
     const since = parseInt(b.since, 10) || 0;
-    extra.live = { seq: liveSaid.seq, lines: liveSaid.lines.filter(l => l.seq > since).slice(-30), words: speech.listening ? liveSaid.words : '' };
+    liveWant(b);
+    extra.live = { seq: liveSaid.seq, lines: liveSaid.lines.filter(l => l.seq > since).slice(-30).map(liveForPhone),
+      words: speech.listening ? liveSaid.words : '', rest: Math.max(0, trRestUntil - Date.now()) };
   } else if (action === 'translate') {            // lines into English, with how they sound in English letters
-    try { extra.translated = await translator.lines(b.texts, 'en'); }
+    // (together: one passage, as the screen's lines are, so the next slide asked for ahead is the same request, kept, when it is up)
+    try { extra.translated = b.together ? await translator.together(b.texts, 'en') : await translator.lines(b.texts, 'en'); }
     catch (e) { return json(res, 502, { error: 'Could not translate: ' + e.message }); }
   } else if (action === 'screen-text') {          // what is on the screen as lines (a song's slide, a verse, a message), and in English
-    extra.screenText = screenText();
-    if (b.translate && extra.screenText.lines.length) {
-      try { extra.screenText.translated = await translator.together(extra.screenText.lines, 'en'); }
-      catch (e) { extra.screenText.error = 'Could not translate: ' + e.message; }
+    const st = extra.screenText = screenText(), before = slideBefore(st);
+    if (b.translate && st.lines.length) {
+      // (each slide after the slide before it, for its meaning; b.next: the song's next slide after this one, asked for
+      //  ahead so its English is ready when it is up)
+      try {
+        if (b.next) st.nextTranslated = st.next && st.next.length ? await translator.together(st.next, 'en', { before: st.lines }) : [];
+        else st.translated = await translator.together(st.lines, 'en', { before });
+      } catch (e) { st.error = 'Could not translate: ' + e.message; }
     }
   } else if (action !== 'state') return json(res, 400, { error: 'unknown action' });
-  const song = screen.type === 'lyrics' && screen.song;
-  json(res, 200, Object.assign({ ok: true, screen: { type: screen.type, label: screen.label, labelEn: screen.labelEn,
+  const song = screen.type === 'lyrics' && screen.song, st = screenText();
+  // (lines: the words on the screen, for the phone's picture of it; next: the first lines of the song's next slide)
+  const scr = { type: screen.type, label: screen.label, labelEn: screen.labelEn,
     title: screen.title || (screen.video && screen.video.title) || (song && song.title) || (screen.type === 'image' && screen.image && screen.image.name) || '',
-    slide: song ? song.slide + 1 : undefined, total: song ? song.total : undefined, key: screenText().key },
+    slide: song ? song.slide + 1 : undefined, total: song ? song.total : undefined, key: st.key,
+    lines: st.lines.slice(0, 12), next: st.next && st.next.length ? st.next.slice(0, 6) : undefined };
+  // (the viewer: what is on the screen and whether it listens; not the plan, the cards found or the video's controls)
+  if (viewer) return json(res, 200, Object.assign({ ok: true, screen: scr, listening: speech.listening, engine: speech.config.provider || '', share: viewerShare(viewer.tunnel) }, extra));
+  json(res, 200, Object.assign({ ok: true, screen: scr,
     video: screen.type === 'video' ? Object.assign({ id: screen.video.id, title: screen.video.title, paused: !!screen.paused, volume: videoAudio.volume, muted: videoAudio.muted },
       videoStatus && videoStatus.id === screen.video.id ? { time: videoStatus.time, duration: videoStatus.duration, playing: videoStatus.playing, age: Date.now() - videoStatus.at } : {}) : null,
-    planItems: plan.items.length, plan: plan.items.map(planForPhone), listening: speech.listening, speech: speech.state, hold, canBack: screenStack.length > 0,
+    planItems: plan.items.length, plan: plan.items.map(planForPhone), listening: speech.listening, speech: speech.state, engine: speech.config.provider || '', hold, canBack: screenStack.length > 0,
     found: foundForPhone.slice(0, 15), foundSeq }, extra));
 }
 // spoken command from the phone: hold to speak, let go -> a recording arrives here
@@ -2365,10 +2489,12 @@ const tunnel = require('./tunnel').createTunnel({
     for (const [k, v] of Object.entries(head)) res.setHeader(k, v);
     const expired = { error: 'This link has expired. Scan the QR code in Settings → Phone remote again.', expired: true };
     if (req.method === 'GET' && p === '/') { res.writeHead(302, { Location: '/remote' }); return res.end(); }
-    if (req.method === 'GET' && p === '/remote') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'remote.html')));
-    }
+    if (req.method === 'GET' && p === '/remote') return sendPage(res, path.join(__dirname, 'public', 'remote.html'), 'no-store');
+    if (req.method === 'GET' && p === '/i18n.js') return sendFile(res, path.join(__dirname, 'public', 'i18n.js'), 'no-cache');
+    if (req.method === 'GET' && p === '/qr.js') return sendFile(res, path.join(__dirname, 'public', 'qr.js'), 'no-cache');
+    // the viewer: no code (it only follows along); the remote needs the code from the QR code
+    if (req.method === 'GET' && p === '/viewer') return sendPage(res, path.join(__dirname, 'public', 'remote.html'), 'no-store', true);
+    if (req.method === 'POST' && p === '/api/viewer') return viewerAction(await readBody(req), res, true);
     if (req.method === 'POST' && p === '/api/remote') {
       const b = await readBody(req);
       if (!isToken(String(b.pin || ''))) return json(res, 403, expired);
@@ -2384,7 +2510,7 @@ const tunnel = require('./tunnel').createTunnel({
   },
 });
 
-const PAGES = { '/': '/index.html', '/display': '/display.html', '/settings': '/settings.html', '/remote': '/remote.html', '/history': '/history.html' };
+const PAGES = { '/': '/index.html', '/display': '/display.html', '/settings': '/settings.html', '/remote': '/remote.html', '/viewer': '/remote.html', '/history': '/history.html' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
@@ -2426,7 +2552,7 @@ const server = http.createServer(async (req, res) => {
     if (!full.startsWith(PUBLIC) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
       res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found');
     }
-    sendFile(res, full);
+    sendPage(res, full, undefined, p === '/viewer');
   } catch (e) {
     log('Error:', e.message);
     if (!res.headersSent) json(res, 500, { error: e.message });

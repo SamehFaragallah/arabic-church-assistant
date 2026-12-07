@@ -187,7 +187,8 @@ class Live:
     def _doze_feed(self, frame, prob, now):
         """Every frame heard while listening. -> True while the stream is closed for the silence (the frame is kept
         aside, not sent)."""
-        alive = prob >= 0.5 or float(np.mean(frame * frame)) >= self.LOUD
+        level = getattr(self, "level", None)              # (the engine's: the sound before the microphone was evened out)
+        alive = prob >= 0.5 or (level if level is not None else float(np.mean(frame * frame))) >= self.LOUD
         self.lively.append(alive)
         if alive:
             self.alive_at = now

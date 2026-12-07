@@ -82,6 +82,9 @@
     refreshInputs();
     if (ver0 !== settings.englishVersion + '|' + settings.apiBibleId) loadDisplayEnglish();
     updateStatusLine();
+    // the app's language changed in Settings: open the console again in it (the welcome changes it by itself)
+    const want = settings.uiLang === 'ar' ? 'ar' : 'en', have = document.documentElement.dataset.ui === 'ar' ? 'ar' : 'en';
+    if (want !== have && !(window.ACAWelcome && window.ACAWelcome.open)) location.reload();
   }
 
   // ================================================================ Bible
@@ -191,7 +194,7 @@
   }
   function addFinal(text, found, vids, lang) {
     stickBottom(() => {
-      const empty = tEl.querySelector('.empty'); if (empty) empty.remove();
+      tEl.querySelectorAll('.empty').forEach(x => x.remove());
       const p = document.createElement('p');
       p.className = 'seg' + (lang === 'en' ? ' en' : '');
       p.dir = 'auto';
@@ -245,6 +248,7 @@
     cardSeg = seg;
     try { director.interim(text, seg); } finally { cardSeg = null; }
     songWords(text);
+    songCardEarly(text, seg);
   }
   // (a screen that moved on at the end of a verse goes back when nothing follows: the rules look once a second)
   setInterval(() => { if (director) director.tick(); }, 1000);
@@ -261,7 +265,7 @@
   function addCard(c, info) {
     if (director) director.noteCard(c);
     if (cardSeg != null && !verseSegs.includes(Math.floor(cardSeg))) { verseSegs.push(Math.floor(cardSeg)); if (verseSegs.length > 40) verseSegs.shift(); }
-    const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
+    cardsEl.querySelectorAll('.empty').forEach(x => x.remove());
     const el = $('#cardTpl').content.firstElementChild.cloneNode(true);
     c.el = el;
     const badge = el.querySelector('.badge');
@@ -275,7 +279,7 @@
     const showBtn = el.querySelector('.btn-show');
     if (c.verse != null && isLong(c)) {
       textEl.textContent = plain(bible.verse(c.book, c.chapter, c.verse)) + ' …';
-      note.textContent = `${c.verseEnd - c.verse + 1} verses: shown one at a time, press Next (→) to move along`;
+      note.textContent = `${c.verseEnd - c.verse + 1} verses, one at a time (→)`;
       showBtn.textContent = 'Show verse ' + c.verse;
       showBtn.onclick = () => show({ book: c.book, chapter: c.chapter, verse: c.verse, verseEnd: c.verseEnd, lang: c.lang }, 'card');
     } else if (c.verse != null) {
@@ -295,11 +299,13 @@
       showBtn.textContent = 'Show verse 1';
       showBtn.onclick = () => show({ book: c.book, chapter: c.chapter, verse: 1 }, 'card');
     }
-    if (c.source === 'quote' && c.match && c.match.fuzzy) note.textContent = 'Heard with a few words different: check it is the right verse.';
-    if (c.probable) note.textContent = 'The book or chapter was not heard clearly: check it is the right place. It never goes on screen by itself.';
-    if (c.source === 'phrase') note.textContent = 'A set prayer (Settings → Set prayers)' + (c.cardOnly ? ': it never goes on screen by itself.' : '.');
-    // why it did not go up by itself, when the settings would have put it up (Hold, a song on the screen, not clear …)
-    if (info && info.held) note.textContent = (note.textContent ? note.textContent + ' ' : '') + `Not put on screen by itself: ${info.held}.`;
+    if (c.probable) note.textContent = 'Not sure of the place';
+    // A colour says what happened (the user, 6 Dec: "instead of … explanations, just show a colour"): green, it went on
+    // screen by itself; orange, it stayed a card. Why it stayed a card is in the colour's tooltip (and the log).
+    if (info && 'auto' in info) {
+      el.classList.add(info.auto ? 'went-up' : 'not-up');
+      badge.title = info.auto ? 'Went on screen by itself' : 'Not on screen' + (info.held ? `: ${info.held}` : '');
+    }
     // "Card only": quoted words never put this verse on screen by themselves (a line said every week)
     const never = el.querySelector('.btn-never');
     if (never && c.source === 'quote' && c.verse != null) {
@@ -496,7 +502,7 @@
       if (old._card) hymnToPhone(old._card);       // (up again on the phone too)
       return;
     }
-    const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
+    cardsEl.querySelectorAll('.empty').forEach(x => x.remove());
     const el = $('#songsCardTpl').content.firstElementChild.cloneNode(true);
     el.dataset.key = key;
     el.querySelector('.time').textContent = timeStr();
@@ -586,7 +592,7 @@
     return v.length ? v : get(name);
   }
   function addVideoCard(m) {
-    const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
+    cardsEl.querySelectorAll('.empty').forEach(x => x.remove());
     const el = $('#videoCardTpl').content.firstElementChild.cloneNode(true);
     el.dataset.vid = m.video.id;
     el.querySelector('.time').textContent = timeStr();
@@ -1502,7 +1508,7 @@
     if (!title && song) { const m = ((q('.card-note') || {}).textContent || '').match(/“([^”]+)”/); title = m ? m[1] : ''; }
     if (!title) return;
     const p = document.createElement('div');
-    p.className = 'peek';
+    p.className = 'peek' + (el.classList.contains('went-up') ? ' went-up' : el.classList.contains('not-up') ? ' not-up' : '');
     p.setAttribute('role', 'status');
     const live = () => { selectView('live'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 4000); };
     const top = document.createElement('div');
@@ -1785,10 +1791,10 @@
   // «كلمه ولحن»); while its words are up, the screen follows the slide being sung.
   let lyrics = null, lyIndex = null, songLines = null, lySel = null, lyOnScreen = null;
   // The song clock (VE.SongClock): with Follow the song on, a song's slides go on in time with the singing, from the words
-  // still being said and the band heard playing (the engine's music meter, twice a second), the next slide
-  // settings.songEarly seconds before its first words are sung (Automatic menu and Settings → Detection).
+  // still being said and the band heard playing (the engine's music meter, twice a second), the next slide as its first
+  // words are due (settings.songEarly 1; each 1 more, a second sooner: Automatic menu and Settings → Detection).
   const songClock = new VE.SongClock();
-  let clockMove = null, musicLevel = null;
+  let clockMove = null, musicLevel = null, musicOnSince = 0;     // (since when the music meter has said music, 0: not now)
   // the screen's song changed: a song went up, a slide was moved (by the clock, the words heard, or the arrows), or it went
   function clockScreen(song) {
     const now = Date.now() / 1000;
@@ -1806,8 +1812,8 @@
     autoStep = { id: s.id, from: lyOnScreen && lyOnScreen.id === s.id ? lyOnScreen.slide : null, to: i, t: Date.now() };
     showSlide(Object.assign({}, s, { slides }), i, why === 'music' ? 'song-clock' : 'sung');
   }
-  // the slider's words: how long before (or after) the next slide's first words are sung it goes up
-  function earlyText(v) { v = +v; return v > 0 ? v + ' s before' : v < 0 ? -v + ' s after' : 'as it is sung'; }
+  // the slider's words: how long before (or after) the next slide's first words are sung it goes up (1: as they are)
+  function earlyText(v) { v = +v - 1; return v > 0 ? v + ' s before' : v < 0 ? -v + ' s after' : 'as it is sung'; }
   function clockOn() { return settings.songFollow && !hold && lyOnScreen && lyrics && songClock.id === lyOnScreen.id; }
   function songWords(text) {
     if (!lyOnScreen || songClock.id !== lyOnScreen.id) return;
@@ -2018,7 +2024,9 @@
   function showSlide(song, i, why) {
     const slides = song.slides || songSlides(song), sl = slides[i];
     if (!sl) return;
-    api.post('/api/lyrics/show', { id: song.id, title: song.title, slide: i, total: slides.length, lines: sl.lines, tag: sl.chorus ? 'القرار' : '', why: why || 'operator' })
+    // (next: the slide after it, which the phone shows under its picture of the screen and translates ahead)
+    api.post('/api/lyrics/show', { id: song.id, title: song.title, slide: i, total: slides.length, lines: sl.lines, next: slides[i + 1] ? slides[i + 1].lines : [],
+      tag: sl.chorus ? 'القرار' : '', why: why || 'operator' })
       .catch(e => banner(esc(e.message), 'error', 'lyrics', 5000));
   }
   // where the song on the screen is, under its controls (and whether the slide being sung is followed)
@@ -2077,7 +2085,11 @@
         return;
       }
     }
-    const hit = songLines.heard(text, Date.now(), verse && !lyOnScreen);
+    let hit = songLines.heard(text, Date.now(), verse && !lyOnScreen);
+    // The band playing and no song up: also a title sung, or a song heard a few words at a time over the last minute
+    // (Google gets few words of a sung line right; 6 Dec, 22 YouTube songs: the card a median 8 s after the first words,
+    // not 20 s). Not in talk: a sermon says a title, or a few words of a song, now and then.
+    if (!lyOnScreen && !verse && musicOn()) { const ev = songLines.evidence(text, Date.now()); hit = hit || songLines.title(text) || ev; }
     const s = hit && lyrics.songs[hit.song];
     if (!s) return;
     if (lyOnScreen && lyOnScreen.id === s.id) {          // (heard over the sentences before: the song, not which slide)
@@ -2089,6 +2101,21 @@
     lyCarded.set(s.id, Date.now());
     // a hymn announced a moment ago whose card has no song yet: this is it (its name went on in this sentence, or it is
     // being sung now)
+    const p = hymnPending;
+    if (p && !p.song && Date.now() - p.t < 20000 && p.el.isConnected) { songToHymnCard(p, s, hit.slide); return; }
+    addSongCard(s, hit.slide, text);
+  }
+  // Words still being sung, the band playing and no song up: the song's card as soon as a line of it is plain, before the
+  // sentence ends (VE.SongLines.partial; 6 Dec, 20 YouTube songs: 5 s sooner through Google and Soniox alike, no wrong
+  // card more). Only with music for the last 3 s: a sermon says songs' words too, and its finished sentences are enough.
+  const musicOn = () => !!musicOnSince && Date.now() - musicOnSince >= 3000;
+  function songCardEarly(text, seg) {
+    if (!songLines || !lyrics || lyOnScreen || !musicOn()) return;
+    if (seg != null && verseSegs.includes(Math.floor(seg))) return;      // (a verse was found in these words: the Bible)
+    const hit = songLines.partial(text, Date.now());
+    const s = hit && lyrics.songs[hit.song];
+    if (!s || Date.now() - (lyCarded.get(s.id) || 0) < 10 * 60 * 1000) return;
+    lyCarded.set(s.id, Date.now());
     const p = hymnPending;
     if (p && !p.song && Date.now() - p.t < 20000 && p.el.isConnected) { songToHymnCard(p, s, hit.slide); return; }
     addSongCard(s, hit.slide, text);
@@ -2106,7 +2133,7 @@
     return sl;
   }
   function addSongCard(s, src, heard) {
-    const empty = cardsEl.querySelector('.empty'); if (empty) empty.remove();
+    cardsEl.querySelectorAll('.empty').forEach(x => x.remove());
     const el = $('#songCardTpl').content.firstElementChild.cloneNode(true);
     el.querySelector('.time').textContent = timeStr();
     el.querySelector('.so-title').textContent = s.title;
@@ -2545,7 +2572,11 @@
     es.addEventListener('speech', e => onSpeech(JSON.parse(e.data)));
     es.addEventListener('devices', e => { devices = JSON.parse(e.data) || devices; refreshInputs(); });
     es.addEventListener('level', e => { level = JSON.parse(e.data); });
-    es.addEventListener('music', e => { musicLevel = JSON.parse(e.data); songClock.music(musicLevel, Date.now() / 1000); });
+    es.addEventListener('music', e => {
+      musicLevel = JSON.parse(e.data);
+      musicOnSince = musicLevel && musicLevel.music >= 0.5 ? musicOnSince || Date.now() : 0;
+      songClock.music(musicLevel, Date.now() / 1000);
+    });
     es.addEventListener('file', e => onFile(JSON.parse(e.data)));
     es.addEventListener('speech-warn', e => banner(esc(JSON.parse(e.data).message), 'info', 'warn', 10000));
     // (listening stopped when the PC went to sleep: said until it is turned on again)
@@ -2574,6 +2605,10 @@
       else if (a === 'show-song' && lyrics && lyrics.byId.has(d.id)) {                    // PowerPoint on a song in the phone's Found list
         const s = lyrics.byId.get(d.id), slides = songSlides(s);
         showSlide(Object.assign({}, s, { slides }), Math.max(0, slides.findIndex(sl => sl.src === d.src)), 'phone');
+      }
+      else if (a === 'slide' && lyOnScreen && lyrics && lyrics.byId.has(lyOnScreen.id)) {   // a slide tapped in the phone's strip under the song
+        const s = lyrics.byId.get(lyOnScreen.id), slides = lySel && lySel.id === s.id ? lySel.slides : songSlides(s);
+        if (slides[d.index]) showSlide(Object.assign({}, s, { slides }), d.index, 'phone');
       }
       else if (a === 'plan-go') runPlanItem(d.index);                                       // tapped in the phone's plan list
       else if (a === 'show-ref' && bible && bible.valid(d.book, d.chapter, d.verse)) {   // picked in the phone's Bible tab
@@ -2653,6 +2688,8 @@
   (async function boot() {
     wire();
     try { settings = Object.assign({}, settings, await api.get('/api/settings')); } catch { /* the event stream brings them */ }
+    // the first start: the welcome (language, what the app does, where to ask for help), until it is read to the end
+    if (settings.welcomeSeen === false && window.ACAWelcome) window.ACAWelcome.show({ save: saveSettings });
     syncControls();
     setHymnScope('yt');
     connectEvents();

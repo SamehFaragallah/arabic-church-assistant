@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="styles.css">
 <script src="fonts.js"></script>
 <script>VF_loadCss('ui');</script>
+<script src="i18n.js"></script>
 <style>
   body { height: auto; min-height: 100%; }
   .wrap { max-width: 1200px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; align-items: start; }
@@ -155,6 +156,18 @@
     </div>
     <div class="note nofind" id="noFind" hidden></div>
 
+    <section class="section" id="language">
+      <h2 data-no-i18n>Language · اللغة</h2>
+      <div class="row">
+        <div class="k">Menus and help</div>
+        <div>
+          <div class="seg" id="uiLang" data-no-i18n>
+            <button type="button" data-v="en" lang="en">English</button><button type="button" data-v="ar" lang="ar">عربي</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="engine">
       <h2>Listening</h2>
       <div class="row">
@@ -249,6 +262,13 @@
         <div>
           <div class="range"><input type="range" id="sensitivity" min="0.2" max="0.8" step="0.05"><span id="sensitivityVal"></span></div>
           <div class="note">Higher if quiet speech is missed; lower if music is taken for speech.</div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="k">Microphone volume</div>
+        <div>
+          <label class="toggle"><input type="checkbox" id="autoGain"><span class="track"><span class="thumb"></span></span><span>Make a quiet microphone louder</span></label>
+          <div class="note">For listening and for the recording.</div>
         </div>
       </div>
       <div class="row">
@@ -358,7 +378,7 @@
           <label class="toggle"><input type="checkbox" id="songFollow"><span class="track"><span class="thumb"></span></span><span>Show the slide being sung</span></label>
           <div class="note">While a song's words are on the screen. Off by default: the slides move with ← → or a click.</div>
           <div class="range" style="margin-top:10px"><input type="range" id="songEarly" min="-2" max="4" step="0.5"><span id="songEarlyVal"></span></div>
-          <div class="note">When the next slide goes up: before its first words are sung (1 s, as a person at the computer does), as they are, or after. It keeps time with the singing and the band, also when the words are not heard.</div>
+          <div class="note">When the next slide goes up. It keeps time with the music, even when the words are not heard.</div>
         </div>
       </div>
       <div class="row">
@@ -541,7 +561,7 @@
         <div class="note">The first time, the phone warns about the address: choose <i>Advanced → Proceed</i>.</div>
         <div class="tunnel">
           <label class="toggle"><input type="checkbox" id="tunnelOn"><span class="track"><span class="thumb"></span></span><span><b>From any network</b></span></label>
-          <div class="note">For a phone on mobile data or another Wi-Fi: a temporary address on trycloudflare.com (Cloudflare, no account). It changes each time it starts; only the QR code's link opens the remote, no PIN needed.</div>
+          <div class="note">For a phone on mobile data or another Wi-Fi. The link changes each time; no PIN needed.</div>
           <div class="note" id="tunnelNote"></div>
           <div class="qrbox" id="tunnelQr" hidden>
             <div class="qr" id="qrSvg" aria-label="QR code for the phone remote"></div>
@@ -550,6 +570,20 @@
               <code id="tunnelUrl"></code>
               <div class="btnrow"><button class="btn btn-small" id="tunnelCopy" type="button">Copy link</button><button class="btn btn-small" id="tunnelNew" type="button" title="A new address: the old link stops working">New link</button></div>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section" id="viewer">
+      <h2>Viewer</h2>
+      <div style="padding:14px">
+        <div class="note" style="margin-top:0">For anyone in church: what is on the screen and what is said, in English. No PIN, and it changes nothing.</div>
+        <div class="qrbox" id="viewerQr" hidden>
+          <div class="qr" id="viewerSvg" aria-label="QR code for the viewer"></div>
+          <div class="qr-side">
+            <div class="note" style="margin-top:0" id="viewerWhere"></div>
+            <code id="viewerUrl"></code>
+            <div class="btnrow"><button class="btn btn-small" id="viewerCopy" type="button">Copy link</button></div>
           </div>
         </div>
       </div>
@@ -636,6 +670,12 @@
   wireChoices('background', 'background');
   wireChoices('transition', 'transition');
   wireChoices('listenLang', 'listenLang');
+  // the app's own words: saved at once, then every page of the app opens again in that language
+  $('#uiLang').addEventListener('click', async e => {
+    const b = e.target.closest('[data-v]');
+    if (!b || b.dataset.v === (s.uiLang || 'en')) return;
+    set('uiLang', b.dataset.v); clearTimeout(saveTimer); await save(); location.reload();
+  });
   wireChoices('speechDevice', 'speechDevice');
   wireChoices('speechProvider', 'speechProvider');
   const STT = { soniox: { key: 'sonioxKey', help: 'Make an account at <a href="https://console.soniox.com/" target="_blank" rel="noopener">console.soniox.com</a>, add funds, then API Keys → create one and paste it here.' } };
@@ -653,7 +693,7 @@
   $('#transition').addEventListener('click', e => { if (e.target.closest('[data-v]')) setTimeout(replay, 60); });
   $('#preview').addEventListener('load', () => $('#preview').contentWindow.postMessage({ vfSettings: s }, location.origin));
   const TOGGLES = ['autoShow', 'autoShowQuotes', 'quoteLive', 'catchQuotes', 'speechHints', 'showEnglish', 'tashkeel', 'videoDetect', 'videoAutoPlay', 'videoPlayOnce', 'englishForEnglish',
-    'navFollow', 'readAlong', 'readEnd', 'songFollow', 'recordService', 'sendReports', 'autoUpdate', 'displayAutoOpen', 'showReference'];
+    'navFollow', 'readAlong', 'readEnd', 'songFollow', 'recordService', 'autoGain', 'sendReports', 'autoUpdate', 'displayAutoOpen', 'showReference'];
   for (const k of TOGGLES) $('#' + k).onchange = e => set(k, e.target.checked);
   // updates from GitHub (updater.js): where it stands, Check now, Restart now
   let updPoll = null;
@@ -700,7 +740,7 @@
   $('#pause').oninput = e => set('pause', parseFloat(e.target.value));
   $('#sensitivity').oninput = e => set('sensitivity', parseFloat(e.target.value));
   const leadText = v => (+v ? String(+v) + ' s before the end' : 'at the last word');
-  const earlyText = v => (+v > 0 ? +v + ' s before its words' : +v < 0 ? -v + ' s after its words' : 'as its words begin');
+  const earlyText = v => (+v > 1 ? +v - 1 + ' s before its words' : +v < 1 ? 1 - v + ' s after its words' : 'as its words begin');
   $('#songEarly').oninput = e => { set('songEarly', parseFloat(e.target.value)); $('#songEarlyVal').textContent = earlyText(e.target.value); };
   $('#readLead').oninput = e => { set('readLead', parseFloat(e.target.value)); $('#readLeadVal').textContent = leadText(e.target.value); };
   $('#displayId').onchange = e => set('displayId', e.target.value);
@@ -758,6 +798,7 @@
     mark('layout', s.layout);
     mark('background', s.background);
     mark('listenLang', s.listenLang || 'auto');
+    mark('uiLang', s.uiLang || 'en');
     mark('speechDevice', s.speechDevice || 'auto');
     mark('speechProvider', s.speechProvider || 'google');
     renderModel();
@@ -1147,10 +1188,26 @@
       ? 'The text with tashkeel is still downloading: the plain text is shown until then (restart the app with internet).' : '';
     const urls = (st.secureAddresses && st.secureAddresses.length ? st.secureAddresses : st.addresses || []).map(a => a + '/remote');
     $('#remoteUrls').innerHTML = urls.length ? urls.map(u => `<code>${esc(u)}</code>`).join('') : '<span class="note">This PC is not on a network right now.</span>';
+    lanViewer = st.addresses && st.addresses[0] ? st.addresses[0] + '/viewer' : '';
+    viewerPaint();
   }).catch(() => {});
   fetch('/api/remote/pin').then(r => r.json()).then(j => { if (j.pin) $('#remotePin').textContent = j.pin; }).catch(() => {});
+  // the viewer (no PIN, 6 Dec 2026): its link from any network while "From any network" is on (the tunnel's address
+  // without the remote's code), else on this network (plain http: no warning about the address)
+  let lanViewer = '', webViewer = '';
+  function viewerPaint() {
+    const url = webViewer || lanViewer;
+    $('#viewerQr').hidden = !url;
+    if (!url) return;
+    $('#viewerWhere').textContent = webViewer ? 'Works on any network while "From any network" is on.' : 'Works on the church Wi-Fi. Turn on "From any network" for a link that works anywhere.';
+    if ($('#viewerUrl').textContent !== url) { $('#viewerSvg').innerHTML = QR.svg(url, { border: 2 }); $('#viewerUrl').textContent = url; }
+  }
+  $('#viewerCopy').onclick = () => navigator.clipboard.writeText($('#viewerUrl').textContent)
+    .then(() => { $('#viewerCopy').textContent = 'Copied'; setTimeout(() => { $('#viewerCopy').textContent = 'Copy link'; }, 1500); }).catch(() => {});
   // the phone remote from any network (tunnel.js): its switch, and the QR code of its link (on this PC only)
   function tunnelPaint(st) {
+    try { webViewer = st && !st.error && st.state === 'on' && st.url ? new URL(st.url).origin + '/viewer' : ''; } catch { webViewer = ''; }
+    viewerPaint();
     if (!st || st.error) { $('#tunnelOn').disabled = true; $('#tunnelNote').textContent = 'Only on the PC the app runs on.'; $('#tunnelQr').hidden = true; return; }
     $('#tunnelOn').checked = st.state === 'on' || st.state === 'starting';
     $('#tunnelNote').textContent = st.state === 'starting' ? (st.message || 'Starting…') : st.state === 'error' ? 'It could not start: ' + st.message

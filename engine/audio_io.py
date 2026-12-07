@@ -28,6 +28,49 @@ else:
     _SC_ERROR = ""
 
 
+class AutoGain:
+    """Evens out a quiet microphone (Settings -> Listening, on by default). Some laptops' microphones come in so low
+    that the speech service hears little and the recording can hardly be heard (6 Dec). Every half second it looks at
+    the last 8 s: the loud end (the 90th percentile of the frames' levels) is the voice, singing or music, the quiet end
+    (20th) the room. When something stands 10 dB or more above the room, the gain is set to bring the loud end to about
+    -24 dBFS, between 1x and 8x (+18 dB): only raised, never lowered, so a good microphone is left as it is. It moves
+    3 dB a second at most up and 12 down, changes smoothly across each frame, and a limiter keeps peaks below full scale.
+    The silence checks still go by the sound as it came in (the paid stream's pause in silence, 3.4.8)."""
+
+    TARGET = 0.063                          # -24 dBFS: speech at a level the speech services and the ear like
+    MAX = 8.0
+
+    def __init__(self):
+        self.levels = []                    # the frames' RMS, the last 8 s
+        self.gain = 1.0
+        self.want = 1.0
+        self.n = 0
+
+    def process(self, frame):
+        rms = float(np.sqrt(np.mean(frame * frame))) if len(frame) else 0.0
+        self.levels.append(rms)
+        if len(self.levels) > 250:
+            del self.levels[:len(self.levels) - 250]
+        self.n += 1
+        if self.n % 16 == 0 and len(self.levels) >= 60:
+            hi = float(np.percentile(self.levels, 90))
+            lo = float(np.percentile(self.levels, 20))
+            if hi > 1e-5 and hi > lo * 3.16:            # something 10 dB above the room
+                self.want = min(self.MAX, max(1.0, self.TARGET / hi))
+        g0 = self.gain                                   # per 32 ms frame: +3 dB/s up (x1.0111), -12 dB/s down (x0.9568)
+        g1 = min(self.want, g0 * 1.0111) if self.want > g0 else max(self.want, g0 * 0.9568)
+        self.gain = g1
+        if g0 == 1.0 and g1 == 1.0:
+            return frame
+        y = frame * np.linspace(g0, g1, len(frame), dtype=np.float32)
+        peak = float(np.max(np.abs(y))) if len(y) else 0.0
+        if peak > 0.9:                                  # soft limit above -1 dBFS
+            a = np.abs(y)
+            over = a > 0.9
+            y[over] = np.sign(y[over]) * (0.9 + 0.1 * np.tanh((a[over] - 0.9) / 0.1))
+        return y.astype(np.float32, copy=False)
+
+
 class Framer:
     """Cuts audio blocks of any length into FRAME-sized pieces."""
 

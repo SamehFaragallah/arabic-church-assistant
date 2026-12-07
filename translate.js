@@ -157,12 +157,15 @@ function createTranslator(o) {   // o: { dataDir, log, fetch, gap, now (tests) }
   // The lines on the screen translated together, as one passage, so each is put into English with the others around it
   // (the user, 5 Dec: «take the entire thing on screen and translate it all at once so it has context … then split that
   // result up»; each line on its own lost what it meant). The lines go numbered, «[1] … [2] …», and Google keeps the
-  // numbers in its English and in how the words sound; the answer is cut at them. When it does not keep them all, in
-  // order: each line on its own (lines; while Google rests, they come back at once, with when). -> [{ text, en, roman }]
-  async function together(list, to) {
+  // numbers in its English and in how the words sound; the answer is cut at them. When it does not keep them all, the
+  // passage's English is shared out among the lines by their length (until 3.4.21 each line went again on its own, and
+  // «ليه السلطان» came back as "Why the Sultan?"). opts.before: the lines just before them (the slide before, the
+  // sentence said before), sent first for their meaning and not given back (the user, 6 Dec: "give it more context
+  // around it so it can translate correctly"). -> [{ text, en, roman }]
+  async function together(list, to, opts) {
     to = lang(to);
-    const texts = clean(list);
-    if (texts.length < 2) return lines(texts, to);
+    const texts = clean(list), before = clean(opts && opts.before).slice(-3);
+    while (before.length && before.join(' ').length > 600) before.shift();
     // (up to about 1,500 letters a passage: a long screen goes in a few, each of lines that follow one another)
     const groups = [];
     for (const t of texts) {
@@ -170,32 +173,35 @@ function createTranslator(o) {   // o: { dataDir, log, fetch, gap, now (tests) }
       if (g && g.size + t.length < 1500) { g.texts.push(t); g.size += t.length + 6; } else groups.push({ texts: [t], size: t.length + 6 });
     }
     const out = [];
-    for (const { texts: g } of groups) {
+    for (let gi = 0; gi < groups.length; gi++) {
+      const g = groups[gi].texts, ctx = gi ? groups[gi - 1].texts.slice(-2) : before;
+      if (g.length < 2 && !ctx.length) { out.push(...await lines(g, to)); continue; }
       const key = to + '#' + g.join('\n');
       let got = cache.get(key);
-      if (!got && g.length > 1) {
+      if (!got) {
         let job = pending.get(key);
         if (!job) {
-          job = askTogether(g, to).then(r => { if (r) { cache.set(key, r); save(); } return r; });
+          job = askTogether(g, to, ctx).then(r => { if (r) { cache.set(key, r); save(); } return r; });
           pending.set(key, job);
           letGo(key, job);
         }
-        try { got = await job; } catch { /* each line on its own, below */ }
+        try { got = await job; } catch (e) { const f = failure(e); got = g.map(() => f); }
       }
-      if (got && got.length === g.length) g.forEach((t, k) => out.push(Object.assign({ text: t }, got[k])));
-      else out.push(...await lines(g, to));
+      g.forEach((t, k) => out.push(Object.assign({ text: t }, (got && got[k]) || { en: '', roman: '', error: 'not translated' })));
     }
     return out;
   }
-  // one request: lines -> [{ en, roman }], or null when the numbers did not all come back in order
-  async function askTogether(texts, to) {
-    const j = await google(texts.map((t, i) => `[${i + 1}] ${forGoogle(t)}`).join(' '), to);
+  // one request: lines (after the lines before them, for their meaning) -> [{ en, roman }], or null when Google gave nothing
+  async function askTogether(texts, to, ctx) {
+    const all = (ctx || []).concat(texts), n = all.length, k0 = n - texts.length;
+    const j = await google(all.map((t, i) => `[${i + 1}] ${forGoogle(t)}`).join(' '), to);
     const parts = Array.isArray(j && j[0]) ? j[0] : [];
-    const en = cut(parts.filter(p => Array.isArray(p) && typeof p[0] === 'string').map(p => p[0]).join(''), texts.length);
+    const said = parts.filter(p => Array.isArray(p) && typeof p[0] === 'string').map(p => p[0]).join('');
+    const en = cut(said, n) || share(said, all);
     if (!en) return null;
     const rm = parts.find(p => Array.isArray(p) && p[0] == null && typeof p[3] === 'string');
-    const roman = rm ? cut(rm[3], texts.length) : null;
-    return texts.map((t, i) => ({ en: en[i], roman: roman ? friendly(roman[i], t) : '' }));
+    const roman = rm ? cut(rm[3], n) || share(rm[3], all, true) : null;
+    return texts.map((t, i) => ({ en: en[k0 + i] || '', roman: roman && roman[k0 + i] ? friendly(roman[k0 + i], t) : '' }));
   }
   return { lines, together };
 }
@@ -203,8 +209,33 @@ function createTranslator(o) {   // o: { dataDir, log, fetch, gap, now (tests) }
 function cut(s, n) {
   const marks = [...String(s || '').matchAll(/[\[【(]\s*(\d{1,2})\s*[\]】)]/g)];
   if (marks.length !== n || marks.some((m, i) => +m[1] !== i + 1) || marks[0].index > 3) return null;
-  const out = marks.map((m, i) => s.slice(m.index + m[0].length, i + 1 < n ? marks[i + 1].index : undefined).replace(/[​‌‎‏]/g, '').trim());
+  // (a comma Google put after a number belongs to the line before: «[2], my illness»)
+  const out = marks.map((m, i) => s.slice(m.index + m[0].length, i + 1 < n ? marks[i + 1].index : undefined).replace(/[​‌‎‏]/g, '').trim().replace(/^[,;:،؛]+\s*/, ''));
   return out.some(x => !x) ? null : out;
 }
+// A passage's English (without the numbers Google lost) shared out among its Arabic lines: each line a part as long as
+// its share of the Arabic words, each cut moved a word or two to a comma or a full stop, or to before "and", "who"…,
+// when there is one. words: how the Arabic sounds, word for word, so not moved. -> [string] or null
+const STARTS = /^(and|but|who|whom|whose|which|that|because|for|so|or|when|while|if|then|until|as|before|after)$/i;
+function share(s, src, words) {
+  const w = String(s || '').replace(/[\[【(]\s*\d{1,2}\s*[\]】)]/g, ' ').replace(/[​‌‎‏]/g, '').split(/\s+/).filter(Boolean);
+  if (!w.length) return null;
+  const size = src.map(t => Math.max(1, String(t).split(/\s+/).filter(Boolean).length));
+  const total = size.reduce((a, b) => a + b, 0), out = [];
+  let from = 0, sum = 0;
+  for (let i = 0; i < src.length - 1; i++) {
+    sum += size[i];
+    let at = Math.round(w.length * sum / total);
+    if (!words) {
+      const near = [0, 1, -1, 2, -2].map(d => at + d).filter(k => k > from && k < w.length);
+      at = near.find(k => /[,;:.!?،]$/.test(w[k - 1])) || near.find(k => STARTS.test(w[k])) || at;
+    }
+    at = Math.min(Math.max(at, from + 1), Math.max(from, w.length - (src.length - 1 - i)));
+    out.push(w.slice(from, at).join(' '));
+    from = at;
+  }
+  out.push(w.slice(from).join(' '));
+  return out;
+}
 
-module.exports = { createTranslator, forGoogle, friendly, cut };
+module.exports = { createTranslator, forGoogle, friendly, cut, share };

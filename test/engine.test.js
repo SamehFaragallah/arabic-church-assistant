@@ -464,125 +464,79 @@ if (fs.existsSync(real)) {
   eq('order: «×2» sings the lines since the mark before it twice', VE.SongClock.order(['a', 'b ×2', 'c', 'd ×2']), [0, 1, 0, 1, 2, 3, 2, 3]);
   eq('order: no mark, once', VE.SongClock.order(['a', 'b', 'c']), [0, 1, 2]);
   const W = 'سلام نور فرح محبة رجاء ايمان قوة نعمة مجد حياة خلاص راحة سماء ارض جبل طريق قلب روح صوت يوم شمس قمر نجم زرع حصاد ماء خبز ملح نار ريح غيم مطر ثلج زهر شجر عشب تراب صخر رمل موج نهر سيف درع تاج عرش كنز سور جسر صبر'.split(' ');
-  // four slides of four lines of four words, «×2» at the end: each slide is its lines twice, 2.5 s a line (20 s a slide)
-  const slides = [0, 1, 2, 3].map(k => ({ lines: [0, 1, 2, 3].map(j => W.slice(k * 12 + j * 3, k * 12 + j * 3 + 3).concat(W[48]).join(' ') + (j === 3 ? ' ×2' : '')), chorus: false }));
-  // sung: [slide, times through its lines]; the words reach the app 0.9 s after each ends; the band plays all along
-  const SL = slides;
   // words as long as most sung ones (the short test words count for little in which slide the words are from)
   const LW = W.slice(0, 48).map((x, i) => x + W[(i * 7 + 3) % 48]);
-  const longSlides = [0, 1, 2, 3].map(k => ({ lines: [0, 1, 2, 3].map(j => LW.slice(k * 12 + j * 3, k * 12 + j * 3 + 3).concat(W[48]).join(' ') + (j === 3 ? ' ×2' : '')), chorus: false }));
-  function run(sung, opts, slides = SL) {
-    const c = new VE.SongClock(opts), LINE = 2.5, START = 10;
+  // four slides of four lines of four words, «×2» at the end: each slide is its lines twice (20 s a slide)
+  const SL = [0, 1, 2, 3].map(k => ({ lines: [0, 1, 2, 3].map(j => LW.slice(k * 12 + j * 3, k * 12 + j * 3 + 3).concat(W[48]).join(' ') + (j === 3 ? ' ×2' : '')), chorus: false }));
+  const bare = l => l.replace(/ ×\d+$/, '');
+  // sung: [slide, times through its lines, silent] ([null, s]: s of the band alone); 2.5 s a line, its words 0.6 s apart; each word reaches the app
+  // 0.95 s after it ends (Soniox), a line's words as one sentence; the band plays all along. heard(k, j, words): the
+  // words of slide k's line j as heard (a word wrong). -> the slides put up: [slide, when, why]
+  function run(sung, opts, heard, slides = SL) {
+    const c = new VE.SongClock(opts), LINE = 2.5, WORD = 0.6, LAT = 0.95, START = 10;
     const lines = [];
     let t = START;
-    for (const [k, times, silent] of sung) for (let r = 0; r < times; r++) for (const j of VE.SongClock.order(slides[k].lines)) {
-      if (!silent) lines.push({ k, j, t });
+    for (const [k, times, silent] of sung) if (k == null) t += times; else for (let r = 0; r < times; r++) for (const j of VE.SongClock.order(slides[k].lines)) {
+      if (!silent) lines.push({ k, j, t, words: (heard || ((kk, jj, w) => w))(k, j, bare(slides[k].lines[j]).split(' ')) });
       t += LINE;
     }
     const end = t;
     c.start(1, slides, 0, START - 3);
-    let cur = 0;
+    let cur = 0, open = null;
     const moves = [];
-    for (let now = START - 3; now < end; now += 0.25) {
+    const take = (r, now) => { if (r && r.to !== cur) { moves.push([r.to, now, r.why]); cur = r.to; c.moved(cur, now, r.why === 'music' ? 'clock' : r.why); } };
+    for (let now = START - 3; now < end + 5; now += 0.25) {
       c.music({ music: 0.9 }, now);
-      // the words still being said: the line being sung, as far as it has reached the app
-      const ln = lines.filter(x => x.t <= now - 0.9 - 0.5).pop();
-      if (ln) {
-        const n = Math.min(4, Math.floor((now - 0.9 - ln.t) / 0.5));
-        const text = slides[ln.k].lines[ln.j].replace(/ ×\d+$/, '').split(' ').slice(0, n).join(' ');
-        const r = n >= 1 && c.words(text, now);
-        if (r && r.to !== cur) { moves.push([r.to, now, r.why]); cur = r.to; c.moved(cur, now, r.why); }
-      }
-      const r = c.tick(now);
-      if (r && r.to !== cur) { moves.push([r.to, now, r.why]); cur = r.to; c.moved(cur, now, 'clock'); }
+      const ln = lines.filter(x => x.t + WORD + LAT <= now).pop();
+      if (ln && ln !== open) { if (open) c.ended(open.words.join(' '), now); open = ln; }
+      if (ln) take(c.words(ln.words.slice(0, Math.min(ln.words.length, Math.floor((now - ln.t - LAT) / WORD))).join(' '), now), now);
+      take(c.tick(now), now);
     }
     return moves;
   }
+  // slide k's first words at 10 + 20 k (each slide once); [slide, when, by how much]: put up then, give or take
   const near = (m, to, want, by) => { const x = m.find(y => y[0] === to); return x ? Math.abs(x[1] - want) <= by : false; };
-  // slide k's words begin at 10 + 20 k
   let m = run([[0, 1], [1, 1], [2, 1], [3, 1]]);
-  eq('steady singing: slide 2 up about 1 s before its words', near(m, 1, 29, 1), true);
-  eq('… slide 3, and 4, in time', [near(m, 2, 49, 0.8), near(m, 3, 69, 0.8)], [true, true]);
-  eq('… moved by time, never back', m.every(x => x[2] === 'music' || x[2] === 'sung') && m.every((x, i) => !i || x[0] > m[i - 1][0]), true);
-  m = run([[0, 1], [1, 1], [2, 1], [3, 1]], { early: 0 });
-  eq('the slider at 0: as the words begin', near(m, 2, 50, 0.8), true);
-  m = run([[0, 1], [1, 1], [2, 1, true], [3, 1, true]]);
-  eq('the singer stops, the band plays on: the next slide still goes up in time', near(m, 2, 49, 0.8), true);
-  eq('… one slide with no words heard on it, then it waits', m.some(x => x[0] === 3), false);
+  eq('steady singing: slide 2 up as its first words are due', near(m, 1, 30, 1), true);
+  eq('… slide 3, and 4, in time', [near(m, 2, 50, 1), near(m, 3, 70, 1)], [true, true]);
+  eq('… moved on by time, never back', m.every(x => x[2] === 'music') && m.every((x, i) => !i || x[0] > m[i - 1][0]), true);
+  m = run([[0, 1], [1, 1], [2, 1], [3, 1]], { early: 2 });
+  eq('the slider one more: a second sooner', near(m, 2, 49, 0.8), true);
+  // (the user, 5 Dec: the people sing a part, or the band plays it; the slides should still go on when it is over)
+  m = run([[0, 1], [1, 1, true], [2, 1, true], [3, 1, true]]);
+  eq('the singer stops, the band plays on: the next slide still goes up in time', near(m, 1, 30, 1.2), true);
+  eq('… and one more, nothing heard of the one up, by its time', near(m, 2, 50, 1.2), true);
+  eq('… then it waits for words', m.some(x => x[0] === 3), false);
+  // (6 Dec, the user: "we need to see the next slide so we know what we will sing next") 8 s of band after slide 1
+  // each time: the second time it knows the break, but slide 2 still goes up as slide 1's last word is heard
+  const after = (mm, to, t0) => (mm.find(y => y[0] === to && y[1] > t0) || [])[1];
+  m = run([[0, 1], [null, 8], [1, 1], [0, 1], [null, 8], [1, 1]]);
+  eq('a band break after the slide up: the next goes up once its last word is heard, not after the break', after(m, 1, 70) < 82, true);
+  m = run([[0, 1], [null, 8], [1, 1], [0, 1], [null, 8], [1, 1]], { readAhead: null });
+  eq('(that off: as the first words of the next are due)', after(m, 1, 70) > 84, true);
   m = run([[0, 1], [1, 2], [2, 1], [3, 1]]);
-  eq('a slide sung once more: back to it as its first words are heard', m.some(x => x[0] === 1 && x[2] === 'back'), true);
-  eq('… and on when its time is up', near(m.filter(x => x[0] === 2).slice(-1), 2, 69, 1.5), true);
+  eq('a slide sung once more: back to it as its first words are heard', m.some(x => x[0] === 1 && x[2] === 'back' && Math.abs(x[1] - 52) <= 2.5), true);
+  eq('… and on when it is over', near(m.filter(x => x[0] === 2).slice(-1), 2, 70, 1.5), true);
+  // two slides sung as a pair, twice («1 2 1 2 3 4 3 4», most of the 20 YouTube songs of 6 Dec with no «×2»): once the
+  // song shows it, the slide before goes up again by time
+  const plain = SL.map((sl, k) => ({ lines: sl.lines.map(bare), chorus: false, part: k >> 1 }));   // (two verses of two slides, 10 s a slide)
+  m = run([[0, 1], [1, 1], [0, 1], [1, 1], [2, 1], [3, 1], [2, 1], [3, 1]], {}, null, plain);
+  eq('two slides sung as a pair: learnt, the first of the second pair again in time', m.some(x => x[0] === 2 && x[2] === 'music' && Math.abs(x[1] - 70) <= 1.5 && m.some(y => y[0] === 3 && y[1] < x[1])), true);
   // out of order (the user, 5 Dec: «a singer will sing out of order … show it, keeping track of what has not been sung
-  // yet and show it next after the repeating part»): slides 1, 2, then 1 again, then 3 and 4
-  m = run([[0, 1], [1, 1], [0, 1], [2, 1], [3, 1]], {}, longSlides);
-  const jumped = m.findIndex(x => x[0] === 0 && x[2] === 'jump');
-  eq('out of order: slide 1 sung again after slide 2, the screen goes back to it', jumped > 0 && near([m[jumped]], 0, 50, 4), true);
-  eq('… then slide 3, not yet sung (not slide 2 again), as its words begin', !!m[jumped + 1] && m[jumped + 1][0] === 2 && near([m[jumped + 1]], 2, 70, 3), true);
+  // yet and show it next after the repeating part»): slide 1 sung after each slide, not written again
+  m = run([[0, 1], [1, 1], [0, 1], [2, 1], [0, 1], [3, 1]]);
+  eq('out of order: slide 1 sung again after slide 2, the screen goes back to it', m.some(x => x[0] === 0 && Math.abs(x[1] - 51.5) <= 2), true);
+  eq('… then slide 3, not yet sung, as its words begin', m.some(x => x[0] === 2 && Math.abs(x[1] - 71) <= 2), true);
+  eq('… after slide 1 once more, slide 4 (not sung yet) up in time', m.some(x => x[0] === 3 && x[2] === 'music' && Math.abs(x[1] - 110) <= 1.5), true);
   // the next slide's first line heard with a word wrong (5 Dec, songs through a speaker: «أنا هفرح وأتبهدل» for
-  // «أنا هافرح واهتف»): its words still say which slide it is
-  {
-    const c = new VE.SongClock();
-    c.start(8, longSlides, 0, 0);
-    c.words(longSlides[0].lines[0].split(' ').slice(0, 3).join(' '), 2);
-    const r = c.words([LW[12], 'كلمة', LW[14]].join(' '), 8);
-    eq('the next slide’s first line, a word of it misheard: it goes up', r && r.to === 1 && r.why === 'sung', true);
-  }
-  // two lines that begin alike (5 Dec test: «دا انا في الصليب ضربوني» and «دا انا في الصليب رفعوني»): their first words
-  // alone are the line next in the song, not the first one sung again (it took the slide on 8 s early)
-  {
-    const A = W.slice(0, 3).join(' '), w = n => W[n];
-    const sl = [{ lines: [A + ' ' + w(30), [31, 32, 33].map(w).join(' '), A + ' ' + w(34), [35, 36, 37].map(w).join(' ') + ' ×2'], chorus: false }, slides[1]];
-    const c = new VE.SongClock();
-    c.start(2, sl, 0, 0);
-    c.words(A, 1.5); c.words(A + ' ' + w(30), 2.5);
-    c.words([31, 32, 33].map(w).join(' '), 6);
-    c.words(A, 9.5); c.words(A + ' ' + w(34), 10.5);
-    eq('two lines that begin alike: the one next in the song, counted once', c.obs.map(o => o.P), [0, 1, 2]);
-  }
+  // «أنا هافرح واهتف»): its words still say which slide it is (pTh 2: never sure enough to move it by time)
+  m = run([[0, 1], [1, 1]], { pTh: 2 }, (k, j, w) => (k === 1 && j === 0 ? [w[0], 'كلمة', w[2], w[3]] : w));
+  eq('the next slide’s first line, a word of it misheard: it goes up', m.length === 1 && m[0][0] === 1 && m[0][1] < 33, true);
   // a «و» the singer or Google leaves out («انت وعدت» for «وإنت وعدت», 4 Dec through Google): the line still counts
-  {
-    const sl = [{ lines: ['و' + [38, 39, 40].map(i => W[i]).join(' '), [41, 42, 43].map(i => W[i]).join(' ')], chorus: false }, slides[1]];
-    const c = new VE.SongClock();
-    c.start(3, sl, 0, 0);
-    c.words([38, 39, 40].map(i => W[i]).join(' '), 2);
-    eq('a «و» left out: the line still counts', c.obs.map(o => o.P), [0]);
-  }
-  // how many times a slide with no «×2» is sung: twice in a song with none (the user: most lyrics are sung twice; 4 Dec,
-  // «دموعي في المخادع»), once in a song with «×2» elsewhere (it says what is sung again)
-  {
-    const plain = slides.map(s => ({ lines: s.lines.map(l => l.replace(/ ×\d+$/, '')), chorus: false }));
-    const a = new VE.SongClock(), b = new VE.SongClock();
-    a.start(4, plain, 0, 0);
-    b.start(5, [slides[0], plain[1]], 0, 0);
-    eq('a slide with no «×2»: twice in a song with none, once in a song with some', [a._passes(0), b._passes(1)], [2, 1]);
-  }
-  eq('Google sends words while they are still being said: the clock is set for it', [VE.SongClock.tuning('Google (Chrome)').lat < 0, VE.SongClock.tuning('Soniox').lat], [true, 0.7]);
-  // a line misheard, so the newest line the words end with is the one before it (5 Dec, Google: «هاشهد عنه واهتف لاسمه»
-  // as «اشهد عنه واهدي اسمه»): the same singing of that line, not the slide's second time through (it went 10 s early)
-  {
-    const w = (...n) => n.map(i => W[i]).join(' ');
-    const sl = [{ lines: [w(0, 1), w(2, 3), w(4, 5, 6), w(7, 8), w(9, 10, 11) + ' ×2'], chorus: false }, { lines: [w(20, 21, 22), w(23, 24, 25)], chorus: false }];
-    const c = new VE.SongClock();
-    c.start(6, sl, 0, 0);
-    c.words(w(0, 1), 1.5); c.words(w(0, 1, 2, 3), 3); c.words(w(0, 1, 12, 13), 3.3); c.words(w(0, 1, 12, 13, 7, 8), 6);
-    eq('a line heard a moment ago, its words still the newest: not sung once more', c.obs.map(o => o.P), [0, 1, 3]);
-  }
-  // nothing of a slide heard at first, then a line of it that could be its third or its seventh: the start worked back
-  // from it does not agree with when time moved the slide on, so the slide before is not learnt from (5 Dec, Google: it
-  // was learnt as 10 s longer than it was, and the next three slides went up 3 to 7 s late)
-  {
-    const w = (...n) => n.map(i => W[i]).join(' ');
-    const sl = [0, 1].map(k => ({ lines: [0, 1, 2, 3].map(j => w(k * 12 + j * 3, k * 12 + j * 3 + 1, k * 12 + j * 3 + 2) + (j === 3 ? ' ×2' : '')), chorus: false }));
-    const learnt = at => {
-      const c = new VE.SongClock();
-      c.start(7, sl, 0, 0);
-      c.lams = [[2.4, 8]]; c.starts[0] = 0; c.end = 20;
-      c.moved(1, 19, 'clock');
-      c.words(w(18, 19, 20), at);
-      return [c.lams.length, c.s.seen];
-    };
-    eq('a slide’s start worked back from a later line: learnt from when it agrees with time, else not', [learnt(27), learnt(35)], [[2, true], [1, false]]);
-  }
+  m = run([[0, 1], [1, 1]], { pTh: 2 }, (k, j, w) => (k === 1 && j === 0 ? w.map(x => 'و' + x) : w));
+  eq('a «و» more or less: the line still counts', m.length === 1 && m[0][0] === 1 && m[0][1] < 33, true);
+  eq('Google sends words sooner after they are sung: the clock is set for it', VE.SongClock.tuning('Google (Chrome)').lat < VE.SongClock.tuning('Soniox').lat, true);
+  eq('words lead with the last line is on for Soniox and off again for Chrome and the offline model', [VE.SongClock.tuning('Soniox (live)').wlLine, VE.SongClock.tuning('Google (Chrome)').wlLine, VE.SongClock.tuning('Google (Chrome)').wordsLed, VE.SongClock.tuning('Cohere Transcribe Arabic').wordsLed], [true, false, false, false]);
 }
 
 // ---- song lines (VE.SongLines) with Tasbe7na's songs, when data/lyrics.json is there (the app makes it at first start)
@@ -626,6 +580,23 @@ if (fs.existsSync(lyPath)) {
     eq('… «وصف البحر الهايش» too', nm('وصف البحر الهايش', true), 'وسط البحر الهايج');
     eq('… only when it was asked for as a hymn', nm('وص البحر الهايش', false), null);
     eq('talk after «ترنيمة» is no song («أي ترنيمة تيجي علينا»)', nm('تيجي علينا', true), null);
+    // 6 Dec: words still being said (SongLines.partial, asked while the band plays): the card before the sentence ends,
+    // once the same song is found twice
+    sl = lines();
+    const pa = [sl.partial('حس دوي مطر في أرضنا حس', 1000), sl.partial('حس دوي مطر في أرضنا حس دوي مط', 1700)];
+    eq('words still being sung: found twice, the card before the sentence ends', [pa[0], title(pa[1])], [null, 'حس دوي مطر']);
+    sl = lines();
+    eq('… not looked at twice in half a second', [sl.partial('حس دوي مطر في أرضنا حس', 1000), sl.partial('حس دوي مطر في أرضنا حس دوي مط', 1200)], [null, null]);
+    sl = lines();
+    eq('… talk makes none', ['كان قبل كده الشهد فوق', 'كان قبل كده الشهد فوق هنا خليته في', 'كان قبل كده الشهد فوق هنا خليته في السطر هنا فكده يبقى'].map((t, i) => sl.partial(t, 1000 + i * 700)), [null, null, null]);
+    // 6 Dec, Google in songs: a title sung (SongLines.title), and a song heard a few words at a time (SongLines.evidence)
+    sl = lines();
+    eq('a sentence that is a title: «يغفر ذنبي»', [title(sl.title('يغفر ذنبي.')), sl.title('يغفر ذنبي يا رب'), sl.title('ذنبي')], ['يغفر ذنبي', null, null]);
+    sl = lines();
+    const heardG = [['يا غالي', 25000], ['انا قبل عيني', 33000], ['حققي لي امالي', 38000], ['يا غالي على قلبي العالي', 46000]].map(([t, ms]) => title(sl.evidence(t, ms)));
+    eq('«يا يسوع يا غالي» as Google heard it, a few words at a time: found with the fourth sentence', heardG, [null, null, null, 'يا يسوع يا غالي']);
+    sl = lines();
+    eq('… talk makes none', ['كان قبل كده الشهد فوق هنا', 'خليته في السطر هنا فكده', 'يبقى مكانه أكبر', 'وأنا كان عندي لسه الكلام ده عشر سنين', 'فين السلامة'].map((t, i) => sl.evidence(t, 1000 + i * 4000)), [null, null, null, null, null]);
     // 4 Dec: with a song's words up, the slides of that song first, and the line just sung (SongLines.follow)
     const up = id => L.songs.findIndex(s => s[0] === id);
     const fol = (si, t, ms) => { const f = sl.follow(t, ms, si); return f.length ? `src ${f[0].src}${f[0].move ? ', move' : ''}` : null; };

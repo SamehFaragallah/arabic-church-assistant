@@ -36,6 +36,8 @@ eq('رسالة يوحن الأولى', refs('رسالة يوحن الأولى ا
 eq('chapter word misheard: الاسحاق', refs('سفر الأعمال الاسحاق التاني عدد 38'), ['Acts 2:38']);
 eq('chapter word misheard: اصحاحا', refs('إنجيل لوقا اصحاحا خمسة عشر'), ['Luke 15']);
 eq('verse word misheard: وعدده', refs('سفر الأعمال الاصحاح التاني وعدده 38'), ['Acts 2:38']);
+// (4 Dec evening service through Google: «التسعة» heard in two pieces)
+eq('a number in two pieces after «عدد»: «عدد الت سعه»', refs('اعمال الرسل الاصح سبعه عدد الت سعه شوف'), ['Acts 7:9']);
 // … but not when the words around it don't say it's a book
 eq('«إنجيل مثل» is not Proverbs (a Gospel was said)', refs('إنجيل مثل الإصحاح الخامس من عدد ثلاثة'), []);
 eq('everyday «يومية» is not Romans', refs('عايز اقولكم حاجة يومية بسيطة 3 مرات'), []);

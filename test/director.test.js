@@ -782,6 +782,26 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     eq('Psalm 23:4 read while it is up: scripture (no song card)', !!r.quoted, true);
     eq('… talk while it is up is not', !!k.say('طب يلا نكمل كده مع بعض', 3).quoted, false);
   }
+  // ---- 4 Dec evening service through Google, replayed (6 Dec): talk with six words of a verse scattered in it, the ones
+  //      in a row little words (يا، انا، انك، انت), put the verse up while it was being said. A card at most, not the screen.
+  {
+    const k = desk();
+    k.read('وصلى معايا وصليت مع بابا قلت يا رب يسوع انا مصدق انك انت تبعت الاحتياج ده في نفس اليوم', 0.3);
+    const j = desk();
+    j.read('كنا بنرن في ترمه يعني تعلن ايمانك في حلم ويمكن الحلم ضاع', 0.3);
+    eq('talk with a verse\'s little words scattered in it (John 11:27, Revelation 2:13 through Google): nothing goes up', [k.shows.length, j.shows.length], [0, 0]);
+  }
+  // ---- the same service: Genesis 49 read, the prayer «اجعل أقوال فمي…» put Psalm 19:14 up, then «في تكوين 49 عدد واحد»
+  //      heard by Google as «عدد واحد»: the chapter being preached, not the psalm quoted
+  {
+    const GEN = 1, opened = () => { const k = desk(); k.say('افتحوا معايا سفر التكوين الاصحاح التاسع والاربعين عدد اتنين وعشرين'); k.say(verse(GEN, 49, 22)); k.d.show({ book: PSALMS, chapter: 19, verse: 14 }, 'auto-quote'); return k; };
+    const k = opened();
+    k.say('عدد واحد يا ريت الاباء والامهات', 15);
+    eq('«عدد واحد» after a quote: verse 1 of the chapter being preached (Genesis 49:1, not Psalms 19:1)', k.last().label, 'Genesis 49:1');
+    const j = opened();
+    j.say('وعدد تلاتاشر', 10);
+    eq('… a verse near the quote («عدد ١٣» after Psalm 19:14): the psalm', j.last().label, 'Psalms 19:13');
+  }
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;

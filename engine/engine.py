@@ -38,7 +38,7 @@ import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 from music import MusicMeter  # noqa: E402
 
-VERSION = "3.4.20"
+VERSION = "3.4.21"
 START = time.time()
 LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
 
@@ -92,7 +92,8 @@ class Engine:
         self.recorder = None
         self.args = args
         self.cfg = {"language": "auto", "pause": 0.5, "maxLen": 15.0, "sensitivity": 0.5, "device": args.device or "auto",
-                    "provider": args.provider or "local", "keyterms": [], "record": ""}
+                    "provider": args.provider or "local", "keyterms": [], "record": "", "autoGain": True}
+        self.gain = audio_io.AutoGain()     # evens out a quiet microphone (not a test recording played in)
         self.listening = False
         self.frames = queue.Queue(maxsize=2000)
         self.input = None
@@ -333,6 +334,7 @@ class Engine:
 
     # ---------------------------------------------------------------- inputs
     def open_input(self):
+        self.gain = audio_io.AutoGain()     # (another microphone: its own level)
         old = self.input
         if old:
             old.stop()
@@ -599,7 +601,7 @@ class Engine:
             if self.asr:
                 self.status("listening" if on else "ready")
         elif cmd == "config":
-            for k in ("language", "pause", "maxLen", "sensitivity", "device", "keyterms", "record"):
+            for k in ("language", "pause", "maxLen", "sensitivity", "device", "keyterms", "record", "autoGain"):
                 if k in c and c[k] is not None:
                     self.cfg[k] = c[k]
             self.seg.configure(pause=self.pause(), max_len=self.cfg["maxLen"] if self.cfg["provider"] == "local" else 10.0, sensitivity=self.cfg["sensitivity"])
@@ -834,9 +836,16 @@ class Engine:
                     self.last_sound = now
                     if power > 3.2e-7:                   # above -65 dB
                         self.last_loud = now
+                raw = frame
+                if self.cfg.get("autoGain", True) and not (inp is not None and inp.kind == "file"):
+                    try:
+                        frame = self.gain.process(frame)
+                    except Exception as e:  # (never the reason the engine stops)
+                        log(f"Auto gain: {e}")
+                        self.gain = audio_io.AutoGain()
                 self.record(frame)
                 try:
-                    self.music.feed(frame, now)
+                    self.music.feed(raw, now)
                 except Exception as e:  # (never the reason the engine stops)
                     log(f"Music meter: {e}")
                     self.music = MusicMeter()
@@ -846,6 +855,7 @@ class Engine:
                     if self.cfg["provider"] in LIVE_NAMES:
                         live = self.live
                         if live:                         # (while it starts, the sound isn't kept for later)
+                            live.level = power           # (its pause in silence goes by the sound as it came in)
                             live.feed(frame, p, now)
                     else:
                         for ev in self.seg.feed(frame, p, now):
