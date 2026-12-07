@@ -802,6 +802,48 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     j.say('وعدد تلاتاشر', 10);
     eq('… a verse near the quote («عدد ١٣» after Psalm 19:14): the psalm', j.last().label, 'Psalms 19:13');
   }
+  // ---- 5 Dec evening at church, replayed (6 Dec): real quotes that stayed cards ("not enough of its words were heard
+  //      clearly"), and the closing prayer and blessing that went up. Words said the other way round count in a quote
+  //      brought in as one, not in talk or a prayer.
+  {
+    const k = desk();
+    k.say('يا ترى الناس اللي وجعوك وخلوك تبكي. وخلوك انجزت تعبير عارفين داود يقول تعبير من الألم.');
+    k.say('صارت دموعي لي خبزا.', 2);
+    eq('a quote brought in («داود يقول … صارت دموعي لي خبزا», two words swapped): it goes up', k.last().label, 'Psalms 42:3');
+    const p = desk(), said = (k, t, after) => { k.wait(after); k.read(t, 0.4); k.say(t, 0.3); };
+    p.say('هللويا.');
+    said(p, 'ليس لنا يا رب ليس لنا لكن لاسمك اعطي مجدا من أجل رحمتك ومن أجل أمان.', 8);
+    p.say('من أجل رحمتك وأمانك ليس لنا يا رب.', 5.7);
+    said(p, 'يا رب نباركك لأنك أنت السيد يا رب أنت الملك أنت المتسلط أنت اللي تستاهل كل حمد وكل.', 1);
+    eq('… a prayer with a verse\'s words swapped («لأنك أنت السيد يا رب», Psalm 71:5 on 4 Dec): only the psalm quoted before goes up', p.labels(), ['Psalms 115:1']);
+    const g = desk();
+    g.say('لا الرب يحررنا من الكراهية والبغض دي. يوسف أحب إخواته وثبتنا. إيه اللي أحب؟ لما أبوه قال له اذهب افتقد سلامة إخواتك راح.');
+    eq('four words in a row brought in by «قال له» (Genesis 37:14): they go up', g.last().label, 'Genesis 37:14');
+    const h = desk();
+    h.say('شايفها. لما حزقيا بكى حد شافه؟');
+    h.say('الرب يروحه الأشعياء. ارجع. قل لحزقيا.', 5);
+    h.say('قد سمعت صلاهاتك.', 3.6);
+    h.say('قد رأيت دموعك.', 2.4);
+    h.wait(0.8); h.read('ها أنا ذا أشفيك.', 0.4); h.say('ها أنا ذا أشفيك.', 0.3);
+    eq('a long stretch of a verse over a few sentences («قد سمعت صلاتك … قد رأيت دموعك … ها أنا ذا أشفيك»): it goes up', h.labels().includes('2 Kings 20:5'), true);
+    const n = desk();
+    n.say('بلاي ده كل ده بلاي اللي هو.');
+    n.say('أوكي.', 12);
+    n.say('أنا عملناها يعني إحنا.', 12);
+    n.say('ما هي كانت بتجيب لنا اللي هي كلمة ولحم.');
+    n.say('بس غير.', 4.6);
+    said(n, 'طالبا بالصلاة والتضرعات.', 2.2);
+    said(n, 'بالصوم والنسوع بالرماد.', 1.5);
+    eq('a quote in two breaths after talk («بالصلاة والتضرعات» not taken for «والتضرعات بالصوم»): Daniel 9:3', n.cards.map(c => c.label), ['Daniel 9:3']);
+  }
+  {
+    const k = desk();
+    k.d.show({ book: JOHN, chapter: 4, verse: 3 }, 'card');
+    k.say('خبزنا كفافنا. أعطينا اليوم واغفر لنا ذنوبنا كما نغفر نحن أيضًا للمذنبين إلينا. ولا تدخلنا في تجربة. لكن نجينا من الشرير في المسيح يسوع ربنا. لأن لك الملك والقوة والمجد من الآن وإلى الأبد. نعمة ربنا يسوع المسيح. محبة الله الآب. شركة وعطية وموهبة الروح القدس تكون.');
+    k.say('معكم وتدوم فيكم من الآن وإلى أباد الدهور وكل شعب الرب قال. آمين. تحبوا ناخد الصورة الأول قبل ما ننصرف. ماشي؟ آمين.', 3);
+    eq('the Lord\'s Prayer from «خبزنا كفافنا», then the blessing: the screen stays as it was', k.labels(), ['John 4:3']);
+    eq('… cards for the prayer and the blessing only', k.cards.map(c => c.label + ':' + c.source).sort(), ['2 Corinthians 13:14:phrase', 'Matthew 6:9-13:phrase']);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;

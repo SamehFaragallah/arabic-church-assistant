@@ -1036,10 +1036,13 @@
   // words i, i+1 (and i+2) made soft as one word ([two, three]); without it the soft words are put together.
   // Returns {score, n (verse words matched), w0, w1 (span in the spoken words), v0, v1 (span in the verse), fresh, block,
   // blockW}.
-  const DI = [0, 0, 1, 2, 3, 1], DJ = [0, 0, 1, 1, 1, 2];     // kinds of match 2..5: spoken words used, verse words used
+  // o.swaps: also two words next to each other said the other way round, «صارت دموعي لي خبزا» for «صارت لي دموعي خبزا»
+  // (Psalm 42:3, 5 Dec at church: three in a row only, no card), when one of the two is not a common word. The two words
+  // as written, not only near it: «بالصلاة والتضرعات» was taken for «والتضرعات بالصوم» (Daniel 9:3, 4 Dec replayed).
+  const DI = [0, 0, 1, 2, 3, 1, 2], DJ = [0, 0, 1, 1, 1, 2, 2];     // kinds of match 2..6: spoken words used, verse words used
   function alignWords(w, v, weight, newFrom, eq, o) {
     eq = eq || softEq;
-    const kinds = o && o.joins ? [2, 3, 4, 5] : [2], wj = o && o.wj, little = o && o.little;
+    const kinds = (o && o.joins ? [2, 3, 4, 5] : [2]).concat(o && o.swaps ? [6] : []), wj = o && o.wj, little = o && o.little;
     const real = x => (little && little.has(x) ? 0 : 1);     // (blockC: the stretch's words that are not little words)
     const W = w.length, V = v.length, N = (W + 1) * (V + 1);
     const dp = new Float64Array(N), cnt = new Int16Array(N), mv = new Uint8Array(N), hits = new Uint8Array(N);
@@ -1049,6 +1052,8 @@
     // words for one verse word; 5: one spoken word for two verse words)
     const hit = (i, j, k) => k === 2 ? eq(w[i - 1], v[j - 1])
       : k === 5 ? j >= 2 && w[i - 1].length >= 3 && eq(w[i - 1], v[j - 2] + v[j - 1])
+      : k === 6 ? i >= 2 && j >= 2 && w[i - 2] === v[j - 1] && w[i - 1] === v[j - 2] && v[j - 2] !== v[j - 1] &&
+        Math.max(weight(v[j - 2]), weight(v[j - 1])) >= 3
       : i >= k - 1 && v[j - 1].length >= 3 && !!joined(i - k + 1, k - 1) && eq(joined(i - k + 1, k - 1), v[j - 1]);
     for (let i = 1; i <= W; i++) {
       for (let j = 1; j <= V; j++) {
@@ -1057,7 +1062,7 @@
         for (const k of kinds) {
           if (!hit(i, j, k)) continue;
           hs |= 1 << k;
-          const pi = i - DI[k], pj = j - DJ[k], x = dp[at(pi, pj)] + weight(v[j - 1]) + (k === 5 ? weight(v[j - 2]) : 0);
+          const pi = i - DI[k], pj = j - DJ[k], x = dp[at(pi, pj)] + weight(v[j - 1]) + (k >= 5 ? weight(v[j - 2]) : 0);
           if (x > best) { best = x; c = cnt[at(pi, pj)] + DJ[k]; m = k; }
         }
         dp[at(i, j)] = best; cnt[at(i, j)] = c; mv[at(i, j)] = m; hits[at(i, j)] = hs;
@@ -1096,7 +1101,7 @@
               if (c2 > pc || (c2 === pc && CW[at(a, b)] > pw)) { pc = c2; pw = CW[at(a, b)]; pcc = CC[at(a, b)]; }
             }
           }
-          const c = pc + DJ[k], cw = pw + weight(v[j - 1]) + (k === 5 ? weight(v[j - 2]) : 0), cc = pcc + real(v[j - 1]) + (k === 5 ? real(v[j - 2]) : 0);
+          const c = pc + DJ[k], cw = pw + weight(v[j - 1]) + (k >= 5 ? weight(v[j - 2]) : 0), cc = pcc + real(v[j - 1]) + (k >= 5 ? real(v[j - 2]) : 0);
           if (c > bc || (c === bc && cw > bw)) { bc = c; bw = cw; bcc = cc; }
         }
         C[at(i, j)] = bc; CW[at(i, j)] = bw; CC[at(i, j)] = bcc;
@@ -1180,7 +1185,15 @@
       const found = [];
       for (const [id] of cands) {
         const v = this.toks[id];
-        const a = alignWords(w, v, weight, newFrom, quoteEq, { joins: true, wj, little: this.little });
+        // (brought in as a quote, «زي ما بيقول الكتاب …», «الرب قال كده …», «لأنه مكتوب …»: the 6 words before it)
+        const brought = x => this.tokenize === qtokens && words.slice(Math.max(0, x - 6), x).some(y => QUOTE_INTRO.test(y));
+        let a = alignWords(w, v, weight, newFrom, quoteEq, { joins: true, wj, little: this.little });
+        // two words said the other way round count only in a quote brought in as one («داود يقول … صارت دموعي لي خبزا»):
+        // in a prayer, «لأنك أنت السيد يا رب» put Psalm 71:5 («لأنك أنت رجائي يا سيدي الرب») on the screen (4 Dec replayed)
+        if (a.n && brought(a.w0)) {
+          const b = alignWords(w, v, weight, newFrom, quoteEq, { joins: true, wj, little: this.little, swaps: true });
+          if (b.score > a.score && brought(b.w0)) a = b;
+        }
         if (a.n < minWords || a.fresh < minFresh) continue;       // most of it must come from what was just said
         const dense = a.n / (a.w1 - a.w0 + 1);              // the spoken words that matched are close together
         const vdense = a.n / (a.v1 - a.v0 + 1);             // ... and so are the verse words they matched
@@ -1189,11 +1202,11 @@
         if (dense < this.minDense || vdense < 0.5 || !strong) continue;
         // (unless it was brought in as a quote, «زي ما بيقول الكتاب …», «الرب قال كده …», «لأنه مكتوب …»: then it is
         //  looked at as before. Most of the 5 Dec quotes were brought in so; the talk that made wrong cards was not.)
-        if (this.minBlockW && a.blockW < this.minBlockW && cover < 0.6 && !(o && o.minScore) &&
-            !(a.blockW >= 9 && words.slice(Math.max(0, a.w0 - 6), a.w0).some(x => QUOTE_INTRO.test(x)))) continue;
+        const intro = brought(a.w0);
+        if (this.minBlockW && a.blockW < this.minBlockW && cover < 0.6 && !(o && o.minScore) && !(a.blockW >= 9 && intro)) continue;
         const [cb, cc] = this.ids[id];
         const bonus = prefer && prefer.book === cb ? (prefer.chapter === cc ? 1.25 : 1.1) : 1;   // the chapter being preached
-        found.push({ id, score: a.score * bonus, n: a.n, cover, fresh: a.fresh, block: a.block, blockW: a.blockW, blockC: a.blockC, w0: a.w0 });
+        found.push({ id, score: a.score * bonus, n: a.n, cover, fresh: a.fresh, block: a.block, blockW: a.blockW, blockC: a.blockC, w0: a.w0, intro });
       }
       if (!found.length) return null;
       found.sort((x, y) => y.score - x.score);
@@ -1205,7 +1218,7 @@
       const alsoIn = found.slice(1).filter(r => r.score > best.score * 0.92).slice(0, 3)
         .map(r => ({ book: this.ids[r.id][0], chapter: this.ids[r.id][1], verse: this.ids[r.id][2] }));
       const [b, c, v] = this.ids[best.id];
-      return { book: b, chapter: c, verse: v, hits: best.n, fresh: best.fresh, weight: best.score, coverage: best.cover, block: best.block, blockW: best.blockW, blockC: best.blockC, w0: best.w0, fuzzy: true, alsoIn, ambiguous: alsoIn.length > 0 };
+      return { book: b, chapter: c, verse: v, hits: best.n, fresh: best.fresh, weight: best.score, coverage: best.cover, block: best.block, blockW: best.blockW, blockC: best.blockC, w0: best.w0, intro: best.intro, fuzzy: true, alsoIn, ambiguous: alsoIn.length > 0 };
     }
   }
   FuzzyQuoteIndex.prototype.minCand = 9;
@@ -1242,7 +1255,12 @@
     { text: 'المجد للآب والابن والروح القدس الآن وكل أوان وإلى دهر الداهرين آمين', action: 'ignore' },
     { text: 'in the name of the Father and of the Son and of the Holy Spirit', action: 'ignore' },
     { text: 'glory be to the Father and to the Son and to the Holy Spirit', action: 'ignore' },
-    { text: 'نعمة ربنا يسوع المسيح ومحبة الله وشركة الروح القدس مع جميعكم', action: 'card', ref: '2 Corinthians 13:14' },
+    // (with the words said here too, «محبة الله الآب، شركة وعطية وموهبة الروح القدس تكون …»: without them the rest of the
+    // blessing was left to be looked for as a quote, 5 Dec at church, and «وموهبة الروح القدس» is Hebrews 2:4's)
+    { text: 'نعمة ربنا يسوع المسيح ومحبة الله الآب وشركة وعطية وموهبة الروح القدس تكون مع جميعكم', action: 'card', ref: '2 Corinthians 13:14' },
+    // the blessing's end as it is said here (5 Dec at church: «… تكون معكم وتدوم فيكم من الآن وإلى أباد الدهور وكل شعب
+    // الرب قال آمين» made a card for Psalm 106:48, «… ويقول كل الشعب آمين», that only Hold kept off the screen)
+    { text: 'تكون معكم وتدوم فيكم من الآن وإلى أبد الدهور وكل شعب الرب قال آمين', action: 'ignore' },
     // The Lord's Prayer: a card for its passage, never on the screen by itself (29 Nov: "don't show it on the screen
     // because this can be distracting"). All of it, so that none of its words are taken for a quote of Matthew 6 while
     // it is being prayed (on 28 Nov «كما في السماء كذلك على الأرض» put 6:10 up, after the first words that were here).
@@ -1266,8 +1284,9 @@
           ref = typeof p.ref === 'string' ? parseQuery(p.ref, bible) : p.ref;
           if (!ref || ref.verse == null || (bible && !bible.valid(ref.book, ref.chapter, ref.verse))) continue;
         }
-        const head = toks.slice(0, 5);
-        this.items.push({ en, head, tail: toks.slice(5), need: Math.max(3, head.length - 1), action, ref, text: p.text });
+        const head = toks.slice(0, 5), at = new Map();
+        toks.forEach((t, k) => { if (k) at.set(t, (at.get(t) || []).concat(k)); });
+        this.items.push({ en, head, tail: toks.slice(5), all: toks, at, need: Math.max(3, head.length - 1), action, ref, text: p.text });
       }
     }
     // the words that count, each with its place in the list it came from
@@ -1316,6 +1335,26 @@
           hits.push(it);
           if (reach < it.tail.length) cont = { it, done: reach };          // (more of it may come in the next sentence)
           p = last;
+        }
+        // … or heard only from a later line on: five of its words in a row, as written, and then as much of the rest as
+        // was said. (5 Dec at church the Lord's Prayer said together was heard from «خبزنا كفافنا» on, the congregation's
+        // «أبانا الذي في السماوات …» lost in the voices: Matthew 6:11-13 made quote cards that only Hold kept down.)
+        for (let p = 0; p + 5 <= c.length; p++) {
+          if (!keep[c[p].i]) continue;
+          for (const st of it.at.get(c[p].w) || []) {
+            if (st + 5 > it.all.length) continue;
+            const a = alignWords(c.slice(p, p + 7).map(x => x.w), it.all.slice(st, st + 5), one);
+            if (a.n < 5 || a.w0 !== 0) continue;
+            let last = p + a.w1, reach = st + 5;
+            const rest = c.slice(last + 1, last + 1 + it.all.length - reach + 2);
+            const b = rest.length && reach < it.all.length ? alignWords(rest.map(x => x.w), it.all.slice(reach), one) : null;
+            if (b && b.n && b.w0 <= 1 && b.n / (b.w1 - b.w0 + 1) >= 0.6) { last += 1 + b.w1; reach += b.v1 + 1; }
+            for (let k = c[p].i; k <= c[last].i; k++) keep[k] = false;
+            hits.push(it);
+            if (reach < it.all.length) cont = { it, done: Math.max(0, reach - it.head.length) };
+            p = last;
+            break;
+          }
         }
       }
       return { keep, hits, cont };
@@ -1549,7 +1588,7 @@
       // two different («الرب راعي فلا يعوزني شيئا»: «شيء»). That fuller match is kept beside the first one (match.more).
       if (q && !q.fuzzy && q.hits < 4 && fuzzy) {
         const f = fuzzy.query(words, newFrom, prefer);
-        if (f && f.book === q.book && f.chapter === q.chapter && f.verse === q.verse && f.hits >= 5) q.more = { hits: f.hits, coverage: f.coverage, fresh: f.fresh, block: f.block, blockW: f.blockW, one: !(f.alsoIn && f.alsoIn.length) };
+        if (f && f.book === q.book && f.chapter === q.chapter && f.verse === q.verse && f.hits >= 5) q.more = { hits: f.hits, coverage: f.coverage, fresh: f.fresh, block: f.block, blockW: f.blockW, intro: f.intro, one: !(f.alsoIn && f.alsoIn.length) };
       }
       // A short verse said whole, word for word, here or across a pause («بكى يسوع», «صلوا بلا انقطاع», «طوبى للحزانى
       // لأنهم يتعزون»): two to four words are too few for the rules above, which count runs of three (29 Nov: "it does
@@ -1605,7 +1644,7 @@
       if (!c) return again ? SEEN : null;
       if (again) c.again = true;
       if (again && grown) c.grown = true;
-      c.match = { hits: q.hits, coverage: q.coverage, fuzzy: !!q.fuzzy, fresh: q.fresh, weight: q.weight, block: q.block, blockW: q.blockW, blockC: q.blockC, whole: !!q.whole };
+      c.match = { hits: q.hits, coverage: q.coverage, fuzzy: !!q.fuzzy, fresh: q.fresh, weight: q.weight, block: q.block, blockW: q.blockW, blockC: q.blockC, whole: !!q.whole, intro: !!q.intro };
       if (q.more) c.match.more = q.more;
       this.context = ctx;                      // quoted words do not decide what a later «عدد ٩» means: the last reference, or the verse on screen, does
       c.alsoIn = (q.alsoIn || []).map(r => Object.assign({}, r, { label: refLabel(r), labelEn: refLabel(r, { lang: 'en' }) }));
@@ -3510,6 +3549,13 @@
       // ابنه الوحيد» and «البادي كانت كلمه كلمه كانت عند الله» only made cards, at five words of a long verse; the
       // sermon's chance likenesses that made cards (2 Chronicles 7:8, Titus 3:14, Mark 14:18) have two or three in a row.)
       const stretch = x => (x.block || 0) >= 5 && (x.blockW || 0) >= BW && (x.fresh || 0) >= 4;
+      // … or, Arabic, brought in as a quote just before («بيقول لي أنت فتيلة مدخنة …», «يقول في سفر الأمثال: تضحك على
+      // الزمن الآتي», «لما أبوه قال له اذهب افتقد سلامة إخواتك»): four in a row are enough then (5 Dec at church these
+      // stayed cards, "not enough of its words were heard clearly").
+      const introduced = x => !!x.intro && (x.block || 0) >= 4 && (x.blockW || 0) >= BW && (x.fresh || 0) >= 4;
+      // … or a long stretch most of which was said a sentence before («قد رأيت دموعك. | ها أنا ذا أشفيك», 2 Kings 20:5
+      // on 5 Dec: nine in a row weighing 40, three of them just now, a card only)
+      const long = x => (x.block || 0) >= 7 && (x.blockW || 0) >= 2 * BW && (x.fresh || 0) >= 3;
       // … or a short verse said whole, word for word («بكى يسوع», «صلوا بلا انقطاع»), that no other verse has
       // English, with words heard differently: only in one stretch. Its little words ("what", "to", "he", "not") are in
       // talk and in verses alike, and three translations are looked in: six of them scattered over a sentence put John 12:50
@@ -3517,7 +3563,7 @@
       // replayed when English got its tolerant index). In order they still go up: "Forgot so love the world", six in a row.
       // … and at least three of the stretch's words real words, not "if", "by", "may" ("if by some means God may" put Romans
       // 11:14 up for a paraphrase of 2 Timothy 2:25; "for God so loved the world" has God, loved, world).
-      return !!m && (m.fuzzy ? (en ? stretch(m) && (m.blockC == null || m.blockC >= 3) : loose(m) || stretch(m)) && one
+      return !!m && (m.fuzzy ? (en ? stretch(m) && (m.blockC == null || m.blockC >= 3) : loose(m) || stretch(m) || introduced(m) || long(m)) && one
         : m.hits >= 4 || (one && (!!m.whole || (m.hits === 3 && (m.weight || 0) >= 2.4) || !!(m.more && m.more.one && (loose(m.more) || stretch(m.more))))));
     }
     // Do the words of the sentence being worked on begin this verse?
@@ -3787,6 +3833,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.21',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.22',
   };
 });
