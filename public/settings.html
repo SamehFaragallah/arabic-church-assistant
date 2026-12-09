@@ -9,67 +9,223 @@
 <script>VF_loadCss('ui');</script>
 <script src="i18n.js"></script>
 <style>
-  body { height: auto; min-height: 100%; }
-  .wrap { max-width: 1200px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; align-items: start; }
-  @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; } .side { position: static !important; max-height: none !important; overflow: visible !important; } }
-  .section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 18px; scroll-margin-top: 12px; }
-  .section > h2 { margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--line); font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
-  .row { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); align-items: start; }
-  .row:last-child { border-bottom: 0; }
-  @media (max-width: 640px) { .row { grid-template-columns: 1fr; gap: 8px; } }
-  .row > .k { font-weight: 500; }
-  .row > .k small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; margin-top: 2px; }
-  select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 240px; max-width: 100%; }
-  .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
-  .choice { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 12px; cursor: pointer; text-align: start; color: var(--text); }
-  .choice:hover { border-color: #3a4150; }
-  .choice.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
-  .choice b { display: block; font-weight: 600; }
-  .choice span { color: var(--muted); font-size: 12px; }
-  .font-sample { direction: rtl; font-size: 25px; line-height: 1.8; margin: 2px 0 4px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .seg { width: fit-content; display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex-wrap: wrap; }
-  .seg button { background: var(--panel-2); border: 0; border-inline-end: 1px solid var(--line); padding: 7px 14px; cursor: pointer; color: var(--text); }
-  .seg button:last-child { border-inline-end: 0; }
-  .seg button.on { background: var(--gold); color: #1a1408; font-weight: 600; }
-  #transition { display: grid; grid-template-columns: repeat(3, auto); }
-  #transition button { border-bottom: 1px solid var(--line); }
-  #transition button:nth-child(3n) { border-inline-end: 0; }
-  #transition button:nth-last-child(-n+3) { border-bottom: 0; }
-  #transitionSpeed { flex-wrap: wrap; }
-  #transitionSpeed input { width: 200px; }
-  #transitionMsVal { white-space: nowrap; min-width: 52px; }
-  .range { display: flex; align-items: center; gap: 12px; }
-  .range input { width: 240px; accent-color: var(--gold); }
-  .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
-  /* the right column scrolls by itself when it is taller than the window (1 Dec 2026: the Ideas and problems box could only be
-     reached by scrolling the whole page to its end); at its end the wheel goes on to scroll the page (2 Dec 2026) */
-  .side { position: sticky; top: 18px; max-height: calc(100vh - 36px); overflow-y: auto; }
-  .side > .section:last-child { margin-bottom: 0; }
-  .preview { aspect-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: repeating-conic-gradient(#222 0 25%, #2a2a2a 0 50%) 0 0 / 20px 20px; }
-  .preview iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
-  .saved { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-top: 10px; }
-  .saved .tick { color: var(--green); opacity: 0; transition: opacity .2s; }
-  .saved.show .tick { opacity: 1; }
+  /* Settings (8 Dec 2026, the design the user chose): the parts as tabs on the left, the settings in the middle, and the
+     preview, ideas and phones on the right. The middle and the right scroll by themselves; the tab of the part in view
+     lights up as it scrolls, and pressing a tab goes to its part. */
+  body { overflow: hidden; }
+  .setp { flex: 1; min-height: 0; display: flex; }
   .hidden { display: none !important; }
+  .nomatch { display: none !important; }
 
-  .mics { display: flex; flex-direction: column; gap: 6px; }
-  .mic { display: grid; grid-template-columns: 18px minmax(0, 1fr) 90px; gap: 10px; align-items: center; text-align: start; border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 9px 12px; cursor: pointer; color: var(--text); }
-  .mic:hover { border-color: #3a4150; }
-  .mic.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
-  .mic .radio { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); }
-  .mic.on .radio { border-color: var(--gold); background: radial-gradient(var(--gold) 0 3px, transparent 4px); }
-  .mic .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mic .meter { width: 90px; margin: 0; }
-  .statusbox { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 20px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; }
-  .pill .d { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  .pill.ok .d { background: var(--green); }
-  .pill.busy .d { background: var(--gold); animation: pulse .8s infinite; }
-  .pill.bad .d { background: var(--red); }
-  .plform { display: flex; gap: 8px; flex-wrap: wrap; }
-  .tsearch { width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--text); font: inherit; }
-  .tlist { margin-top: 8px; max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
-  /* each translation: the tick, its initials, and its name with where it comes from underneath (the name gets the room) */
+  /* ---- the tabs */
+  .rail { flex: none; width: 232px; padding: 18px 12px 14px; background: var(--bar); border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+  .rail-head { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; }
+  .logo { flex: none; width: 30px; height: 30px; border-radius: 7px; background: var(--gold); color: var(--on-gold); display: flex; align-items: center; justify-content: center; font: 600 17px var(--ar); }
+  .rail-head b { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .rail-head small { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+  .tab { position: relative; flex: none; display: flex; align-items: center; gap: 11px; width: 100%; height: 36px; margin: 0 0 2px; padding: 0 10px 0 12px; border: 0; border-radius: 7px;
+         background: transparent; color: var(--soft); font-size: 13.5px; font-weight: 500; text-align: start; cursor: pointer; }
+  .tab::before { content: ''; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 2px 2px 0; background: transparent; }
+  .tab:hover { background: rgba(255, 255, 255, .04); }
+  .tab .ic { width: 17px; height: 17px; color: var(--muted); }
+  .tab .tl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab small { flex: none; max-width: 84px; font-size: 12px; font-weight: 400; color: #7d838c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab.cur { background: var(--gold-soft); color: #f1d9a6; font-weight: 600; }
+  .tab.cur::before { background: var(--gold); }
+  .tab.cur .ic { color: var(--gold); }
+  .tab.gone { opacity: .4; }
+  .tab.found { color: #f1d9a6; box-shadow: inset 0 0 0 1px rgba(217, 178, 106, .55); }
+  .rail-h { flex: none; margin: 12px 6px 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #7d838c; }
+  .rail-foot { flex: none; margin-top: auto; padding: 12px 6px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .rail-foot .btn { width: 100%; }
+  .saves { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .saves i { flex: none; width: 7px; height: 7px; border-radius: 4px; background: var(--green); }
+
+  /* ---- the settings */
+  .mcol { flex: 1; min-width: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2e3238 transparent; }
+  .mwrap { max-width: 900px; margin: 0 auto; padding: 22px 30px 48px; display: flex; flex-direction: column; gap: 40px; }
+  .sfind { display: flex; flex-direction: column; gap: 10px; margin-bottom: -12px; }
+  .sfind-row { display: flex; align-items: center; gap: 10px; }
+  .sbox { flex: 1; min-width: 0; height: 36px; padding: 0 10px 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bar); display: flex; align-items: center; gap: 9px; cursor: text; }
+  .sbox:focus-within { border-color: var(--gold); }
+  .sbox .ic { color: #8a9099; stroke-width: 2; }
+  .sbox input { flex: 1; min-width: 0; height: 32px; padding: 0 !important; border: 0 !important; background: transparent !important; font-size: 13.5px; }
+  .sbtn { flex: none; height: 36px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel-2); font-size: 13px; font-weight: 500; cursor: pointer; }
+  .sbtn:hover { background: var(--hover); }
+  #noFind { margin: 0 2px; font-size: 13px; color: var(--muted); }
+  .sfind .banner { margin: 0; }
+
+  .sec { display: flex; flex-direction: column; gap: 16px; }
+  .sec-head { display: flex; align-items: center; gap: 12px; }
+  .tile { flex: none; width: 34px; height: 34px; border-radius: 9px; background: var(--gold-soft); color: var(--gold); display: flex; align-items: center; justify-content: center; }
+  .tile .ic { width: 18px; height: 18px; }
+  .sec-head .tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sec-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .sub { font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+  .fold { flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .fold:hover { background: var(--panel-2); color: var(--text); }
+  .fold .ic { width: 14px; height: 14px; stroke-width: 2; transition: transform .15s; }
+  .sec.folded .fold .ic { transform: rotate(-90deg); }
+  .sec.folded > .sbody { display: none; }
+  .sec.searching > .sbody { display: flex; }
+  .sec.searching .fold { visibility: hidden; }
+  .sbody { display: flex; flex-direction: column; gap: 18px; }
+
+  .grp { display: flex; flex-direction: column; gap: 8px; }
+  .grp > h3 { margin: 0; padding: 0 2px; font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: #848a93; }
+  html[data-ui="ar"] .grp > h3, html[data-ui="ar"] .rail-h, html[data-ui="ar"] .mhead { letter-spacing: 0; }
+  .gnote { margin: 0 2px 2px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .gnote:empty { display: none; }
+  .gnote b { color: var(--soft); font-weight: 600; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  /* one line between the rows; the first row's line is under the card's edge (so a hidden row leaves no double line) */
+  .card .row, .card .mic { border-top: 1px solid #202227; margin-top: -1px; }
+
+  .row { display: flex; align-items: center; gap: 18px; padding: 14px 16px; }
+  label.row { cursor: pointer; }
+  .row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+  .row.wrap { flex-wrap: wrap; row-gap: 10px; }
+  .row.wrap > .k { flex: 1 1 240px; }
+  .row.sub { padding: 12px 16px 12px 44px; background: #121316; }
+  .row.rdim { opacity: .45; }
+  .k { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .l { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 500; line-height: 1.35; }
+  .d { display: block; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+  .d:empty { display: none; }
+  .d b { color: var(--soft); font-weight: 600; }
+  .ok { color: var(--green); } .bad { color: var(--red-text); }
+  .tag { padding: 2px 8px; border-radius: 10px; background: rgba(217, 178, 106, .14); color: var(--gold); font-size: 11px; font-weight: 500; line-height: 1.5; }
+  .tag.warn { background: rgba(224, 137, 107, .13); color: var(--coral); }
+  .tag.good { background: rgba(63, 178, 127, .13); color: var(--green); }
+  .bts { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
+  .setp .btn { border-radius: 7px; background: var(--panel-2); }
+  .setp .btn:hover { background: var(--hover); }
+  .setp .btn-primary { background: var(--gold); color: var(--on-gold); }
+  .setp .btn-primary:hover { background: #e3bf7c; }
+  .setp .btn-ghost { background: transparent; }
+  .setp .btn-danger { background: transparent; }
+  .setp .btn-gold { background: transparent; border-color: var(--gold); color: var(--gold); font-weight: 600; }
+  .setp .btn-gold:hover { background: var(--gold-soft); }
+  .btn .ic { width: 14px; height: 14px; }
+
+  /* a switch */
+  .sw { flex: none; position: relative; width: 40px; height: 22px; }
+  .sw input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+  .sw i { position: absolute; inset: 0; border-radius: 11px; background: #33373e; transition: background .15s; pointer-events: none; }
+  .sw i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px; background: #9aa0a9; box-shadow: 0 1px 2px rgba(0, 0, 0, .35); transition: left .15s, background .15s; }
+  .sw input:checked + i { background: var(--gold); }
+  .sw input:checked + i::after { left: 21px; background: var(--on-gold); }
+  .sw input:focus-visible + i { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .sw input:disabled + i { opacity: .5; }
+  /* one of a few */
+  .seg { flex: none; display: inline-flex; flex-wrap: wrap; gap: 2px; width: fit-content; padding: 3px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); }
+  .seg button { padding: 5px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { background: rgba(217, 178, 106, .16); color: var(--gold); font-weight: 600; }
+  .row.stack > .seg { align-self: flex-start; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { padding: 6px 14px; border: 1px solid var(--line-2); border-radius: 16px; background: transparent; color: var(--soft); font-size: 13px; font-weight: 500; cursor: pointer; }
+  .chips button:hover { color: var(--text); }
+  .chips button.on { border-color: var(--gold); background: rgba(217, 178, 106, .16); color: var(--gold); font-weight: 600; }
+  .swatches { flex: none; display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatches button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .swatches .swc { width: 48px; height: 32px; border-radius: 7px; border: 2px solid var(--line-2); }
+  .swatches .swt { background: repeating-conic-gradient(#3a3d42 0 25%, #26292d 0 50%) 0 0 / 10px 10px; }
+  .swatches .swn { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .swatches button.on .swc { border-color: var(--gold); }
+  .swatches button.on .swn { color: var(--gold); }
+  /* a slider, with its value */
+  .rng { flex: none; display: flex; align-items: center; gap: 14px; }
+  .rng input[type=range] { -webkit-appearance: none; appearance: none; width: 150px; height: 16px; margin: 0; background: transparent; cursor: pointer; }
+  .rng input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(var(--gold), var(--gold)) 0 0 / var(--fill, 50%) 100% no-repeat, #2e3238; }
+  .rng input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #e8eaed; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+  .rng input[type=range]:focus-visible { outline: none; }
+  .rng input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(217, 178, 106, .5); }
+  .rng input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #2e3238; }
+  .rng input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--gold); }
+  .rng input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #e8eaed; }
+  .rng .v { min-width: 50px; font-size: 13px; color: var(--soft); text-align: right; white-space: nowrap; }
+  .row select { flex: none; width: 260px; max-width: 100%; height: 34px; padding: 0 10px; border-radius: 7px; font-size: 13px; }
+  .stepper { flex: none; display: flex; align-items: center; gap: 10px; }
+  .stepper .sbx { display: inline-flex; align-items: center; height: 32px; border: 1px solid var(--line-2); border-radius: 7px; background: #0f1012; overflow: hidden; }
+  .stepper button { width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--soft); font-size: 16px; cursor: pointer; }
+  .stepper button:hover { background: var(--hover); }
+  .stepper input { width: 34px; padding: 0 !important; border: 0 !important; background: transparent !important; text-align: center; font-size: 13px; font-weight: 600; -moz-appearance: textfield; appearance: textfield; }
+  .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .stepper .u { font-size: 13px; color: var(--muted); }
+
+  /* the speech engine */
+  .stat { display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 16px; flex-wrap: wrap; }
+  .stdot { flex: none; width: 32px; height: 32px; border-radius: 16px; background: rgba(154, 160, 169, .12); display: flex; align-items: center; justify-content: center; }
+  .stdot::after { content: ''; width: 9px; height: 9px; border-radius: 5px; background: var(--muted); box-shadow: 0 0 0 4px rgba(154, 160, 169, .18); }
+  .stdot.ok { background: rgba(63, 178, 127, .12); } .stdot.ok::after { background: var(--green); box-shadow: 0 0 0 4px rgba(63, 178, 127, .2); }
+  .stdot.busy { background: var(--gold-soft); } .stdot.busy::after { background: var(--gold); box-shadow: 0 0 0 4px rgba(217, 178, 106, .2); animation: pulse .8s infinite; }
+  .stdot.bad { background: var(--red-soft); } .stdot.bad::after { background: var(--red); box-shadow: 0 0 0 4px rgba(229, 72, 77, .2); }
+  .stt { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .stt b { font-size: 14px; font-weight: 600; }
+  .stt #engDetail { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stmsg { padding: 0 16px 12px 62px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .stmsg:empty { display: none; }
+  .stlog { padding: 0 14px 14px; }
+  pre.log { background: #0b0c10; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 260px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #c9c6bf; white-space: pre-wrap; margin: 0; direction: ltr; text-align: left; unicode-bidi: plaintext; }
+  .engines { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .eng { display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px 14px 15px; border: 1px solid #2a2d33; border-radius: 10px; background: var(--panel); color: var(--text); text-align: start; cursor: pointer; }
+  .eng:hover { border-color: #3a3e45; }
+  .eng.on { border-color: var(--gold); background: rgba(217, 178, 106, .07); }
+  .eng.on .tile { background: var(--gold); color: var(--on-gold); }
+  .eng .tile .ic { width: 17px; height: 17px; }
+  .eb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .en { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .en b { font-size: 14px; font-weight: 600; }
+  .badge { padding: 2px 8px; border-radius: 10px; background: rgba(217, 178, 106, .16); color: var(--gold); font-size: 11px; font-weight: 600; }
+  .ed { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .et { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+  .et span { padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); font-size: 11px; color: var(--soft); }
+  .eng .radio { flex: none; width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid #4a4f57; display: flex; align-items: center; justify-content: center; }
+  .eng .radio .ic { width: 11px; height: 11px; stroke: var(--on-gold); stroke-width: 3; opacity: 0; }
+  .eng.on .radio { border-color: var(--gold); background: var(--gold); }
+  .eng.on .radio .ic { opacity: 1; }
+  .snote { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 10px; background: var(--gold-soft); border: 1px solid var(--gold-line); }
+  .snote .sdot { flex: none; width: 32px; height: 32px; border-radius: 16px; background: var(--gold); color: var(--on-gold); display: flex; align-items: center; justify-content: center; }
+  .snote .sbd { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .snote p { margin: 0; font-size: 13.5px; line-height: 1.6; }
+  .snote p b { color: var(--gold); font-weight: 600; }
+  .snote .btn { background: var(--panel); }
+  /* what to listen to, each with its level */
+  .mhead { padding: 10px 16px 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #7d838c; }
+  .mics + .mhead { border-top: 1px solid #202227; margin-top: 0; }
+  .mhead + .mics > .mic:first-child { border-top-color: transparent; }
+  .mics { display: flex; flex-direction: column; }
+  .mic { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; border: 0; background: transparent; color: var(--text); text-align: start; cursor: pointer; font-size: 13.5px; }
+  .mic:hover { background: rgba(255, 255, 255, .025); }
+  .mic .radio { flex: none; width: 18px; height: 18px; border-radius: 9px; border: 1.5px solid #4a4f57; display: flex; align-items: center; justify-content: center; }
+  .mic.on .radio { border-color: var(--gold); }
+  .mic.on .radio::after { content: ''; width: 8px; height: 8px; border-radius: 4px; background: var(--gold); }
+  .mic .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .mic .meter { flex: none; display: flex; align-items: flex-end; gap: 3px; width: auto; height: 18px; border: 0; border-radius: 0; background: none; overflow: visible; }
+  .mic .meter i { width: 4px; border-radius: 1px; background: #2e3238; }
+  .mic .meter i:nth-child(1) { height: 4px; } .mic .meter i:nth-child(2) { height: 6px; } .mic .meter i:nth-child(3) { height: 8px; } .mic .meter i:nth-child(4) { height: 10px; }
+  .mic .meter i:nth-child(5) { height: 12px; } .mic .meter i:nth-child(6) { height: 14px; } .mic .meter i:nth-child(7) { height: 16px; } .mic .meter i:nth-child(8) { height: 18px; }
+  .mic .meter i.l { background: #8a9099; } .mic .meter i.v { background: var(--green); }
+  /* keys */
+  .keyctl { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .keysaved, .keyform { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .keyform input { width: 210px; height: 34px; border-radius: 7px; }
+  .okchip { height: 28px; padding: 0 10px; border-radius: 14px; background: rgba(63, 178, 127, .12); color: var(--green); display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .okchip .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+  .keyhint { color: var(--muted); font-size: 12px; }
+  /* English on screen: the chosen one, and the list to pick from */
+  .rline { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .rline > .k { flex: 1 1 240px; }
+  .selbox { flex: none; width: 280px; max-width: 100%; height: 34px; padding: 0 10px 0 12px; border: 1px solid var(--line-2); border-radius: 7px; background: #0f1012; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text); text-align: start; cursor: pointer; }
+  .selbox span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .selbox .ic { width: 14px; height: 14px; stroke-width: 2; color: var(--muted); transition: transform .15s; }
+  .selbox[aria-expanded="true"] { border-color: var(--gold); }
+  .selbox[aria-expanded="true"] .ic { transform: rotate(180deg); }
+  #enPanel { display: flex; flex-direction: column; gap: 8px; }
+  #enPanel[hidden] { display: none; }
+  .tsearch { width: 100%; height: 34px; border-radius: 7px; }
+  .tlist { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: #0f1012; }
   .trow { display: grid; grid-template-columns: 16px 74px minmax(0, 1fr); column-gap: 8px; row-gap: 1px; align-items: center; width: 100%; padding: 7px 12px;
           background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); text-align: start; cursor: pointer; font: inherit; }
   .trow .tick, .trow b { grid-row: 1 / span 2; }
@@ -83,544 +239,570 @@
   .trow .twhere { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .trow .twhere.need { color: var(--gold); }
   .tempty { padding: 12px; color: var(--muted); font-size: 12px; }
-  .keybox { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
-  .ok { color: var(--green); } .bad { color: var(--red); }
-  .keysaved { align-items: center; } .keysaved > span { flex: 1; min-width: 200px; }
-  .keyhint { color: var(--muted); font-size: 12px; margin-inline-start: 4px; }
-  .plform input { flex: 1; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0; }
-  .pllist { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-  .plrow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); font-size: 13px; }
-  .plrow { flex-wrap: wrap; }
-  .plrow b { font-weight: 500; flex: 1 1 220px; line-height: 1.5; }
-  .plrow .n { color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .plrow .err { color: var(--red); font-size: 12px; }
-  pre.log { background: #0b0c10; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 260px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #c9c6bf; white-space: pre-wrap; margin: 8px 0 0; direction: ltr; text-align: left; unicode-bidi: plaintext; }
-  .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .phrase-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .phrase { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .phrase input, .phrase select, #recordKeepWeeks { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; color: inherit; font: inherit; min-width: 0; }
-  .phrase .ph-text { flex: 3 1 260px; }
+  /* the Arabic fonts, each with a sample */
+  .fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+  .choice { border: 1px solid #2a2d33; background: #0f1012; border-radius: 9px; padding: 10px 12px; cursor: pointer; text-align: start; color: var(--text); }
+  .choice:hover { border-color: #3a3e45; }
+  .choice.on { border-color: var(--gold); background: rgba(217, 178, 106, .07); }
+  .choice b { display: block; font-weight: 600; font-size: 13px; }
+  .choice span { color: var(--muted); font-size: 11.5px; }
+  .font-sample { direction: rtl; font-size: 22px; line-height: 1.75; margin: 2px 0 2px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* set prayers */
+  .row.phrase { gap: 8px; padding: 10px 16px; flex-wrap: wrap; }
+  .phrase input, .phrase select { height: 34px; border-radius: 7px; }
+  .phrase .ph-text { flex: 3 1 220px; font: 500 16px var(--ar); }
   .phrase .ph-ref { flex: 1 1 130px; }
   .phrase.off .ph-text { opacity: .5; text-decoration: line-through; }
-</style>
-<style>
-  .inputs { display: flex; flex-direction: column; gap: 6px; }
-  .inputs h4 { margin: 8px 0 2px; font: 600 12px var(--ui); color: var(--muted); letter-spacing: .4px; }
-  .mic .meter-fill.voice { background: linear-gradient(90deg, #2f8f5f, var(--green)); }
-  .pinbox { font: 600 28px/1 ui-monospace, Consolas, monospace; letter-spacing: 6px; color: var(--gold); }
-  .urls { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-  .tunnel { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-  .qrbox { display: flex; gap: 16px; align-items: flex-start; margin-top: 12px; flex-wrap: wrap; }
-  .qrbox .qr { width: 196px; height: 196px; background: #fff; border-radius: 8px; padding: 4px; flex: none; }
-  .qrbox .qr svg { width: 100%; height: 100%; display: block; }
-  .qr-side { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 8px; }
-  .qr-side code { word-break: break-all; font-size: 12px; }
-  .urls code { font-size: 13px; padding: 4px 8px; user-select: all; }
-  /* search the settings, and fold a section by its title (all open when the page opens) */
-  .sfind { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 0 0 12px; background: var(--bg); }
-  .sfind input { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; color: var(--text); font: inherit; }
-  .nofind { margin: 0 0 14px; }
-  .section > h2 > .fold { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 100%; cursor: pointer; }
-  .section > h2 > .fold:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 3px; }
-  .section > h2 .chev { width: 14px; height: 14px; transition: transform .15s; flex: none; }
-  .section.folded > h2 .chev { transform: rotate(-90deg); }
-  .section.folded > h2 { border-bottom: 0; }
-  .section.folded > .sbody { display: none; }
-  .section.searching > .sbody { display: block; }
-  .section.searching > h2 { border-bottom: 1px solid var(--line); }
-  .section.searching > h2 .chev { visibility: hidden; }
-  .row.nomatch, .section.nomatch { display: none !important; }
-  /* ideas and problems, to the developer */
-  .fb textarea, .fb input[type=email] { display: block; width: 100%; box-sizing: border-box; margin-top: 10px; background: var(--panel-2); border: 1px solid var(--line);
-    border-radius: 8px; padding: 8px 10px; color: var(--text); font: inherit; resize: vertical; }
+  .plrow .err { color: var(--red-text); }
+  /* about */
+  .about .logo { width: 34px; height: 34px; border-radius: 9px; font-size: 18px; }
+  .alink { flex: none; font-size: 13px; font-weight: 600; text-decoration: none; }
+
+  /* ---- the right side */
+  .side { flex: none; width: 396px; overflow-y: auto; background: #101114; border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: #2e3238 transparent; }
+  .swrap { padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 34px; }
+  .ss { display: flex; flex-direction: column; gap: 12px; }
+  .ss-head { display: flex; align-items: center; gap: 10px; }
+  .ss-head .tile { width: 30px; height: 30px; border-radius: 8px; }
+  .ss-head .tile .ic { width: 16px; height: 16px; }
+  .ss-head h2 { margin: 0; font-size: 15.5px; font-weight: 600; }
+  .live { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .live i { width: 7px; height: 7px; border-radius: 4px; background: var(--green); }
+  .pcard { padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; transition: border-color .25s; }
+  .pcard.lit { border-color: rgba(217, 178, 106, .6); }
+  .preview { aspect-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 6px; background: repeating-conic-gradient(#222 0 25%, #2a2a2a 0 50%) 0 0 / 20px 20px; }
+  .preview iframe { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .saved { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 12.5px; color: var(--muted); }
+  .saved .tick { color: var(--green); font-weight: 500; opacity: 0; transition: opacity .2s; }
+  .saved.show .tick { opacity: 1; }
+  .scard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; transition: box-shadow .3s; }
+  .spad { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .sline { border-top: 1px solid #202227; }
+  .sd { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .sd:empty { display: none; }
+  .sd.sm { font-size: 12px; color: #848a93; }
+  .sfield { display: flex; flex-direction: column; gap: 6px; }
+  .sfield b, .lhead b { font-size: 13px; font-weight: 500; }
+  .pinrow { display: flex; align-items: center; gap: 10px; }
+  .pinrow b { flex: 1; font-size: 13px; font-weight: 500; }
+  .pinbox { flex: none; height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 7px; background: #0f1012; display: inline-flex; align-items: center; font: 600 15px ui-monospace, Consolas, monospace; letter-spacing: .3em; color: var(--gold); }
+  .urls { display: flex; flex-direction: column; gap: 4px; }
+  .urls code, .urlrow code, #tunnelUrl { display: block; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: #0f1012; line-height: 30px;
+    font: 12px/30px 'Cascadia Mono', Consolas, ui-monospace, monospace; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; direction: ltr; text-align: left; }
+  .srow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; }
+  .srow .l { font-size: 13.5px; }
+  .srow .d { font-size: 12px; }
+  .spx { padding: 0 14px 12px; }
+  .qrrow { display: flex; align-items: center; gap: 14px; padding: 14px; }
+  .qrrow.sline { background: #121316; }
+  .qr { flex: none; padding: 6px; border-radius: 8px; background: #fff; line-height: 0; }
+  .qr svg { width: 76px; height: 76px; display: block; }
+  .qside { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .qside b { font-size: 13.5px; font-weight: 600; }
+  .lhead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+  .urlrow { display: flex; gap: 8px; }
+  .urlrow code { flex: 1; min-width: 0; }
+  .langs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .langs span { padding: 3px 10px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel-2); color: var(--soft); font-size: 12px; }
+  .langs .more { color: var(--muted); }
+  .fb.flash .scard { box-shadow: 0 0 0 2px var(--gold); }
+  .fb form { display: flex; flex-direction: column; gap: 10px; }
+  .fb form .seg { align-self: flex-start; }
+  .fb textarea, .fb input[type=email] { display: block; width: 100%; border-radius: 8px; padding: 9px 12px; font-size: 13px; line-height: 1.5; }
+  .fb textarea { resize: vertical; min-height: 88px; }
+  .fbfoot { display: flex; align-items: center; gap: 8px; }
+  .fbfoot .sd { flex: 1; font-size: 12px; }
+
+  /* a narrow window: one column that scrolls as a page */
+  @media (max-width: 1180px) { .side { width: 350px; } .rail { width: 206px; } }
+  @media (max-width: 940px) {
+    body { overflow: auto; }
+    .setp { display: block; }
+    .rail { width: auto; flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+    .rail .tabs, .rail-h, .saves { display: none; }
+    .rail-head { padding: 0; }
+    .rail-foot { margin: 0 0 0 auto; padding: 0; border: 0; }
+    .mcol, .side { overflow: visible; width: auto; }
+    .side { border-left: 0; border-top: 1px solid var(--line); }
+    .mwrap { padding: 18px 16px 32px; }
+  }
 </style>
 </head>
 <body>
-<header class="bar">
-  <div class="brand">
-    <span class="brand-mark">✦</span>
-    <div class="brand-text">
-      <div class="brand-title">Settings</div>
-      <div class="brand-sub">Changes save by themselves</div>
+<div class="setp">
+  <nav class="rail" aria-label="Settings sections">
+    <div class="rail-head"><span class="logo" data-no-i18n>ع</span><span><b>Settings</b><small>Arabic Church Assistant</small></span></div>
+    <div class="tabs" id="navM"></div>
+    <div class="rail-h">On the right</div>
+    <div class="tabs" id="navS"></div>
+    <div class="rail-foot">
+      <a class="btn" href="/" id="backBtn">← Back to the console</a>
+      <div class="saves"><i></i>Changes save by themselves</div>
     </div>
-  </div>
-  <div class="bar-controls"><a class="btn" href="/" id="backBtn">← Back to the console</a></div>
-</header>
-<div id="banner" class="banner" hidden></div>
+  </nav>
 
-<div class="wrap">
-  <main>
-    <div class="sfind">
-      <input id="setSearch" type="search" autocomplete="off" placeholder="Search settings" aria-label="Search settings">
-      <button class="btn btn-small btn-ghost" id="foldAll" type="button">Fold all</button>
-    </div>
-    <div class="note nofind" id="noFind" hidden></div>
-
-    <section class="section" id="language">
-      <h2 data-no-i18n>Language · اللغة</h2>
-      <div class="row">
-        <div class="k">Menus and help</div>
-        <div>
-          <div class="seg" id="uiLang" data-no-i18n>
-            <button type="button" data-v="en" lang="en">English</button><button type="button" data-v="ar" lang="ar">عربي</button>
-          </div>
+  <main class="mcol" id="mainCol" data-scroll="m">
+    <div class="mwrap">
+      <div class="sfind">
+        <div class="sfind-row">
+          <label class="sbox"><i data-ic="search"></i><input id="setSearch" type="search" autocomplete="off" placeholder="Search settings" aria-label="Search settings"></label>
+          <button class="sbtn" id="foldAll" type="button">Fold all</button>
         </div>
+        <p id="noFind" hidden></p>
+        <div id="banner" class="banner" hidden></div>
       </div>
-    </section>
 
-    <section class="section" id="engine">
-      <h2>Listening</h2>
-      <div class="row">
-        <div class="k">Speech engine</div>
-        <div>
-          <div class="statusbox">
-            <span class="pill" id="engPill"><span class="d"></span><span id="engState">…</span></span>
-            <span class="note" style="margin:0" id="engDetail"></span>
-          </div>
-          <div class="note" id="engMessage"></div>
-          <div class="btnrow">
-            <button class="btn btn-small" id="engRestart">Restart it</button>
-          </div>
-          <details style="margin-top:10px"><summary class="note" style="cursor:pointer;display:inline">Show its log</summary><pre class="log" id="engLog"></pre></details>
+      <section class="sec" id="language" data-sec="language">
+        <div class="sec-head"><span class="tile"><i data-ic="lang"></i></span><div class="tt"><h2 data-no-i18n>Language · اللغة</h2><span class="sub">The app’s menus and help, and the tutorial.</span></div><button type="button" class="fold" aria-expanded="true" aria-label="Fold" title="Fold"><i data-ic="chev"></i></button></div>
+        <div class="sbody">
+          <div class="grp"><div class="card">
+            <div class="row">
+              <div class="k"><div class="l">Menus and help</div><div class="d">The app’s menus, buttons and help.</div></div>
+              <div class="seg" id="uiLang" data-no-i18n><button type="button" data-v="en" lang="en">English</button><button type="button" data-v="ar" lang="ar">عربي</button></div>
+            </div>
+            <!-- with the language, at the top (user, 7 Dec 2026) -->
+            <div class="row" id="tutorialRow">
+              <div class="k"><div class="l">Tutorial</div><div class="d">What the app does and where to ask for help.</div></div>
+              <button class="btn btn-gold" id="tutorialShow" type="button">Show the tutorial again</button>
+            </div>
+          </div></div>
         </div>
-      </div>
-      <div class="row" id="speech">
-        <div class="k">Speech recognition</div>
-        <div>
-          <div class="choices" id="speechProvider">
-            <button class="choice" data-v="google"><b>Google</b><span>Free · online · needs Google Chrome</span></button>
-            <button class="choice" data-v="local"><b>On this PC</b><span>Free · offline · needs an NVIDIA card (6 GB), Intel Arc or a fast processor · 7 GB download</span></button>
-            <button class="choice" data-v="auto"><b>Automatic</b><span id="autoNote">This PC's model when it is installed and the graphics are good enough, otherwise Google</span></button>
-            <button class="choice" data-v="soniox"><b>Soniox</b><span>Paid, about $0.12 an hour · online · Arabic and English, also mixed</span></button>
+      </section>
+
+      <section class="sec" id="engine" data-sec="engine">
+        <div class="sec-head"><span class="tile"><i data-ic="mic"></i></span><div class="tt"><h2>Listening</h2><span class="sub">How the app hears the service.</span></div><button type="button" class="fold" aria-expanded="true" aria-label="Fold" title="Fold"><i data-ic="chev"></i></button></div>
+        <div class="sbody">
+          <div class="grp"><div class="card">
+            <div class="stat">
+              <span class="stdot" id="engPill"></span>
+              <div class="stt"><b><span>Speech engine</span>: <span id="engState">…</span></b><span id="engDetail"></span></div>
+              <div class="bts"><button class="btn" id="engRestart" type="button"><i data-ic="restart"></i>Restart it</button><button class="btn" id="engLogBtn" type="button" aria-expanded="false"><i data-ic="log"></i><span>Show its log</span></button></div>
+            </div>
+            <div class="stmsg" id="engMessage"></div>
+            <div class="stlog" id="engLogBox" hidden><pre class="log" id="engLog"></pre></div>
+          </div></div>
+
+          <div class="grp" id="speech">
+            <h3>Speech recognition</h3>
+            <div class="engines" id="speechProvider">
+              <button type="button" class="eng" data-v="google"><span class="tile"><i data-ic="globe"></i></span><span class="eb"><span class="en"><b>Google</b></span><span class="ed">Google’s speech recognition. Needs Google Chrome.</span><span class="et"><span>Free</span><span>Online</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
+              <button type="button" class="eng" data-v="local"><span class="tile"><i data-ic="chip"></i></span><span class="eb"><span class="en"><b>On this PC</b></span><span class="ed">Needs an NVIDIA card (6 GB), Intel Arc or a fast processor. A 7 GB download.</span><span class="et"><span>Free</span><span>Offline</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
+              <button type="button" class="eng" data-v="auto"><span class="tile"><i data-ic="auto"></i></span><span class="eb"><span class="en"><b>Automatic</b></span><span class="ed" id="autoNote">This PC's model when it is installed and the graphics are good enough, otherwise Google</span><span class="et"><span>Free</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
+              <button type="button" class="eng" data-v="soniox"><span class="tile"><i data-ic="wave"></i></span><span class="eb"><span class="en"><b>Soniox</b><span class="badge">Hears best</span></span><span class="ed">Arabic and English, also mixed.</span><span class="et"><span>About $0.12 an hour</span><span>Online</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
+            </div>
+            <!-- the welcome's Soniox note, here too (7 Dec 2026), with the button to its steps (the user: "offer this soniox setup in the settings page too") -->
+            <div class="snote" id="sonioxNote">
+              <span class="sdot"><i data-ic="mic"></i></span>
+              <div class="sbd"><p><b>Soniox hears much better than Google’s speech recognition</b>, and understands Arabic and English at once, but costs 12 cents an hour.</p>
+                <button type="button" class="btn btn-gold" id="sonioxHelp">Need help setting up Soniox? Press here<i data-ic="arrow"></i></button></div>
+            </div>
+            <p class="gnote">Google and Soniox need internet. If they stop answering, the model on this PC takes over when it is installed.</p>
           </div>
-          <div class="keybox" id="modelBox" hidden>
-            <div class="note" style="margin-top:0" id="modelText"></div>
-            <div id="modelTokenForm" hidden>
-              <div class="note">The model is free, but Hugging Face asks for a sign-in: 1. make an account at
-                <a href="https://huggingface.co/join" target="_blank" rel="noopener">huggingface.co</a>;
-                2. accept the terms on <a href="https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026" target="_blank" rel="noopener">the model's page</a>;
-                3. make a <i>Read</i> token at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> and paste it here.</div>
-              <div class="plform">
-                <input id="hfToken" type="password" autocomplete="off" placeholder="Hugging Face token">
-                <button class="btn btn-small" id="hfSave">Save and download</button>
+
+          <div class="grp" id="sttBox" hidden>
+            <h3>Soniox</h3>
+            <div class="card">
+              <div class="row wrap">
+                <div class="k"><div class="l">Soniox key</div><div class="d">It stays on this PC, and goes only to Soniox.</div><div class="d" id="sttHelp"></div></div>
+                <div class="keyctl">
+                  <span class="keysaved" id="sttSaved" hidden><span class="okchip"><i data-ic="check"></i>Saved on this PC</span><span class="keyhint" id="sttHint"></span><button class="btn" id="sttChange" type="button">Change key</button></span>
+                  <span class="keyform" id="sttForm"><input id="sttKey" type="password" autocomplete="off" placeholder="API key"><button class="btn btn-primary" id="sttSave" type="button">Save key</button></span>
+                </div>
+              </div>
+              <label class="row">
+                <span class="k"><span class="l">Tell it the Bible book names and hymn titles</span><span class="d">It hears them better. About a third of a cent each time listening starts.</span></span>
+                <span class="sw"><input type="checkbox" id="speechHints"><i></i></span>
+              </label>
+              <div class="row">
+                <div class="k"><div class="l">Need help with Soniox?</div><div class="d">The steps, with pictures of Soniox’s site.</div></div>
+                <button class="btn btn-gold" id="sonioxSteps" type="button">Open the steps</button>
               </div>
             </div>
-            <div class="btnrow">
-              <button class="btn btn-small" id="modelGo" hidden>Download it now</button>
-              <button class="btn btn-small btn-ghost" id="modelStop" hidden>Stop the download</button>
+            <p class="gnote" id="sttUsage"></p>
+          </div>
+
+          <div class="grp" id="modelGroup" hidden>
+            <h3>Speech model</h3>
+            <div class="card">
+              <div class="row stack" id="modelBox" hidden>
+                <div class="d" id="modelText"></div>
+                <div id="modelTokenForm" class="k" hidden>
+                  <div class="d">The model is free, but Hugging Face asks for a sign-in: 1. make an account at
+                    <a href="https://huggingface.co/join" target="_blank" rel="noopener">huggingface.co</a>;
+                    2. accept the terms on <a href="https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026" target="_blank" rel="noopener">the model's page</a>;
+                    3. make a <i>Read</i> token at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> and paste it here.</div>
+                  <span class="keyform"><input id="hfToken" type="password" autocomplete="off" placeholder="Hugging Face token"><button class="btn btn-primary" id="hfSave" type="button">Save and download</button></span>
+                </div>
+                <div class="bts"><button class="btn" id="modelGo" type="button" hidden>Download it now</button><button class="btn btn-ghost" id="modelStop" type="button" hidden>Stop the download</button></div>
+              </div>
+              <div class="row stack" id="deviceRow">
+                <div class="k"><div class="l">Run the speech model on</div><div class="d">Automatic: the graphics card when it can, else the processor. Changing it restarts the engine.</div></div>
+                <div class="seg" id="speechDevice"><button type="button" data-v="auto">Automatic</button><button type="button" data-v="cuda">Graphics card</button><button type="button" data-v="cpu">Processor</button></div>
+              </div>
             </div>
           </div>
-          <div class="keybox" id="sttBox" hidden>
-            <div class="note" style="margin-top:0" id="sttHelp"></div>
-            <div class="plform keysaved" id="sttSaved" hidden>
-              <span class="ok">✓ Key saved on this PC <span class="keyhint" id="sttHint"></span></span>
-              <button class="btn btn-small" id="sttChange">Change key</button>
+
+          <div class="grp">
+            <h3>Listen to</h3>
+            <p class="gnote">Speak and watch its bar move. Best: a feed from the sound desk. To test with a recording: the console's microphone menu → <b>Test with a recording or video…</b></p>
+            <div class="card">
+              <div class="mhead">Microphones</div>
+              <div class="mics" id="mics"></div>
+              <div class="mhead" id="speakersTitle">This PC's sound — a video, Zoom, a stream</div>
+              <div class="mics" id="speakers"></div>
             </div>
-            <div class="plform" id="sttForm">
-              <input id="sttKey" type="password" autocomplete="off" placeholder="API key">
-              <button class="btn btn-small" id="sttSave">Save key</button>
+          </div>
+
+          <div class="grp">
+            <h3>Language and timing</h3>
+            <div class="card">
+              <div class="row stack">
+                <div class="k"><div class="l">Language</div><div class="d">Arabic + English catches English quotes without switching.</div></div>
+                <div class="seg" id="listenLang"><button type="button" data-v="auto">Arabic + English</button><button type="button" data-v="ar">Arabic only</button><button type="button" data-v="en">English only</button></div>
+              </div>
+              <div class="row wrap">
+                <div class="k"><div class="l">End of a sentence</div><div class="d">Shorter: verses appear sooner. Longer: fewer sentences cut by a breath.</div></div>
+                <div class="rng"><input type="range" id="pause" min="0.3" max="1.2" step="0.05" aria-label="End of a sentence"><span class="v" id="pauseVal"></span></div>
+              </div>
+              <div class="row wrap">
+                <div class="k"><div class="l">Voice sensitivity</div><div class="d">Higher if quiet speech is missed; lower if music is taken for speech.</div></div>
+                <div class="rng"><input type="range" id="sensitivity" min="0.2" max="0.8" step="0.05" aria-label="Voice sensitivity"><span class="v" id="sensitivityVal"></span></div>
+              </div>
+              <label class="row">
+                <span class="k"><span class="l">Microphone volume</span><span class="d">Make a quiet microphone louder, for listening and for the recording.</span></span>
+                <span class="sw"><input type="checkbox" id="autoGain"><i></i></span>
+              </label>
             </div>
-            <label class="toggle" style="margin-top:10px"><input type="checkbox" id="speechHints"><span class="track"><span class="thumb"></span></span><span>Tell it the Bible book names and hymn titles</span></label>
-            <div class="note">About a third of a cent each time listening starts.</div>
-            <div class="note" id="sttUsage"></div>
           </div>
-          <div class="note">Google and Soniox need internet. If they stop answering, the model on this PC takes over when it is installed.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Listen to<small>Speak and watch its bar move</small></div>
-        <div>
-          <div class="inputs">
-            <h4>MICROPHONES</h4>
-            <div class="mics" id="mics"></div>
-            <h4 id="speakersTitle">THIS PC'S SOUND — a video, Zoom, a stream</h4>
-            <div class="mics" id="speakers"></div>
-          </div>
-          <div class="note">Best: a feed from the sound desk. To test with a recording: the console's microphone menu → <b>Test with a recording or video…</b></div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Language</div>
-        <div>
-          <div class="seg" id="listenLang">
-            <button data-v="auto">Arabic + English</button>
-            <button data-v="ar">Arabic only</button>
-            <button data-v="en">English only</button>
-          </div>
-          <div class="note">Arabic + English catches English quotes without switching.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">End of a sentence<small>The pause that ends it</small></div>
-        <div>
-          <div class="range"><input type="range" id="pause" min="0.3" max="1.2" step="0.05"><span id="pauseVal"></span></div>
-          <div class="note">Shorter: verses appear sooner. Longer: fewer sentences cut by a breath.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Voice sensitivity</div>
-        <div>
-          <div class="range"><input type="range" id="sensitivity" min="0.2" max="0.8" step="0.05"><span id="sensitivityVal"></span></div>
-          <div class="note">Higher if quiet speech is missed; lower if music is taken for speech.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Microphone volume</div>
-        <div>
-          <label class="toggle"><input type="checkbox" id="autoGain"><span class="track"><span class="thumb"></span></span><span>Make a quiet microphone louder</span></label>
-          <div class="note">For listening and for the recording.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Run the speech model on</div>
-        <div>
-          <div class="seg" id="speechDevice">
-            <button data-v="auto">Automatic</button>
-            <button data-v="cuda">Graphics card</button>
-            <button data-v="cpu">Processor</button>
-          </div>
-          <div class="note">Automatic: the graphics card when it can, else the processor. Changing it restarts the engine.</div>
-        </div>
-      </div>
-      <div class="row" id="record">
-        <div class="k">Records<small>Kept on this PC</small></div>
-        <div>
-          <div class="note" style="margin-top:0">Each service's history (what was heard and shown) and the logs (60 days) are always kept.</div>
-          <div class="btnrow" style="margin:8px 0" id="recordFolders">
-            <button class="btn btn-small" data-folder="history">History folder</button>
-            <button class="btn btn-small" data-folder="logs">Log folder</button>
-            <button class="btn btn-small" data-folder="recordings">Recordings folder</button>
-          </div>
-          <label class="toggle"><input type="checkbox" id="recordService"><span class="track"><span class="thumb"></span></span><span>Record what is listened to</span></label>
-          <div class="note">About 11 MB an hour, kept <input type="number" id="recordKeepWeeks" min="1" max="52" step="1" style="width:56px"> weeks.</div>
-          <label class="toggle" style="margin-top:12px"><input type="checkbox" id="sendReports"><span class="track"><span class="thumb"></span></span><span>Send statistics to help app development</span></label>
-        </div>
-      </div>
-    </section>
 
-    <section class="section" id="english">
-      <h2>English</h2>
-      <div class="row">
-        <div class="k">English on screen<small>Under the Arabic</small></div>
-        <div>
-          <input class="tsearch" id="enSearch" type="search" autocomplete="off" placeholder="Search: NIV, King James, New Living…" aria-label="Search the translations">
-          <div class="tlist" id="enList" role="listbox" aria-label="English translations"><div class="tempty">Getting the list…</div></div>
-          <div class="note" id="enListNote"></div>
-          <div class="note" id="builtInNote"></div>
-
-          <div class="keybox" id="esvBox" hidden>
-            <div class="note" style="margin-top:0" id="esvHelp">Free for churches: make an account at
-              <a href="https://api.esv.org/" target="_blank" rel="noopener">api.esv.org</a> → <i>Create an API application</i> → paste the key here.</div>
-            <div class="plform keysaved" id="esvSaved" hidden>
-              <span class="ok">✓ ESV key saved on this PC <span class="keyhint" id="esvHint"></span></span>
-              <button class="btn btn-small" id="esvTest">Test</button>
-              <button class="btn btn-small" id="esvChange">Change key</button>
+          <div class="grp" id="record">
+            <h3>Records</h3>
+            <p class="gnote">Kept on this PC. Each service’s history (what was heard and shown) and the logs (60 days) are always kept.</p>
+            <div class="card">
+              <label class="row">
+                <span class="k"><span class="l">Record what is listened to</span><span class="d">About 11 MB an hour.</span></span>
+                <span class="sw"><input type="checkbox" id="recordService"><i></i></span>
+              </label>
+              <div class="row sub" data-parent="recordService">
+                <div class="k"><div class="l">Keep the recordings for</div></div>
+                <span class="stepper"><span class="sbx"><button type="button" id="weeksDown" aria-label="Fewer weeks">−</button><input type="number" id="recordKeepWeeks" min="1" max="52" step="1" aria-label="Weeks"><button type="button" id="weeksUp" aria-label="More weeks">+</button></span><span class="u" id="weeksUnit">weeks</span></span>
+              </div>
+              <label class="row">
+                <span class="k"><span class="l">Send statistics to help app development</span><span class="d">Helps the developer find what the app missed.</span></span>
+                <span class="sw"><input type="checkbox" id="sendReports"><i></i></span>
+              </label>
+              <div class="row wrap">
+                <div class="k"><div class="l">Open a folder</div></div>
+                <div class="bts" id="recordFolders"><button class="btn" type="button" data-folder="history">History</button><button class="btn" type="button" data-folder="logs">Logs</button><button class="btn" type="button" data-folder="recordings">Recordings</button></div>
+              </div>
             </div>
-            <div class="plform" id="esvForm">
-              <input id="esvKey" type="password" autocomplete="off" placeholder="ESV API key">
-              <button class="btn btn-small" id="esvSave">Save key</button>
-              <button class="btn btn-small" id="esvCancel" hidden>Cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="english" data-sec="english">
+        <div class="sec-head"><span class="tile"><i data-ic="book"></i></span><div class="tt"><h2>English</h2><span class="sub">The English under the Arabic, and English quotes.</span></div><button type="button" class="fold" aria-expanded="true" aria-label="Fold" title="Fold"><i data-ic="chev"></i></button></div>
+        <div class="sbody">
+          <div class="grp"><div class="card">
+            <div class="row stack" id="enRow">
+              <div class="rline">
+                <div class="k"><div class="l">English on screen</div><div class="d">Under the Arabic. Its initials show after each verse.</div></div>
+                <button type="button" class="selbox" id="enPick" aria-expanded="false" aria-controls="enPanel"><span id="enCur">…</span><i data-ic="chev"></i></button>
+              </div>
+              <div id="enPanel" hidden>
+                <input class="tsearch" id="enSearch" type="search" autocomplete="off" placeholder="Search: NIV, King James, New Living…" aria-label="Search the translations">
+                <div class="tlist" id="enList" role="listbox" aria-label="English translations"><div class="tempty">Getting the list…</div></div>
+                <div class="d" id="enListNote"></div>
+              </div>
+              <div class="d" id="builtInNote"></div>
             </div>
-            <div class="note" id="esvStatus"></div>
-          </div>
-
-          <div class="keybox" id="abBox" hidden>
-            <div class="note" style="margin-top:0" id="abHelp">NIV, NKJV and others come from
-              <a href="https://api.bible/" target="_blank" rel="noopener">API.Bible</a>: its free plan gives up to 3 of them.
-              Add them to your API.Bible app and paste its key here.</div>
-            <div class="plform keysaved" id="abSaved" hidden>
-              <span class="ok">✓ API.Bible key saved on this PC <span class="keyhint" id="abHint"></span></span>
-              <button class="btn btn-small" id="abTest">Test</button>
-              <button class="btn btn-small" id="abChange">Change key</button>
+            <label class="row">
+              <span class="k"><span class="l">English quotes</span><span class="d">Found in any translation, and shown as the Arabic verse with the English under it.</span></span>
+              <span class="sw"><input type="checkbox" id="englishForEnglish"><i></i></span>
+            </label>
+          </div></div>
+          <div class="grp" id="keysGroup">
+            <h3>Keys for more translations</h3>
+            <div class="card">
+              <div class="row wrap" id="esvBox" hidden>
+                <div class="k"><div class="l">ESV key</div>
+                  <div class="d" id="esvHelp">Free for churches: make an account at <a href="https://api.esv.org/" target="_blank" rel="noopener">api.esv.org</a> → <i>Create an API application</i> → paste the key here.</div>
+                  <div class="d" id="esvStatus"></div></div>
+                <div class="keyctl">
+                  <span class="keysaved" id="esvSaved" hidden><span class="okchip"><i data-ic="check"></i>Saved on this PC</span><span class="keyhint" id="esvHint"></span><button class="btn" id="esvTest" type="button">Test</button><button class="btn" id="esvChange" type="button">Change key</button></span>
+                  <span class="keyform" id="esvForm"><input id="esvKey" type="password" autocomplete="off" placeholder="ESV API key"><button class="btn btn-primary" id="esvSave" type="button">Save key</button><button class="btn" id="esvCancel" type="button" hidden>Cancel</button></span>
+                </div>
+              </div>
+              <div class="row wrap" id="abBox" hidden>
+                <div class="k"><div class="l">API.Bible key</div>
+                  <div class="d" id="abHelp">NIV, NKJV and others come from <a href="https://api.bible/" target="_blank" rel="noopener">API.Bible</a>: its free plan gives up to 3 of them. Add them to your API.Bible app and paste its key here.</div>
+                  <div class="d" id="abStatus"></div></div>
+                <div class="keyctl">
+                  <span class="keysaved" id="abSaved" hidden><span class="okchip"><i data-ic="check"></i>Saved on this PC</span><span class="keyhint" id="abHint"></span><button class="btn" id="abTest" type="button">Test</button><button class="btn" id="abChange" type="button">Change key</button></span>
+                  <span class="keyform" id="abForm"><input id="abKey" type="password" autocomplete="off" placeholder="API.Bible key"><button class="btn btn-primary" id="abSave" type="button">Save key</button><button class="btn" id="abCancel" type="button" hidden>Cancel</button></span>
+                </div>
+              </div>
             </div>
-            <div class="plform" id="abForm">
-              <input id="abKey" type="password" autocomplete="off" placeholder="API.Bible key">
-              <button class="btn btn-small" id="abSave">Save key</button>
-              <button class="btn btn-small" id="abCancel" hidden>Cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="detection" data-sec="detection">
+        <div class="sec-head"><span class="tile"><i data-ic="zap"></i></span><div class="tt"><h2>Detection</h2><span class="sub">What goes on the screen by itself, without a click.</span></div><button type="button" class="fold" aria-expanded="true" aria-label="Fold" title="Fold"><i data-ic="chev"></i></button></div>
+        <div class="sbody">
+          <div class="grp">
+            <h3>Verses</h3>
+            <div class="card">
+              <label class="row"><span class="k"><span class="l">Auto-show</span><span class="d">A reference that is said, like «يوحنا ٣: ١٦», goes up by itself.</span></span><span class="sw"><input type="checkbox" id="autoShow"><i></i></span></label>
+              <label class="row"><span class="k"><span class="l">Follow the reading</span><span class="d">The next verse goes up when it is read.</span></span><span class="sw"><input type="checkbox" id="readAlong"><i></i></span></label>
+              <label class="row sub" data-parent="readAlong"><span class="k"><span class="l">Move on as each verse ends</span><span class="d">In an announced passage, or after 3 verses in a row. It stops at the end of a chapter.</span></span><span class="sw"><input type="checkbox" id="readEnd"><i></i></span></label>
+              <div class="row sub wrap" data-parent="readAlong readEnd"><div class="k"><div class="l">How early</div><div class="d">0 waits for the last word; 1 s is about two words before it.</div></div><div class="rng"><input type="range" id="readLead" min="0" max="3" step="0.25" aria-label="How early"><span class="v" id="readLeadVal"></span></div></div>
+              <label class="row"><span class="k"><span class="l">Follow “next verse”</span><span class="d">«العدد اللي بعده» or “next verse” moves to the next or the previous verse. A bare «اللي بعده» counts only during a reading.</span></span><span class="sw"><input type="checkbox" id="navFollow"><i></i></span></label>
             </div>
-            <div class="note" id="abStatus"></div>
           </div>
-          <div class="note">English quotes are found in any translation. Its initials show after each verse.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">English quotes</div>
-        <div><label class="toggle"><input type="checkbox" id="englishForEnglish"><span class="track"><span class="thumb"></span></span><span>Show the Arabic verse with the English under it</span></label></div>
-      </div>
-    </section>
-
-    <section class="section">
-      <h2>Detection</h2>
-      <div class="row">
-        <div class="k">Auto-show<small>References said go up by themselves</small></div>
-        <div><label class="toggle"><input type="checkbox" id="autoShow"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
-      </div>
-      <div class="row">
-        <div class="k">Follow the reading</div>
-        <div>
-          <label class="toggle"><input type="checkbox" id="readAlong"><span class="track"><span class="thumb"></span></span><span>Show the next verse when it is read</span></label>
-          <label class="toggle" style="margin-top:10px"><input type="checkbox" id="readEnd"><span class="track"><span class="thumb"></span></span><span>In a reading, move on as each verse ends</span></label>
-          <div class="note">In an announced passage, or after 3 verses in a row. It stops at the end of a chapter.</div>
-          <div class="range" style="margin-top:10px"><input type="range" id="readLead" min="0" max="3" step="0.25"><span id="readLeadVal"></span></div>
-          <div class="note">How early: 0 waits for the last word; 1 s is about two words before it.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Follow “next verse”<small>«العدد اللي بعده» · “next verse”</small></div>
-        <div>
-          <label class="toggle"><input type="checkbox" id="navFollow"><span class="track"><span class="thumb"></span></span><span>Move to the next or previous verse when it is said</span></label>
-          <div class="note">A bare «اللي بعده» counts only during a reading.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Follow the song<small>A song's words from the song list</small></div>
-        <div>
-          <label class="toggle"><input type="checkbox" id="songFollow"><span class="track"><span class="thumb"></span></span><span>Show the slide being sung</span></label>
-          <div class="note">While a song's words are on the screen. Off by default: the slides move with ← → or a click.</div>
-          <div class="range" style="margin-top:10px"><input type="range" id="songEarly" min="-2" max="4" step="0.5"><span id="songEarlyVal"></span></div>
-          <div class="note">When the next slide goes up. It keeps time with the music, even when the words are not heard.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Catch quotes<small>Verses quoted without a reference</small></div>
-        <div><label class="toggle"><input type="checkbox" id="catchQuotes"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
-      </div>
-      <div class="row">
-        <div class="k">Auto-show quotes</div>
-        <div>
-          <label class="toggle"><input type="checkbox" id="autoShowQuotes"><span class="track"><span class="thumb"></span></span><span>Put them on screen by themselves</span></label>
-          <div class="note">Only clear quotes, about 6 words of the verse in a row. Off by default: a few words can point to the wrong verse.</div>
-          <label class="toggle" style="margin-top:10px"><input type="checkbox" id="quoteLive"><span class="track"><span class="thumb"></span></span><span>Show a quote while it is still being said</span></label>
-          <div class="note" id="cardOnlyNote" hidden></div>
-        </div>
-      </div>
-      <div class="row" id="phrases">
-        <div class="k">Set prayers<small>Said every service</small></div>
-        <div>
-          <div class="note" style="margin-top:0">Not quotes: «باسم الآب والابن والروح القدس» should not bring up Matthew 28:19. Each is known by its first five words.</div>
-          <div id="phraseList" class="phrase-list"></div>
-          <div class="btnrow" style="margin-top:8px">
-            <button class="btn btn-small" id="phraseAdd">＋ Add one</button>
-            <button class="btn btn-small btn-primary" id="phraseSave">Save</button>
-            <button class="btn btn-small btn-ghost" id="phraseReset">Back to the built-in list</button>
-            <span class="note" id="phraseStatus" style="margin:0 0 0 8px"></span>
+          <div class="grp">
+            <h3>Songs</h3>
+            <div class="card">
+              <label class="row"><span class="k"><span class="l">Follow the song <span class="tag warn">Off by default</span></span><span class="d">While a song’s words are on the screen, the slide being sung goes up. Off: the slides move with ← → or a click.</span></span><span class="sw"><input type="checkbox" id="songFollow"><i></i></span></label>
+              <div class="row sub wrap" data-parent="songFollow"><div class="k"><div class="l">When the next slide goes up</div><div class="d">It keeps time with the music, even when the words are not heard.</div></div><div class="rng"><input type="range" id="songEarly" min="-2" max="4" step="0.5" aria-label="When the next slide goes up"><span class="v" id="songEarlyVal"></span></div></div>
+            </div>
           </div>
-          <div class="note"><b>Ignore</b>: not a quote. <b>Card only</b>: a card, never on screen by itself. <b>Show passage</b>: goes up like a clear quote.</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="videos">
-      <h2>YouTube videos</h2>
-      <div class="row">
-        <div class="k">Playlists<small>Saved on this PC</small></div>
-        <div>
-          <form id="plForm" class="plform">
-            <input id="plInput" dir="ltr" placeholder="Paste a YouTube playlist (or single video) link">
-            <button class="btn btn-small" id="plAdd" type="submit">Add</button>
-          </form>
-          <div id="plList" class="pllist"></div>
-          <div class="note">When a title is said («هنرنم ترنيمة …»), its video is ready in the console.</div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Detect titles</div>
-        <div><label class="toggle"><input type="checkbox" id="videoDetect"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
-      </div>
-      <div class="row">
-        <div class="k">Play automatically</div>
-        <div>
-          <label class="toggle"><input type="checkbox" id="videoAutoPlay"><span class="track"><span class="thumb"></span></span><span>Play a hymn on the display when it is announced</span></label>
-          <div class="note">Only when singing is announced («خلونا نرنم …», “let's sing …”). Otherwise its card has a Play button.</div>
-          <label class="toggle" style="margin-top:10px"><input type="checkbox" id="videoPlayOnce"><span class="track"><span class="thumb"></span></span><span>Play each hymn by itself only once</span></label>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="display">
-      <h2>Display</h2>
-      <div class="row">
-        <div class="k">Arabic font</div>
-        <div class="choices" id="fonts"></div>
-      </div>
-      <div class="row">
-        <div class="k">Tashkeel</div>
-        <div>
-          <label class="toggle"><input type="checkbox" id="tashkeel"><span class="track"><span class="thumb"></span></span><span>Show tashkeel</span></label>
-          <div class="note" id="tashkeelNote"></div>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Layout</div>
-        <div class="seg" id="layout">
-          <button data-v="full">Full screen</button>
-          <button data-v="lower">Lower third</button>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">Background</div>
-        <div class="seg" id="background">
-          <button data-v="dark">Dark</button>
-          <button data-v="black">Black</button>
-          <button data-v="light">Light</button>
-          <button data-v="transparent">Transparent</button>
-          <button data-v="green">Green screen</button>
-        </div>
-      </div>
-      <div class="row">
-        <div class="k">English underneath</div>
-        <div><label class="toggle"><input type="checkbox" id="showEnglish"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
-      </div>
-      <div class="row">
-        <div class="k">Text size</div>
-        <div class="range"><input type="range" id="textSize" min="0.6" max="1.6" step="0.05"><span id="textSizeVal"></span></div>
-      </div>
-      <div class="row">
-        <div class="k">Line spacing</div>
-        <div class="range"><input type="range" id="lineSpacing" min="0.7" max="1.3" step="0.05"><span id="lineSpacingVal"></span></div>
-      </div>
-      <div class="row">
-        <div class="k">Between verses</div>
-        <div>
-          <div class="seg" id="transition">
-            <button data-v="rise">Fade + rise</button>
-            <button data-v="fade">Fade</button>
-            <button data-v="slideup">Slide up</button>
-            <button data-v="slide">Slide sideways</button>
-            <button data-v="zoom">Zoom</button>
-            <button data-v="none">Instant (no animation)</button>
+          <div class="grp">
+            <h3>Quotes</h3>
+            <div class="card">
+              <label class="row"><span class="k"><span class="l">Catch quotes</span><span class="d">A verse quoted without its reference makes a card.</span></span><span class="sw"><input type="checkbox" id="catchQuotes"><i></i></span></label>
+              <label class="row sub" data-parent="catchQuotes"><span class="k"><span class="l">Auto-show quotes <span class="tag warn">Off by default</span></span><span class="d">Only clear quotes go up by themselves: about 6 words of the verse in a row. A few words can point to the wrong verse.</span></span><span class="sw"><input type="checkbox" id="autoShowQuotes"><i></i></span></label>
+              <label class="row sub" data-parent="catchQuotes autoShowQuotes"><span class="k"><span class="l">Show a quote while it is still being said</span></span><span class="sw"><input type="checkbox" id="quoteLive"><i></i></span></label>
+              <div class="row wrap" id="cardOnlyNote" hidden></div>
+            </div>
           </div>
-          <div class="range" style="margin-top:12px" id="transitionSpeed">
-            <span class="note" style="margin:0">Speed</span>
-            <input type="range" id="transitionMs" min="100" max="2000" step="50">
-            <span id="transitionMsVal"></span>
-            <button class="btn btn-small" id="transitionTry" type="button">▶ Try it in the preview</button>
+          <div class="grp" id="phrases">
+            <h3>Set prayers</h3>
+            <p class="gnote">Said every service, so they are not taken as quotes: «باسم الآب والابن والروح القدس» should not bring up Matthew 28:19.</p>
+            <div class="card">
+              <div id="phraseList"></div>
+              <div class="row wrap">
+                <div class="k"><div class="l">Change the list</div><div class="d">Each is known by its first five words.</div><div class="d" id="phraseStatus"></div></div>
+                <div class="bts"><button class="btn" id="phraseAdd" type="button">＋ Add one</button><button class="btn btn-primary" id="phraseSave" type="button">Save</button><button class="btn btn-ghost" id="phraseReset" type="button">Back to the built-in list</button></div>
+              </div>
+            </div>
+            <p class="gnote"><b>Ignore</b>: not a quote. <b>Card only</b>: a card, never on screen by itself. <b>Show passage</b>: goes up like a clear quote.</p>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="section" id="screens">
-      <h2>Display screen</h2>
-      <div class="row only-desktop">
-        <div class="k">Show the display on</div>
-        <div>
-          <select id="displayId"><option value="">Automatic: the second screen (projector)</option></select>
-          <div class="note">With one screen it opens as a window. Double-click it for full screen.</div>
-        </div>
-      </div>
-      <div class="row only-desktop">
-        <div class="k">Open the display<small>When the app starts</small></div>
-        <div><label class="toggle"><input type="checkbox" id="displayAutoOpen"><span class="track"><span class="thumb"></span></span><span>On</span></label></div>
-      </div>
-      <div class="row">
-        <div class="k">Reference after the verse<small>«يوحنا ٣: ١٦»</small></div>
-        <div><label class="toggle"><input type="checkbox" id="showReference"><span class="track"><span class="thumb"></span></span><span>Show it</span></label></div>
-      </div>
-    </section>
-
-    <section class="section" id="about">
-      <h2>About</h2>
-      <div class="row">
-        <div class="k">Arabic Church Assistant<small id="aboutVersion"></small></div>
-        <div>
-          <div class="note" style="margin-top:0">Made by <b>Sameh Welson Faragallah</b>. Free to share with other churches:
-            <a href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest" target="_blank" rel="noopener">github.com/SamehFaragallah/arabic-church-assistant</a></div>
-        </div>
-      </div>
-      <div class="row" id="updatesRow">
-        <div class="k">Updates</div>
-        <div>
-          <label class="toggle"><input type="checkbox" id="autoUpdate"><span class="track"><span class="thumb"></span></span><span>Update by itself when a new version is out</span></label>
-          <div class="note" id="updateState"></div>
-          <div class="btnrow" style="margin:8px 0">
-            <button class="btn btn-small" id="updateCheck">Check now</button>
-            <button class="btn btn-small" id="updateRestart" hidden>Restart now</button>
-            <a class="btn btn-small" id="updateOpen" target="_blank" rel="noopener" hidden>Open the download page</a>
+      <section class="sec" id="videos" data-sec="videos">
+        <div class="sec-head"><span class="tile"><i data-ic="youtube"></i></span><div class="tt"><h2>YouTube videos</h2><span class="sub">Hymn titles said in the service, and their videos.</span></div><button type="button" class="fold" aria-expanded="true" aria-label="Fold" title="Fold"><i data-ic="chev"></i></button></div>
+        <div class="sbody">
+          <div class="grp">
+            <h3>Playlists</h3>
+            <div class="card">
+              <div id="plList"></div>
+              <form id="plForm" class="row wrap">
+                <div class="k"><div class="l">Add a playlist</div><div class="d">A YouTube playlist, or a single video. Saved on this PC.</div></div>
+                <span class="keyform"><input id="plInput" dir="ltr" placeholder="Paste a YouTube playlist (or single video) link"><button class="btn btn-primary" id="plAdd" type="submit">Add</button></span>
+              </form>
+            </div>
+          </div>
+          <div class="grp">
+            <h3>Hymn titles</h3>
+            <div class="card">
+              <label class="row"><span class="k"><span class="l">Detect titles</span><span class="d">When a title is said («هنرنم ترنيمة …»), its video is ready in the console.</span></span><span class="sw"><input type="checkbox" id="videoDetect"><i></i></span></label>
+              <label class="row sub" data-parent="videoDetect"><span class="k"><span class="l">Play automatically</span><span class="d">Only when singing is announced («خلونا نرنم …», “let's sing …”). Otherwise its card has a Play button.</span></span><span class="sw"><input type="checkbox" id="videoAutoPlay"><i></i></span></label>
+              <label class="row sub" data-parent="videoDetect videoAutoPlay"><span class="k"><span class="l">Play each hymn by itself only once</span></span><span class="sw"><input type="checkbox" id="videoPlayOnce"><i></i></span></label>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <section class="sec" id="display" data-sec="display">
+        <div class="sec-head"><span class="tile"><i data-ic="monitor"></i></span><div class="tt"><h2>Display</h2><span class="sub">How verses and songs look. The preview on the right follows each change.</span></div><button type="button" class="fold" aria-expanded="true" aria-label="Fold" title="Fold"><i data-ic="chev"></i></button></div>
+        <div class="sbody">
+          <div class="grp">
+            <h3>Text</h3>
+            <div class="card">
+              <div class="row stack"><div class="k"><div class="l">Arabic font</div></div><div class="fonts" id="fonts"></div></div>
+              <label class="row"><span class="k"><span class="l">Tashkeel</span><span class="d">The vowel marks over and under the letters.</span><span class="d" id="tashkeelNote"></span></span><span class="sw"><input type="checkbox" id="tashkeel"><i></i></span></label>
+              <div class="row"><div class="k"><div class="l">Text size</div></div><div class="rng"><input type="range" id="textSize" min="0.6" max="1.6" step="0.05" aria-label="Text size"><span class="v" id="textSizeVal"></span></div></div>
+              <div class="row"><div class="k"><div class="l">Line spacing</div></div><div class="rng"><input type="range" id="lineSpacing" min="0.7" max="1.3" step="0.05" aria-label="Line spacing"><span class="v" id="lineSpacingVal"></span></div></div>
+              <label class="row"><span class="k"><span class="l">English underneath</span></span><span class="sw"><input type="checkbox" id="showEnglish"><i></i></span></label>
+            </div>
+          </div>
+          <div class="grp">
+            <h3>Look</h3>
+            <div class="card">
+              <div class="row wrap"><div class="k"><div class="l">Layout</div></div><div class="seg" id="layout"><button type="button" data-v="full">Full screen</button><button type="button" data-v="lower">Lower third</button></div></div>
+              <div class="row wrap"><div class="k"><div class="l">Background</div></div>
+                <div class="swatches" id="background">
+                  <button type="button" data-v="dark"><span class="swc" style="background:#16181c"></span><span class="swn">Dark</span></button>
+                  <button type="button" data-v="black"><span class="swc" style="background:#000"></span><span class="swn">Black</span></button>
+                  <button type="button" data-v="light"><span class="swc" style="background:#f3efe6"></span><span class="swn">Light</span></button>
+                  <button type="button" data-v="transparent"><span class="swc swt"></span><span class="swn">Transparent</span></button>
+                  <button type="button" data-v="green"><span class="swc" style="background:#00b140"></span><span class="swn">Green screen</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="grp">
+            <h3>Between verses</h3>
+            <div class="card">
+              <div class="row stack"><div class="k"><div class="l">Effect</div><div class="d">How one verse gives way to the next.</div></div>
+                <div class="chips" id="transition"><button type="button" data-v="rise">Fade + rise</button><button type="button" data-v="fade">Fade</button><button type="button" data-v="slideup">Slide up</button><button type="button" data-v="slide">Slide sideways</button><button type="button" data-v="zoom">Zoom</button><button type="button" data-v="none">Instant (no animation)</button></div></div>
+              <div class="row" id="transitionSpeed"><div class="k"><div class="l">Speed</div></div><div class="rng"><input type="range" id="transitionMs" min="100" max="2000" step="50" aria-label="Speed"><span class="v" id="transitionMsVal"></span></div></div>
+              <div class="row wrap"><div class="k"><div class="l">See it</div><div class="d">Plays the change in the preview on the right.</div></div><button class="btn" id="transitionTry" type="button">▶ Try it in the preview</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="screens" data-sec="screens">
+        <div class="sec-head"><span class="tile"><i data-ic="cast"></i></span><div class="tt"><h2>Display screen</h2><span class="sub">Where the display opens, and what it shows after a verse.</span></div><button type="button" class="fold" aria-expanded="true" aria-label="Fold" title="Fold"><i data-ic="chev"></i></button></div>
+        <div class="sbody">
+          <div class="grp"><div class="card">
+            <div class="row wrap only-desktop"><div class="k"><div class="l">Show the display on</div><div class="d">With one screen it opens as a window. Double-click it for full screen.</div></div><select id="displayId" aria-label="Show the display on"><option value="">Automatic: the second screen (projector)</option></select></div>
+            <label class="row only-desktop"><span class="k"><span class="l">Open the display when the app starts</span></span><span class="sw"><input type="checkbox" id="displayAutoOpen"><i></i></span></label>
+            <label class="row"><span class="k"><span class="l">Reference after the verse</span><span class="d">«يوحنا ٣: ١٦» at the end of each verse.</span></span><span class="sw"><input type="checkbox" id="showReference"><i></i></span></label>
+          </div></div>
+          <!-- a TV with no cable (8 Dec 2026, the user: "make this able to work on devices like chrome casts or casting devices") -->
+          <div class="grp" id="castGroup">
+            <h3>Cast to a TV</h3>
+            <div class="card">
+              <div class="row wrap"><div class="k"><div class="l">Chromecast or a smart TV</div><div class="d">Opens the display in Chrome or Edge, which send it to a Chromecast or a TV on the same Wi-Fi. Keep that window open while it casts.</div></div><button class="btn btn-gold" id="castOpen" type="button"><i data-ic="cast"></i>Cast the display</button></div>
+              <div class="row"><div class="k"><div class="l">A TV that takes a screen without a cable</div><div class="d" id="castWireless"></div></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" id="about" data-sec="about">
+        <div class="sec-head"><span class="tile"><i data-ic="info"></i></span><div class="tt"><h2>About</h2><span class="sub">The version, updates, and who made the app.</span></div><button type="button" class="fold" aria-expanded="true" aria-label="Fold" title="Fold"><i data-ic="chev"></i></button></div>
+        <div class="sbody">
+          <div class="grp"><div class="card">
+            <div class="row wrap about"><span class="logo" data-no-i18n>ع</span><div class="k"><div class="l">Arabic Church Assistant</div><div class="d" id="aboutVersion"></div><div class="d">Made by <b>Sameh Welson Faragallah</b>. Free to share with other churches.</div></div>
+              <a class="alink" href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest" target="_blank" rel="noopener">The app’s page ↗</a></div>
+          </div></div>
+          <div class="grp" id="updatesRow">
+            <h3>Updates</h3>
+            <div class="card">
+              <label class="row"><span class="k"><span class="l">Update by itself when a new version is out</span><span class="d">It downloads in the background, and goes in when the app is idle or at the next start.</span></span><span class="sw"><input type="checkbox" id="autoUpdate"><i></i></span></label>
+              <div class="row wrap"><div class="k"><div class="l">Check for updates</div><div class="d" id="updateState"></div></div>
+                <div class="bts"><button class="btn" id="updateCheck" type="button">Check now</button><button class="btn btn-primary" id="updateRestart" type="button" hidden>Restart now</button><a class="btn" id="updateOpen" target="_blank" rel="noopener" hidden>Open the download page</a></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
 
-  <aside class="side">
-    <section class="section">
-      <h2>Preview</h2>
-      <div style="padding:14px">
-        <div class="preview" id="previewBox"><iframe id="preview" src="/display?sample=1&amp;embed=1" title="Display preview" tabindex="-1"></iframe></div>
-        <div class="saved" id="saved"><span class="tick">✓</span><span>Saved. Every display changes as you go.</span></div>
-      </div>
-    </section>
-    <section class="section" id="remote">
-      <h2>Phone remote</h2>
-      <div style="padding:14px">
-        <div class="note" style="margin-top:0">On a phone on the same Wi-Fi, open</div>
-        <div class="urls" id="remoteUrls"><code>…</code></div>
-        <div class="note">and enter the PIN</div>
-        <div class="pinbox" id="remotePin">····</div>
-        <div class="note">The first time, the phone warns about the address: choose <i>Advanced → Proceed</i>.</div>
-        <div class="tunnel">
-          <label class="toggle"><input type="checkbox" id="tunnelOn"><span class="track"><span class="thumb"></span></span><span><b>From any network</b></span></label>
-          <div class="note">For a phone on mobile data or another Wi-Fi. The link changes each time; no PIN needed.</div>
-          <div class="note" id="tunnelNote"></div>
-          <div class="qrbox" id="tunnelQr" hidden>
-            <div class="qr" id="qrSvg" aria-label="QR code for the phone remote"></div>
-            <div class="qr-side">
-              <div class="note" style="margin-top:0">Scan it with the phone's camera.</div>
-              <code id="tunnelUrl"></code>
-              <div class="btnrow"><button class="btn btn-small" id="tunnelCopy" type="button">Copy link</button><button class="btn btn-small" id="tunnelNew" type="button" title="A new address: the old link stops working">New link</button></div>
-            </div>
+  <aside class="side" id="sideCol" data-scroll="s" aria-label="Preview, ideas and phones">
+    <div class="swrap">
+      <section class="ss" id="previewSec" data-sec="preview" data-find="preview display screen look live معاينة العرض الشاشة الشكل الداتا">
+        <div class="ss-head"><span class="tile"><i data-ic="eye"></i></span><h2>Preview</h2><span class="live"><i></i>Live</span></div>
+        <div class="pcard" id="previewCard">
+          <div class="preview" id="previewBox"><iframe id="preview" src="/display?sample=1&amp;embed=1" title="Display preview" tabindex="-1"></iframe></div>
+          <div class="saved" id="saved"><span class="tick">✓ Saved.</span><span>Every display changes as you go.</span></div>
+        </div>
+      </section>
+      <!-- (right below the preview: user, 7 Dec 2026) -->
+      <section class="ss fb" id="feedback" data-sec="feedback" data-find="ideas problems developer write email bug help feedback أفكار مشاكل المطور المطوّر اكتب ابعت مساعدة مشكلة فكرة إيميل">
+        <div class="ss-head"><span class="tile"><i data-ic="bulb"></i></span><h2>Ideas and problems</h2></div>
+        <div class="scard spad">
+          <p class="sd" style="margin:0">Something not working, or an idea that would help? It goes straight to the developer.</p>
+          <div id="fbStart"><button class="btn btn-gold" id="fbOpen" type="button">Write to the developer</button></div>
+          <form id="fbForm" hidden>
+            <div class="seg" id="fbKind"><button type="button" data-v="problem" class="on">A problem</button><button type="button" data-v="idea">An idea</button></div>
+            <textarea id="fbText" rows="4" maxlength="5000" dir="auto" placeholder="What happened? What was said, and what came up (or didn’t)?" aria-label="What to tell the developer"></textarea>
+            <input id="fbEmail" type="email" autocomplete="email" maxlength="200" dir="ltr" placeholder="Your email, for an answer">
+            <div class="fbfoot"><span class="sd">The app's version and this PC's name go with it.</span><button class="btn" id="fbCancel" type="button">Cancel</button><button class="btn btn-primary" id="fbSend" type="submit">Send</button></div>
+          </form>
+          <div class="sd" id="fbStatus"></div>
+        </div>
+      </section>
+      <section class="ss" id="remote" data-sec="remote" data-find="phone remote pin wifi network internet anywhere link qr code الموبايل الريموت الرقم السري كود الشبكة النت الإنترنت لينك رابط واي فاي">
+        <div class="ss-head"><span class="tile"><i data-ic="phone"></i></span><h2>Phone remote</h2><span class="tag">with a PIN</span></div>
+        <div class="scard">
+          <div class="spad">
+            <span class="sd">For whoever runs the screen: verses, songs, the next slide, videos and messages.</span>
+            <div class="sfield"><b>On a phone on the same Wi-Fi, open</b><div class="urls" id="remoteUrls"><code>…</code></div></div>
+            <div class="pinrow"><b>and enter the PIN</b><span class="pinbox" id="remotePin">····</span></div>
+            <span class="sd sm">The first time, the phone warns about the address: choose <i>Advanced → Proceed</i>.</span>
+          </div>
+          <label class="srow sline">
+            <span class="k"><span class="l">From any network</span><span class="d">For a phone on mobile data or another Wi-Fi. The link changes each time; no PIN needed.</span></span>
+            <span class="sw"><input type="checkbox" id="tunnelOn"><i></i></span>
+          </label>
+          <div class="sd spx" id="tunnelNote"></div>
+          <div class="qrrow sline" id="tunnelQr" hidden>
+            <span class="qr" id="qrSvg" aria-label="QR code for the phone remote"></span>
+            <div class="qside"><span class="sd">Scan it with the phone's camera.</span><code id="tunnelUrl"></code>
+              <span class="bts"><button class="btn btn-small" id="tunnelCopy" type="button">Copy link</button><button class="btn btn-small" id="tunnelNew" type="button" title="A new address: the old link stops working">New link</button></span></div>
           </div>
         </div>
-      </div>
-    </section>
-    <section class="section" id="viewer">
-      <h2>Viewer</h2>
-      <div style="padding:14px">
-        <div class="note" style="margin-top:0">For anyone in church: what is on the screen and what is said, in English. No PIN, and it changes nothing.</div>
-        <div class="qrbox" id="viewerQr" hidden>
-          <div class="qr" id="viewerSvg" aria-label="QR code for the viewer"></div>
-          <div class="qr-side">
-            <div class="note" style="margin-top:0" id="viewerWhere"></div>
-            <code id="viewerUrl"></code>
-            <div class="btnrow"><button class="btn btn-small" id="viewerCopy" type="button">Copy link</button></div>
+      </section>
+      <section class="ss" id="viewer" data-sec="viewer" data-find="viewer follow along qr code link translation languages show screen english المتابعة تابع كود لينك رابط ترجمة اللغات الشاشة الإنجليزي">
+        <div class="ss-head"><span class="tile"><i data-ic="lang"></i></span><h2>Viewer</h2><span class="tag good">no PIN</span></div>
+        <div class="scard">
+          <div class="qrrow">
+            <span class="qr" id="viewerSvg" aria-label="QR code for the viewer" hidden></span>
+            <div class="qside"><b>Scan it to follow along</b><span class="sd">For anyone in church: what is on the screen and what is said, translated as it is said. It changes nothing.</span></div>
+          </div>
+          <div class="spad sline" id="viewerQr" hidden>
+            <div class="lhead"><b>Its link</b><span class="sd" id="viewerWhere"></span></div>
+            <div class="urlrow"><code id="viewerUrl"></code><button class="btn" id="viewerCopy" type="button">Copy link</button></div>
+            <!-- its code on the display, big, for anyone in church to scan (8 Dec 2026; also in the console: Images → Display links) -->
+            <div class="bts"><button class="btn btn-gold" id="viewerShow" type="button"><i data-ic="monitor"></i><span>Show it on the screen</span></button></div>
+            <span class="sd sm">A big code on the display, for anyone in church to scan. Also in the console: Images → Display links.</span>
+          </div>
+          <div class="spad sline">
+            <div class="lhead"><b>Live translation in 21 languages</b><span class="sd">Each phone picks its own.</span></div>
+            <div class="langs"><span data-no-i18n>English</span><span data-no-i18n>Español</span><span data-no-i18n>Français</span><span data-no-i18n>Deutsch</span><span data-no-i18n>Português</span><span data-no-i18n>Русский</span><span data-no-i18n>中文</span><span data-no-i18n>한국어</span><span class="more">+ 13 more</span></div>
           </div>
         </div>
-      </div>
-    </section>
-    <section class="section fb" id="feedback">
-      <h2>Ideas and problems</h2>
-      <div style="padding:14px">
-        <div id="fbStart">
-          <div class="note" style="margin-top:0">Something not working, or an idea that would help?</div>
-          <div class="btnrow"><button class="btn btn-small" id="fbOpen" type="button">Write to the developer</button></div>
-        </div>
-        <form id="fbForm" hidden>
-          <div class="seg" id="fbKind"><button type="button" data-v="problem" class="on">A problem</button><button type="button" data-v="idea">An idea</button></div>
-          <textarea id="fbText" rows="5" maxlength="5000" dir="auto" placeholder="What happened, or what would help?"></textarea>
-          <input id="fbEmail" type="email" autocomplete="email" maxlength="200" dir="ltr" placeholder="Your email, for an answer">
-          <div class="btnrow">
-            <button class="btn btn-small btn-primary" id="fbSend" type="submit">Send</button>
-            <button class="btn btn-small btn-ghost" id="fbCancel" type="button">Cancel</button>
-          </div>
-          <div class="note">The app's version and this PC's name go with it.</div>
-        </form>
-        <div class="note" id="fbStatus"></div>
-      </div>
-    </section>
+      </section>
+    </div>
   </aside>
 </div>
 
 <script src="engine.js"></script>
 <script src="qr.js"></script>
+<script src="welcome.js"></script>
 <script>
 (function () {
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const desktop = window.vfDesktop || null;
-  let s = {};
+  const isMacUA = /Macintosh|Mac OS X/.test(navigator.userAgent);
+  let s = {}, version = '', isMac = isMacUA;
   const keyEditing = { esv: false, ab: false };
   function banner(msg) { const b = $('#banner'); b.innerHTML = msg || ''; b.hidden = !msg; }
+
+  // ---------------------------------------------------------------- the design's line icons
+  const ICONS = {
+    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>',
+    zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+    book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+    youtube: '<rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>',
+    monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    cast: '<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4M2 20h.01"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    lang: '<path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.6 6 5.5 7.5M11 5c-.8 3.8-3.2 6.7-6.5 8M13 21l4-9 4 9M14.5 18h5"/>',
+    phone: '<rect x="6.5" y="2" width="11" height="20" rx="2"/><path d="M11 18h2"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>',
+    check: '<path d="m5 12 5 5L20 7"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
+    chip: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+    auto: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/>',
+    wave: '<path d="M2 12h2M6 8v8M10 5v14M14 9v6M18 7v10M22 12h-2"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
+    log: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
+  };
+  const svgIc = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+  document.querySelectorAll('i[data-ic]').forEach(el => { el.outerHTML = svgIc(el.dataset.ic); });
+
   document.querySelectorAll('.only-desktop').forEach(e => e.classList.toggle('hidden', !desktop));
   if (window.opener || desktop) { $('#backBtn').textContent = 'Close settings'; $('#backBtn').onclick = e => { e.preventDefault(); window.close(); }; }
 
@@ -648,7 +830,7 @@
   for (const [key, f] of Object.entries(window.VF_FONTS)) {
     window.VF_loadFont(key);
     const b = document.createElement('button');
-    b.className = 'choice'; b.dataset.v = key;
+    b.type = 'button'; b.className = 'choice'; b.dataset.v = key;
     b.innerHTML = '<b></b><div class="font-sample"></div><span></span>';
     b.querySelector('b').textContent = f.label;
     b.querySelector('span').textContent = f.note;
@@ -687,6 +869,7 @@
     const r = await fetch('/api/english/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [p.key]: v }) });
     if (r.ok) { s = Object.assign(s, await r.json()); sttEditing = false; $('#sttKey').value = ''; render(); }
   };
+  $('#sttKey').onkeydown = e => { if (e.key === 'Enter') $('#sttSave').click(); };
   $('#transitionMs').oninput = e => set('transitionMs', parseInt(e.target.value, 10));
   const replay = () => $('#preview').contentWindow.postMessage({ vfReplay: true }, location.origin);
   $('#transitionTry').onclick = replay;
@@ -704,12 +887,14 @@
       checking: 'Looking for a new version…',
       current: 'This is the newest version.',
       waiting: `Version ${v} is out. It downloads when listening stops.`,
-      downloading: `Downloading version ${v}…`,
+      downloading: `Downloading version ${v}…${u.progress != null ? ` ${u.progress}%` : ''}`,
+      verifying: `Checking version ${v}…`,
       ready: `Version ${u.ready} is ready. It goes in the next time the app opens.`,
       manual: `Version ${v} is out${u.why ? ` (${u.why})` : ''}.`,
       error: `Could not update: ${u.error}.`,
     }[u.state] || '';
     $('#updateRestart').hidden = u.state !== 'ready';
+    $('#updateRestart').textContent = u.mac ? 'Update now' : 'Restart now';   // (a Mac: the new app takes this one's place and opens)
     $('#updateOpen').hidden = u.state !== 'manual' || !u.page;
     if (u.page) $('#updateOpen').href = u.page;
   }
@@ -718,7 +903,7 @@
     try {
       const u = await (await fetch('/api/update')).json();
       showUpdate(u);
-      if (['checking', 'downloading', 'waiting'].includes(u.state)) updPoll = setTimeout(loadUpdate, 3000);
+      if (['checking', 'downloading', 'waiting', 'verifying'].includes(u.state)) updPoll = setTimeout(loadUpdate, 3000);
     } catch { /* an older server */ }
   }
   $('#updateCheck').onclick = async e => {
@@ -747,6 +932,9 @@
   const mark = (id, v) => document.querySelectorAll('#' + id + ' [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   const DEFAULT_ON = new Set(['catchQuotes', 'quoteLive', 'speechHints', 'videoDetect', 'videoPlayOnce', 'englishForEnglish', 'navFollow', 'readAlong', 'readEnd', 'displayAutoOpen', 'showReference', 'tashkeel', 'sendReports', 'autoUpdate']);
   $('#recordKeepWeeks').onchange = e => set('recordKeepWeeks', Math.min(52, Math.max(1, parseInt(e.target.value, 10) || 8)));
+  const weeksBy = d => { const el = $('#recordKeepWeeks'); el.value = Math.min(52, Math.max(1, (parseInt(el.value, 10) || 8) + d)); el.dispatchEvent(new Event('change')); };
+  $('#weeksDown').onclick = () => weeksBy(-1);
+  $('#weeksUp').onclick = () => weeksBy(1);
   document.querySelectorAll('#recordFolders [data-folder]').forEach(b => {
     b.onclick = () => (window.vfDesktop ? window.vfDesktop.openFolder(b.dataset.folder) : banner('It is the data\\' + b.dataset.folder + ' folder inside the Arabic Church Assistant folder.'));
   });
@@ -758,10 +946,10 @@
     box.innerHTML = '';
     phrases.forEach((ph, i) => {
       const row = document.createElement('div');
-      row.className = 'phrase' + (ph.off ? ' off' : '');
+      row.className = 'row phrase' + (ph.off ? ' off' : '');
       row.innerHTML = '<input class="ph-text" dir="auto" placeholder="The words, as they are said"><select class="ph-action"><option value="ignore">Ignore</option>' +
         '<option value="card">Card only</option><option value="show">Show passage</option></select><input class="ph-ref" dir="auto" placeholder="Verse: Matthew 6:9-13">' +
-        '<button class="btn btn-small btn-ghost ph-off"></button><button class="btn btn-small btn-ghost ph-del" title="Remove">✕</button>';
+        '<button type="button" class="btn btn-small btn-ghost ph-off"></button><button type="button" class="btn btn-small btn-ghost ph-del" title="Remove">✕</button>';
       const text = row.querySelector('.ph-text'), action = row.querySelector('.ph-action'), ref = row.querySelector('.ph-ref'), off = row.querySelector('.ph-off');
       text.value = ph.text || ''; action.value = ph.action || 'ignore'; ref.value = ph.ref || '';
       ref.hidden = action.value === 'ignore';
@@ -797,13 +985,14 @@
     mark('fonts', s.font);
     mark('layout', s.layout);
     mark('background', s.background);
-    mark('listenLang', s.listenLang || 'auto');
+    mark('listenLang', s.listenLang || 'ar');
     mark('uiLang', s.uiLang || 'en');
     mark('speechDevice', s.speechDevice || 'auto');
     mark('speechProvider', s.speechProvider || 'google');
     renderModel();
     const stt = STT[s.speechProvider];
     $('#sttBox').hidden = !stt;
+    $('#sonioxNote').hidden = s.speechProvider === 'soniox' || s.speechProvider === 'local';
     if (stt) {
       const isSet = s[stt.key + 'Set'], hint = s[stt.key + 'Hint'];
       $('#sttHelp').innerHTML = stt.help;
@@ -813,12 +1002,14 @@
       $('#sttHint').textContent = hint ? `(ends in …${hint})` : '';
     }
     for (const k of TOGGLES) $('#' + k).checked = s[k] == null ? DEFAULT_ON.has(k) : !!s[k];
-    if (document.activeElement !== $('#recordKeepWeeks')) $('#recordKeepWeeks').value = s.recordKeepWeeks || 8;
+    const weeks = s.recordKeepWeeks || 8;
+    if (document.activeElement !== $('#recordKeepWeeks')) $('#recordKeepWeeks').value = weeks;
+    $('#weeksUnit').textContent = weeks === 1 ? 'week' : 'weeks';
     const only = Array.isArray(s.cardOnly) ? s.cardOnly : [];
     $('#cardOnlyNote').hidden = !only.length;
     if (only.length) {
       const names = only.map(k => { const [b, c, v] = k.split(':').map(Number); try { return window.VerseEngine.refLabel({ book: b, chapter: c, verse: v }, { lang: 'en' }); } catch { return k; } });
-      $('#cardOnlyNote').innerHTML = `<b>Card only</b> (never on screen from a quote, set on their cards): ${names.map(esc).join(', ')}. <button class="btn btn-small btn-ghost" id="cardOnlyClear">Clear this list</button>`;
+      $('#cardOnlyNote').innerHTML = `<div class="k"><div class="d"><b>Card only</b> (never on screen from a quote, set on their cards): ${names.map(esc).join(', ')}.</div></div><button type="button" class="btn btn-small btn-ghost" id="cardOnlyClear">Clear this list</button>`;
       $('#cardOnlyClear').onclick = () => set('cardOnly', []);
     }
     $('#pause').value = s.pause != null ? s.pause : 0.5;
@@ -831,6 +1022,7 @@
     $('#songEarlyVal').textContent = earlyText($('#songEarly').value);
     $('#esvBox').hidden = s.englishVersion !== 'esv';
     $('#abBox').hidden = s.englishVersion !== 'apibible' && !!s.apiBibleKeySet;     // (without a key: how to get NIV, NKJV…)
+    $('#keysGroup').hidden = $('#esvBox').hidden && $('#abBox').hidden;
     for (const [p, isSet, hint, builtIn] of [['esv', s.esvKeySet, s.esvKeyHint, s.esvKeyBuiltIn], ['ab', s.apiBibleKeySet, s.apiBibleKeyHint, s.apiBibleKeyBuiltIn]]) {
       const editing = !!keyEditing[p];
       $(`#${p}Saved`).hidden = !isSet || editing;
@@ -848,11 +1040,24 @@
     mark('transition', s.transition || 'rise');
     $('#transitionMs').value = s.transitionMs != null ? s.transitionMs : 450;
     $('#transitionMsVal').textContent = ((s.transitionMs != null ? s.transitionMs : 450) / 1000).toFixed(2).replace(/0$/, '') + ' s';
-    $('#transitionSpeed').style.opacity = s.transition === 'none' ? .45 : 1;
+    $('#transitionSpeed').classList.toggle('rdim', s.transition === 'none');
     if ($('#displayId').value !== (s.displayId || '')) $('#displayId').value = s.displayId || '';
     renderFontSamples();
     renderInputs();
+    dims();
+    fillRanges();
+    hints();
   }
+  // a setting under another one is dimmed while that one is off (it is kept, and works again when it is on)
+  function dims() {
+    document.querySelectorAll('.row[data-parent]').forEach(r => {
+      r.classList.toggle('rdim', r.dataset.parent.split(' ').some(id => { const c = document.getElementById(id); return c && !c.checked; }));
+    });
+  }
+  // the gold part of each slider, up to its knob
+  const fillRange = el => { const lo = +el.min || 0, hi = +el.max || 100; el.style.setProperty('--fill', Math.max(0, Math.min(100, (+el.value - lo) / (hi - lo) * 100)) + '%'); };
+  const fillRanges = () => document.querySelectorAll('.rng input[type=range]').forEach(fillRange);
+  document.addEventListener('input', e => { if (e.target.matches && e.target.matches('.rng input[type=range]')) fillRange(e.target); });
 
   // ---------------------------------------------------------------- what to listen to (with a live level bar)
   let devices = { mics: [], speakers: [] }, eng = {}, level = { db: -100, speech: 0 };
@@ -872,8 +1077,9 @@
       box.innerHTML = '';
       for (const it of items) {
         const b = document.createElement('button');
+        b.type = 'button';
         b.className = 'mic' + (kind === k && (s[key] || '') === it.name ? ' on' : '');
-        b.innerHTML = '<span class="radio"></span><span class="name"></span><span class="meter"><span class="meter-fill"></span></span>';
+        b.innerHTML = '<span class="radio"></span><span class="name"></span><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>';
         b.querySelector('.name').textContent = it.label;
         b.onclick = async () => {
           s.inputKind = k; s[key] = it.name; render();
@@ -885,14 +1091,16 @@
     draw($('#mics'), mics, 'mic', 'micName');
     draw($('#speakers'), spk, 'loopback', 'speakerName');
   }
+  // the chosen one's bars light up with the sound it hears (green while it is speech)
   let lvl = 0;
   function meterLoop() {
     requestAnimationFrame(meterLoop);
     const pct = Math.max(0, Math.min(1, (level.db + 60) / 54));
     lvl = pct > lvl ? pct : lvl * 0.9 + pct * 0.1;
-    document.querySelectorAll('.mics .meter-fill').forEach(f => { f.style.width = '0%'; });
-    const on = document.querySelector('.mics .mic.on .meter-fill');
-    if (on) { on.style.width = (lvl * 100).toFixed(1) + '%'; on.classList.toggle('voice', level.speech > 0.5); }
+    const m = document.querySelector('.mics .mic.on .meter');
+    if (!m) return;
+    const n = Math.round(lvl * 8), cls = level.speech > 0.5 ? 'v' : 'l';
+    m.querySelectorAll('i').forEach((b, j) => { const c = j < n ? cls : ''; if (b.className !== c) b.className = c; });
   }
 
   // ---------------------------------------------------------------- the speech engine
@@ -900,12 +1108,13 @@
     const st = eng || {};
     const words = { 'not-installed': 'Not installed', stopped: 'Stopped', starting: 'Starting…', loading: 'Loading the model…', ready: 'Ready', listening: 'Listening', error: 'Problem', 'no-model': 'No speech model' };
     $('#engState').textContent = words[st.state] || st.state || '…';
-    $('#engPill').className = 'pill ' + ({ listening: 'ok', ready: 'ok', starting: 'busy', loading: 'busy', error: 'bad', 'not-installed': 'bad', 'no-model': 'bad' }[st.state] || '');
+    $('#engPill').className = 'stdot ' + ({ listening: 'ok', ready: 'ok', starting: 'busy', loading: 'busy', error: 'bad', 'not-installed': 'bad', 'no-model': 'bad' }[st.state] || '');
     const bits = [];
     if (st.where) bits.push(st.where);
     if (st.inputState && st.inputState.name) bits.push((st.inputState.kind === 'loopback' ? '🔊 ' : st.inputState.kind === 'file' ? '📁 ' : '🎤 ') + st.inputState.name);
     if (st.speed) bits.push(`${Math.round(1 / Math.max(st.speed, 0.001))}× faster than real time`);
     $('#engDetail').textContent = bits.join(' · ');
+    $('#engDetail').title = bits.join(' · ');
     $('#engMessage').textContent = st.state === 'error' || st.state === 'loading' || st.state === 'no-model' || st.state === 'not-installed' ? (st.message || '') : '';
   }
   function addLog(lines) {
@@ -916,6 +1125,13 @@
     if (atBottom) pre.scrollTop = pre.scrollHeight;
   }
   $('#engRestart').onclick = async () => { $('#engRestart').disabled = true; try { await fetch('/api/speech/restart', { method: 'POST' }); } finally { setTimeout(() => { $('#engRestart').disabled = false; }, 3000); } };
+  const logOpen = open => {
+    $('#engLogBox').hidden = !open;
+    $('#engLogBtn').setAttribute('aria-expanded', String(open));
+    $('#engLogBtn span').textContent = open ? 'Hide its log' : 'Show its log';
+    if (open) { const p = $('#engLog'); p.scrollTop = p.scrollHeight; }
+  };
+  $('#engLogBtn').onclick = () => logOpen($('#engLogBox').hidden);
 
   // ---------------------------------------------------------------- screens (desktop app)
   async function loadDisplays() {
@@ -926,6 +1142,14 @@
     for (const d of list) { const o = document.createElement('option'); o.value = d.id; o.textContent = d.label; sel.appendChild(o); }
     sel.value = s.displayId || '';
   }
+  // a TV with no cable: Chrome or Edge cast the display (Electron itself can't), or the TV joins as a second screen
+  $('#castOpen').onclick = () => {
+    if (desktop && desktop.openInBrowser) desktop.openInBrowser('/cast');
+    else window.open('/cast', '_blank', 'noopener');
+  };
+  $('#castWireless').textContent = isMacUA
+    ? 'On a Mac: Control Centre → Screen Mirroring → the Apple TV or AirPlay TV, then Use As Separate Display. Then pick it under Show the display on.'
+    : 'On Windows: press Windows + K and pick the TV, then press Windows + P and choose Extend. Then pick it under Show the display on.';
 
   // ---------------------------------------------------------------- English keys (ESV / API.Bible)
   async function saveKey(field, value, statusEl) {
@@ -953,8 +1177,8 @@
   $('#esvTest').onclick = () => testEnglish($('#esvStatus'));
   $('#abSave').onclick = () => { const v = $('#abKey').value.trim(); if (v) saveKey('apiBibleKey', v, $('#abStatus')).then(() => { $('#abKey').value = ''; loadEnglishList(); }); };
 
-  // ---------------------------------------------------------------- English on screen: every translation in one list
-  let enList = null, enLoading = false, enScrolled = false;
+  // ---------------------------------------------------------------- English on screen: the chosen one, and every translation in one list under it
+  let enList = null, enLoading = false, enScrolled = false, enAbbr = '';
   const enNorm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const enChosen = it => (it.v === 'apibible' ? s.englishVersion === 'apibible' && s.apiBibleId === it.id : (s.englishVersion || 'kjv') === it.v);
   async function loadEnglishList(refresh) {
@@ -969,8 +1193,14 @@
   }
   function renderEnglishList() {
     const L = enList;
+    // the chosen one in the box (its initials also on its tab), before the list is here too
+    const cur = L && L.items.find(enChosen);
+    enAbbr = cur ? cur.abbr : s.englishVersion === 'apibible' ? (s.apiBibleAbbr || 'API.Bible') : String(s.englishVersion || 'kjv').toUpperCase();
+    const curText = cur ? `${cur.abbr} · ${cur.name}` : enAbbr;
+    if ($('#enCur').textContent !== curText) $('#enCur').textContent = curText;
     if (!L) return;
     if (!enLoading && (L.apiBibleKey !== !!s.apiBibleKeySet || L.esvKey !== !!s.esvKeySet)) { loadEnglishList(); return; }   // a key was saved or changed
+    if ($('#enPanel').hidden) return;                                // (the list is drawn when it is opened)
     const words = enNorm($('#enSearch').value).split(' ').filter(Boolean);
     const box = $('#enList'), top = box.scrollTop;
     box.innerHTML = '';
@@ -1004,11 +1234,18 @@
     const again = $('#enRefresh');
     if (again) again.onclick = e => { e.preventDefault(); $('#enListNote').textContent = 'Asking API.Bible…'; loadEnglishList(true); };
   }
+  const enOpen = open => {
+    $('#enPanel').hidden = !open;
+    $('#enPick').setAttribute('aria-expanded', String(open));
+    if (open) { enScrolled = false; renderEnglishList(); $('#enSearch').focus({ preventScroll: true }); $('#enPanel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  };
+  $('#enPick').onclick = () => enOpen($('#enPanel').hidden);
   // a translation picked: saved straight away, and an online one is tried at once (John 3:16), so a key or a plan that
   // does not include it shows up here and not in the middle of a service
   async function pickEnglish(it) {
     const upd = it.v === 'apibible' ? { englishVersion: 'apibible', apiBibleId: it.id, apiBibleAbbr: it.abbr } : { englishVersion: it.v };
     Object.assign(s, upd); Object.assign(pending, upd);
+    enOpen(false);
     render();
     $('#preview').contentWindow.postMessage({ vfSettings: s }, location.origin);
     clearTimeout(saveTimer);
@@ -1017,7 +1254,10 @@
     if (it.v === 'apibible') testEnglish($('#abStatus'));
   }
   $('#enSearch').addEventListener('input', renderEnglishList);
-  $('#enSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; renderEnglishList(); } });
+  $('#enSearch').addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (e.target.value) { e.target.value = ''; renderEnglishList(); } else { enOpen(false); $('#enPick').focus(); }
+  });
   $('#abTest').onclick = () => testEnglish($('#abStatus'));
 
   // ---------------------------------------------------------------- YouTube playlists
@@ -1025,12 +1265,13 @@
     const box = $('#plList');
     box.innerHTML = '';
     const pls = (lib && lib.playlists) || [];
-    if (!pls.length) { box.innerHTML = '<div class="note" style="margin:0">No playlists yet.</div>'; return; }
+    if (!pls.length) { box.innerHTML = '<div class="row"><div class="k"><div class="d">No playlists yet.</div></div></div>'; return; }
     for (const p of pls) {
       const row = document.createElement('div');
-      row.className = 'plrow';
-      row.innerHTML = '<b dir="auto"></b><span class="n"></span><span class="err"></span><button class="btn btn-small" title="Read the list again from YouTube">↻ Refresh</button><button class="btn btn-small btn-danger">Remove</button>';
-      row.querySelector('b').textContent = p.title;
+      row.className = 'row wrap plrow';
+      row.innerHTML = '<div class="k"><div class="l" dir="auto"></div><div class="d"><span class="n"></span> <span class="err"></span></div></div>' +
+        '<span class="bts"><button type="button" class="btn btn-small" title="Read the list again from YouTube">↻ Refresh</button><button type="button" class="btn btn-small btn-danger">Remove</button></span>';
+      row.querySelector('.l').textContent = p.title;
       row.querySelector('.n').textContent = `${(p.videos || []).length} videos` + (p.partial ? ' (newest 15 only)' : '') +
         (p.fetchedAt ? ' · updated ' + new Date(p.fetchedAt).toLocaleDateString() : '');
       row.querySelector('.err').textContent = p.error ? '⚠ ' + p.error : '';
@@ -1052,53 +1293,135 @@
     } finally { b.disabled = false; b.textContent = 'Add'; }
   };
 
-  // ---------------------------------------------------------------- fold a section by its title (all open at first); search them all
-  const sections = [...document.querySelectorAll('main > .section')];
-  const CHEV = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // ---------------------------------------------------------------- the tabs on the left: one for each part, lit while it is in view
+  const mainCol = $('#mainCol'), sideCol = $('#sideCol');
+  const sections = [...mainCol.querySelectorAll('.sec')];
+  const addTab = (sec, box) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tab'; b.dataset.go = sec.dataset.sec;
+    const icon = sec.querySelector('.tile svg');
+    b.innerHTML = (icon ? icon.outerHTML : '') + '<span class="tl"></span><small></small>';
+    b.querySelector('.tl').textContent = sec.querySelector('h2').textContent.split(' · ')[0];
+    b.onclick = () => jump(sec.dataset.sec);
+    box.appendChild(b);
+  };
+  sections.forEach(x => addTab(x, $('#navM')));
+  sideCol.querySelectorAll('.ss').forEach(x => addTab(x, $('#navS')));
+  const curOf = { m: '', s: '' };
+  let hold = 0;
+  function setCur(box, id) {
+    const k = box.dataset.scroll;
+    if (curOf[k] === id) return;
+    curOf[k] = id;
+    (k === 'm' ? $('#navM') : $('#navS')).querySelectorAll('.tab').forEach(t => {
+      const on = t.dataset.go === id;
+      t.classList.toggle('cur', on);
+      if (on) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
+    });
+    if (k === 'm') $('#previewCard').classList.toggle('lit', id === 'display');   // (the preview follows the Display part)
+  }
+  // the part in view: the last one whose top is near the top of its column (the last one at the very end)
+  function spy(box) {
+    if (Date.now() < hold) return;
+    const parts = [...box.querySelectorAll('[data-sec]')].filter(x => x.offsetHeight);
+    if (!parts.length) return;
+    const top = box.getBoundingClientRect().top;
+    let cur = parts[0];
+    for (const x of parts) if (x.getBoundingClientRect().top - top <= 110) cur = x;
+    if (box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 4) cur = parts[parts.length - 1];
+    setCur(box, cur.dataset.sec);
+  }
+  mainCol.addEventListener('scroll', () => spy(mainCol), { passive: true });
+  sideCol.addEventListener('scroll', () => spy(sideCol), { passive: true });
+  window.addEventListener('resize', () => { spy(mainCol); spy(sideCol); });
+  function jump(id) {
+    const el = document.querySelector(`[data-sec="${id}"]`);
+    if (!el) return;
+    if (el.classList.contains('folded')) foldSec(el, false);
+    const box = el.closest('[data-scroll]');
+    hold = Date.now() + 900;
+    setCur(box, id);
+    if (getComputedStyle(box).overflowY === 'visible') { el.scrollIntoView({ behavior: 'smooth' }); return; }    // (a narrow window: one page)
+    toPart(box, el, true);
+  }
+  function toPart(box, el, smooth) {
+    const first = [...box.querySelectorAll('[data-sec]')].find(x => x.offsetHeight) === el;
+    box.scrollTo({ top: first ? 0 : Math.max(0, box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - 18), behavior: smooth ? 'smooth' : 'auto' });
+  }
+  // what each tab says about its part
+  const setHint = (id, t) => { const el = document.querySelector(`.tab[data-go="${id}"] small`); if (el && el.textContent !== t) el.textContent = t; };
+  function hints() {
+    const on = ['autoShow', 'readAlong', 'navFollow', 'catchQuotes', 'autoShowQuotes', 'songFollow'].filter(k => $('#' + k).checked).length;
+    setHint('language', s.uiLang === 'ar' ? 'عربي' : 'English');
+    setHint('engine', { google: 'Google', local: 'On this PC', auto: 'Automatic', soniox: 'Soniox' }[s.speechProvider || 'google'] || '');
+    setHint('english', enAbbr);
+    setHint('detection', on + ' on');
+    setHint('videos', $('#videoDetect').checked ? 'On' : 'Off');
+    setHint('display', { dark: 'Dark', black: 'Black', light: 'Light', transparent: 'Transparent', green: 'Green screen' }[s.background] || '');
+    setHint('screens', desktop && !s.displayId ? 'Auto' : '');
+    setHint('about', version);
+  }
+
+  // ---------------------------------------------------------------- fold a part by its button (all open at first); search them all
   const foldLabel = () => { $('#foldAll').textContent = sections.every(x => x.classList.contains('folded')) ? 'Open all' : 'Fold all'; };
   // (which ones are folded is remembered on this PC: user, 1 Dec 2026)
-  const FOLD_KEY = 'vf-settings-folded', foldKey = sec => sec.id || sec.querySelector(':scope > h2').textContent.trim();
+  const FOLD_KEY = 'vf-settings-folded';
   let foldedKeys = [];
   try { foldedKeys = JSON.parse(localStorage.getItem(FOLD_KEY) || '[]') || []; } catch { foldedKeys = []; }
-  const saveFolds = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify(sections.filter(x => x.classList.contains('folded')).map(x => x.dataset.fold))); } catch { /* not kept */ } };
+  const saveFolds = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify(sections.filter(x => x.classList.contains('folded')).map(x => x.id))); } catch { /* not kept */ } };
+  function foldSec(sec, fold, keep) {
+    sec.classList.toggle('folded', fold);
+    const b = sec.querySelector('.fold');
+    b.setAttribute('aria-expanded', String(!fold));
+    b.setAttribute('aria-label', fold ? 'Open' : 'Fold'); b.title = fold ? 'Open' : 'Fold';
+    foldLabel();
+    if (!keep) saveFolds();
+  }
   for (const sec of sections) {
-    sec.dataset.fold = foldKey(sec);
-    const h = sec.querySelector(':scope > h2'), inner = document.createElement('div');
-    inner.className = 'sbody';
-    while (h.nextSibling) inner.appendChild(h.nextSibling);
-    sec.appendChild(inner);
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'fold'; b.setAttribute('aria-expanded', 'true');
-    b.innerHTML = `<span>${esc(h.textContent)}</span>${CHEV}`;
-    h.textContent = ''; h.appendChild(b);
-    b.onclick = () => { b.setAttribute('aria-expanded', String(!sec.classList.toggle('folded'))); foldLabel(); saveFolds(); };
-    if (foldedKeys.includes(sec.dataset.fold)) { sec.classList.add('folded'); b.setAttribute('aria-expanded', 'false'); }
+    sec.querySelector('.fold').onclick = () => { foldSec(sec, !sec.classList.contains('folded')); spy(mainCol); };
+    if (foldedKeys.includes(sec.id)) foldSec(sec, true, true);
   }
   foldLabel();
   $('#foldAll').onclick = () => {
     const fold = !sections.every(x => x.classList.contains('folded'));
-    for (const sec of sections) { sec.classList.toggle('folded', fold); sec.querySelector('.fold').setAttribute('aria-expanded', String(!fold)); }
-    foldLabel(); saveFolds();
+    for (const sec of sections) foldSec(sec, fold, true);
+    saveFolds(); spy(mainCol);
   };
   const wordsOf = t => String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  // each setting is kept or hidden by its own words (with its part's and group's titles); a group without separate
+  // settings (what to listen to) by all of its words
   function findSettings() {
     const q = $('#setSearch').value.trim(), words = wordsOf(q);
-    let any = false;
+    const match = t => { const hay = wordsOf(t); return words.every(w => hay.some(h => h.startsWith(w))); };   // (a word's beginning: «line» is not in «online»)
+    document.querySelectorAll('.nomatch').forEach(x => x.classList.remove('nomatch'));
+    let found = 0;
     for (const sec of sections) {
+      sec.classList.toggle('searching', !!words.length);
+      if (!words.length) continue;
       const title = sec.querySelector('h2').textContent;
       let hits = 0;
-      for (const row of sec.querySelectorAll('.sbody > .row')) {
-        const hay = wordsOf(title + ' ' + row.textContent);       // (a word's beginning: «line» is not in «online»)
-        const hit = !words.length || words.every(w => hay.some(h => h.startsWith(w)));
-        row.classList.toggle('nomatch', !hit);
-        if (hit) hits++;
+      for (const g of sec.querySelectorAll('.grp')) {
+        if (g.hidden) continue;
+        const gt = (g.querySelector(':scope > h3') || {}).textContent || '';
+        const units = [...g.querySelectorAll('.row, .eng')].filter(u => !u.hidden && !u.classList.contains('hidden'));
+        let gh = 0;
+        if (!units.length) gh = match(title + ' ' + gt + ' ' + g.textContent) ? 1 : 0;
+        else for (const u of units) { const hit = match(title + ' ' + gt + ' ' + u.textContent); u.classList.toggle('nomatch', !hit); if (hit) gh++; }
+        g.classList.toggle('nomatch', !gh);
+        hits += gh;
       }
       sec.classList.toggle('nomatch', !hits);
-      sec.classList.toggle('searching', !!words.length);
-      if (hits) any = true;
+      found += hits;
     }
-    $('#noFind').hidden = !words.length || any;
-    $('#noFind').textContent = words.length && !any ? `No setting matches “${q}”.` : '';
+    document.querySelectorAll('#navM .tab').forEach(t => t.classList.toggle('gone', !!words.length && $('#' + t.dataset.go).classList.contains('nomatch')));
+    // the parts on the right (the phone remote, the viewer…) are not hidden: their tab is marked and the column shows the first
+    const side = words.length ? [...sideCol.querySelectorAll('.ss')].filter(x => match(x.querySelector('h2').textContent + ' ' + (x.dataset.find || ''))) : [];
+    document.querySelectorAll('#navS .tab').forEach(t => t.classList.toggle('found', side.some(x => x.dataset.sec === t.dataset.go)));
+    if (side.length && getComputedStyle(sideCol).overflowY !== 'visible') toPart(sideCol, side[0], false);
+    $('#noFind').hidden = !words.length;
+    $('#noFind').textContent = !words.length ? '' : found === 1 ? `1 setting matches “${q}”.` : found ? `${found} settings match “${q}”.` : side.length ? `“${q}” is on the right.` : `Nothing matches “${q}”. Try another word.`;
+    mainCol.scrollTop = 0;
+    spy(mainCol);
   }
   $('#setSearch').addEventListener('input', findSettings);
   $('#setSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; findSettings(); } });
@@ -1108,57 +1431,40 @@
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   $('#fbKind').onclick = e => {
     const b = e.target.closest('[data-v]');
-    if (b) { fbKind = b.dataset.v; document.querySelectorAll('#fbKind [data-v]').forEach(x => x.classList.toggle('on', x === b)); }
+    if (!b) return;
+    fbKind = b.dataset.v;
+    document.querySelectorAll('#fbKind [data-v]').forEach(x => x.classList.toggle('on', x === b));
+    $('#fbText').placeholder = fbKind === 'idea' ? 'What would help?' : 'What happened? What was said, and what came up (or didn’t)?';
   };
   $('#fbOpen').onclick = () => {
     $('#fbStart').hidden = true; $('#fbForm').hidden = false; $('#fbStatus').textContent = '';
     try { if (!$('#fbEmail').value) $('#fbEmail').value = localStorage.getItem('vf-feedback-email') || ''; } catch { /* not kept */ }
     $('#fbText').focus({ preventScroll: true });
-    // the form in view by scrolling the right column only (scrollIntoView moved the whole page to its end too)
-    const side = document.querySelector('.side'), fr = $('#fbForm').getBoundingClientRect(), sr = side.getBoundingClientRect();
-    const seen = Math.min(sr.bottom, innerHeight);
-    if (fr.bottom > seen) side.scrollTop += fr.bottom - seen + 12;
+    $('#fbForm').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
-  // the right column is as tall as the part of the window it has (below the header at the top of the page, the whole
-  // height less the margins once it sticks), so its end is never under the window's edge
-  const sideFit = () => {
-    const side = document.querySelector('.side');
-    if (getComputedStyle(side).position !== 'sticky') { side.style.maxHeight = ''; return; }
-    side.style.maxHeight = Math.max(240, innerHeight - Math.max(18, side.getBoundingClientRect().top) - 18) + 'px';
+  // Write to the developer, from the Soniox steps: the same form, lit up for a moment so it is seen (7 Dec 2026)
+  const writeDev = () => {
+    $('#fbOpen').click();
+    jump('feedback');
+    const fb = $('#feedback');
+    fb.classList.remove('flash'); void fb.offsetWidth; fb.classList.add('flash');
+    clearTimeout(fb.flashT); fb.flashT = setTimeout(() => fb.classList.remove('flash'), 1800);
   };
-  window.addEventListener('scroll', sideFit, { passive: true });
-  window.addEventListener('resize', sideFit);
-  sideFit();
-  // At the column's end the wheel goes straight on to the page (2 Dec 2026: the browser keeps one wheel movement on the
-  // column, so the page stood still until the next one). A box in it that can still scroll that way (the message box)
-  // goes first. The page glides there, as the browser's own wheel scrolling does.
-  const sideEl = document.querySelector('.side');
-  let pageTo = null, pageRaf = 0, pageLast = null;
-  const pageStop = () => { if (pageRaf) cancelAnimationFrame(pageRaf); pageRaf = 0; pageTo = null; pageLast = null; };
-  const pageStep = () => {
-    const y = scrollY, d = pageTo - y;
-    // there, or no longer moving (the browser rounds a position to whole screen pixels): done
-    if (Math.abs(d) <= 1 || y === pageLast) { scrollTo(0, pageTo); pageRaf = 0; pageTo = null; pageLast = null; return; }
-    pageLast = y;
-    scrollTo(0, y + d * 0.3);
-    pageRaf = requestAnimationFrame(pageStep);
+  // the Soniox steps, with pictures of Soniox's site, over this page (7 Dec 2026)
+  $('#sonioxHelp').onclick = $('#sonioxSteps').onclick = () => {
+    if (window.ACAWelcome) window.ACAWelcome.show({ guide: 'soniox', lang: document.documentElement.dataset.ui === 'ar' ? 'ar' : 'en', write: writeDev });
   };
-  sideEl.addEventListener('wheel', e => {
-    if (e.ctrlKey || !e.deltaY || getComputedStyle(sideEl).position !== 'sticky') return;
-    const down = e.deltaY > 0, more = n => (down ? n.scrollTop + n.clientHeight < n.scrollHeight - 1 : n.scrollTop > 0);
-    for (let n = e.target; n && n !== sideEl; n = n.parentElement)
-      if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && more(n)) return;
-    let px = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1);
-    // the column takes what it has room for (all of it: the browser's own scrolling), the rest goes to the page
-    const room = down ? sideEl.scrollHeight - sideEl.clientHeight - sideEl.scrollTop : sideEl.scrollTop;
-    if (room >= 1 && Math.abs(px) <= room) return;
-    e.preventDefault();
-    if (room >= 1) { sideEl.scrollTop += down ? room : -room; px -= down ? room : -room; }
-    const max = document.documentElement.scrollHeight - innerHeight;
-    pageTo = Math.max(0, Math.min(max, (pageTo == null ? scrollY : pageTo) + px));
-    if (!pageRaf) pageRaf = requestAnimationFrame(pageStep);
-  }, { passive: false });
-  window.addEventListener('wheel', e => { if (pageRaf && !sideEl.contains(e.target)) pageStop(); }, { passive: true });   // (the wheel elsewhere: the page is the browser's again)
+  // ---------------------------------------------------------------- the tutorial again (user, 7 Dec 2026: "close the settings page and show the
+  // tutorial over the program"): what was changed here is saved first, then the app's window shows it and this one closes
+  $('#tutorialShow').onclick = async () => {
+    if (Object.keys(pending).length) { clearTimeout(saveTimer); try { await save(); } catch {} }
+    const d = window.vfDesktop;
+    if (d && d.showTutorial) { try { if (await d.showTutorial()) return; } catch {} }
+    if (window.opener && !window.opener.closed) {
+      try { window.opener.postMessage({ vfTutorial: true }, location.origin); window.opener.focus(); window.close(); return; } catch {}
+    }
+    location.href = '/#tutorial';                                  // (no console window to show it in: this window becomes it)
+  };
   $('#fbCancel').onclick = () => { $('#fbForm').hidden = true; $('#fbStart').hidden = false; $('#fbStatus').textContent = ''; };
   $('#fbForm').onsubmit = async e => {
     e.preventDefault();
@@ -1180,14 +1486,17 @@
   // ---------------------------------------------------------------- load
   const fitPreview = () => { $('#preview').style.transform = `scale(${$('#previewBox').clientWidth / 1920})`; };
   window.addEventListener('resize', fitPreview);
+  if (window.ResizeObserver) new ResizeObserver(fitPreview).observe($('#previewBox'));
   fetch('/api/status').then(r => r.json()).then(st => {
+    version = st.version || '';
     $('#aboutVersion').textContent = 'Version ' + st.version;
+    hints();
     const missing = Object.entries(st.english || {}).filter(([, have]) => !have).map(([v]) => v.toUpperCase());
     $('#builtInNote').textContent = missing.length ? `Still downloading: ${missing.join(', ')} (needs internet).` : '';
     $('#tashkeelNote').textContent = st.bibles && st.bibles.ar === 'plain'
       ? 'The text with tashkeel is still downloading: the plain text is shown until then (restart the app with internet).' : '';
     const urls = (st.secureAddresses && st.secureAddresses.length ? st.secureAddresses : st.addresses || []).map(a => a + '/remote');
-    $('#remoteUrls').innerHTML = urls.length ? urls.map(u => `<code>${esc(u)}</code>`).join('') : '<span class="note">This PC is not on a network right now.</span>';
+    $('#remoteUrls').innerHTML = urls.length ? urls.map(u => `<code>${esc(u)}</code>`).join('') : '<span class="sd">This PC is not on a network right now.</span>';
     lanViewer = st.addresses && st.addresses[0] ? st.addresses[0] + '/viewer' : '';
     viewerPaint();
   }).catch(() => {});
@@ -1198,12 +1507,26 @@
   function viewerPaint() {
     const url = webViewer || lanViewer;
     $('#viewerQr').hidden = !url;
+    $('#viewerSvg').hidden = !url;
     if (!url) return;
     $('#viewerWhere').textContent = webViewer ? 'Works on any network while "From any network" is on.' : 'Works on the church Wi-Fi. Turn on "From any network" for a link that works anywhere.';
     if ($('#viewerUrl').textContent !== url) { $('#viewerSvg').innerHTML = QR.svg(url, { border: 2 }); $('#viewerUrl').textContent = url; }
   }
   $('#viewerCopy').onclick = () => navigator.clipboard.writeText($('#viewerUrl').textContent)
     .then(() => { $('#viewerCopy').textContent = 'Copied'; setTimeout(() => { $('#viewerCopy').textContent = 'Copy link'; }, 1500); }).catch(() => {});
+  // its code on the display, big, so anyone in church can scan it (8 Dec 2026)
+  $('#viewerShow').onclick = async () => {
+    const b = $('#viewerShow'), label = b.querySelector('span');
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/links/show', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'viewer' }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      label.textContent = 'It is on the screen';
+      setTimeout(() => { label.textContent = 'Show it on the screen'; }, 2000);
+    } catch (e) { banner(esc(e.message)); }
+    b.disabled = false;
+  };
   // the phone remote from any network (tunnel.js): its switch, and the QR code of its link (on this PC only)
   function tunnelPaint(st) {
     try { webViewer = st && !st.error && st.state === 'on' && st.url ? new URL(st.url).origin + '/viewer' : ''; } catch { webViewer = ''; }
@@ -1231,9 +1554,11 @@
   function renderHardware(h) {
     if (!h || !h.gpuChecked) return;
     if (h.platform === 'darwin') {               // a Mac: no speech model on the computer (yet); Google or a paid service
+      isMac = true;
       const b = document.querySelector('#speechProvider [data-v="local"]');
       if (b) b.style.display = 'none';
       $('#autoNote').textContent = 'This Mac → Google' + (h.chrome ? '' : ' (Google needs Chrome, which isn\'t installed)');
+      placeModel();
       return;
     }
     const g = h.gpu;
@@ -1248,7 +1573,7 @@
   }
   // the speech model for this PC: downloaded when "On this PC" is chosen; how far it is, or what it needs
   let model = null;
-  function renderModel() {
+  function renderModelBox() {
     if (!model || !s) return;
     const st = model.state, chosen = s.speechProvider === 'local';
     const show = st === 'running' || st === 'needs-token' || ((chosen || st === 'done') && (!model.ready || st !== 'idle')) || (st === 'failed' && chosen);
@@ -1266,6 +1591,13 @@
     $('#modelGo').textContent = st === 'failed' ? 'Try again' : 'Download it now';
     $('#modelStop').hidden = st !== 'running';
   }
+  // the speech model's group: shown with "On this PC" or "Automatic" (which graphics to run it on), or while it downloads
+  function placeModel() {
+    const dev = !isMac && ['local', 'auto'].includes(s.speechProvider || 'google');
+    $('#deviceRow').hidden = !dev;
+    $('#modelGroup').hidden = !dev && $('#modelBox').hidden;
+  }
+  function renderModel() { renderModelBox(); placeModel(); }
   async function modelPost(url, body) {
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
@@ -1285,7 +1617,7 @@
     const u = j.usage;
     if (u && Object.keys(u.hours).length) $('#sttUsage').textContent = `This month: ${Object.entries(u.hours).map(([k, h]) => `${k} ${h.toFixed(1)} h`).join(', ')} — about $${u.cost.toFixed(2)}.`;
   }).catch(() => {});
-  fetch('/api/settings').then(r => r.json()).then(j => { s = j; render(); loadEnglishList(); fitPreview(); loadDisplays(); $('#preview').contentWindow.postMessage({ vfSettings: s }, location.origin); })
+  fetch('/api/settings').then(r => r.json()).then(j => { s = j; render(); loadEnglishList(); fitPreview(); loadDisplays(); $('#preview').contentWindow.postMessage({ vfSettings: s }, location.origin); spy(mainCol); spy(sideCol); })
     .catch(() => banner('Arabic Church Assistant\'s server is not reachable.'));
   const es = new EventSource('/api/events');
   es.addEventListener('tunnel', () => tunnelGet());
@@ -1302,8 +1634,18 @@
   requestAnimationFrame(meterLoop);
   fetch('/api/speech/devices', { method: 'POST' }).catch(() => {});
   window.addEventListener('focus', () => fetch('/api/speech/devices', { method: 'POST' }).catch(() => {}));   // (back from plugging something in)
-  if (location.hash === '#videos') setTimeout(() => document.getElementById('videos').scrollIntoView(), 300);
-  if (location.hash === '#engine') setTimeout(() => { const d = document.querySelector('#engine details'); if (d) d.open = true; }, 300);
+  setCur(mainCol, sections[0].dataset.sec); setCur(sideCol, 'preview');
+  // links into a part of this page (the console's "Show the log", "change in Settings", Write to the developer)
+  const hash = location.hash.slice(1);
+  if (hash === 'feedback') setTimeout(writeDev, 300);     // (the tutorial's Soniox steps: Write to the developer)
+  else if (hash) setTimeout(() => {
+    const el = document.getElementById(hash);
+    if (!el || !mainCol.contains(el)) return;
+    if (hash === 'engine') logOpen(true);
+    const sec = el.closest('.sec');
+    if (sec && sec.classList.contains('folded')) foldSec(sec, false);
+    if (el === sec) jump(hash); else { hold = Date.now() + 900; setCur(mainCol, sec.dataset.sec); el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  }, 300);
 })();
 </script>
 </body>

@@ -65,7 +65,7 @@
   function setStatus(s) { if (s !== statusText) { statusText = s; const el = $('#status'); el.textContent = s; el.title = s; } }
 
   // ================================================================ settings (kept by the server in settings.json)
-  const DEFAULTS = { listenLang: 'auto', autoShow: false, catchQuotes: true, autoShowQuotes: false, quoteLive: true, navFollow: true, readAlong: true, readEnd: true, readLead: 1, songFollow: false, songEarly: 1,
+  const DEFAULTS = { listenLang: 'ar', autoShow: false, catchQuotes: true, autoShowQuotes: false, quoteLive: true, navFollow: true, readAlong: true, readEnd: true, readLead: 1, songFollow: false, songEarly: 1,
     cardOnly: [], tashkeel: true, videoDetect: true, videoAutoPlay: true, videoPlayOnce: true, englishVersion: 'kjv', englishForEnglish: true, showEnglish: false,
     apiBibleAbbr: '', inputKind: 'mic', micName: '', speakerName: '' };
   let settings = Object.assign({}, DEFAULTS);
@@ -286,7 +286,7 @@
       textEl.textContent = rangeText(c).map(v => plain(v.text)).join(' ');
       showBtn.onclick = () => show(c, 'card');
     } else {
-      textEl.textContent = 'اختر العدد · pick the verse';
+      textEl.textContent = 'اختار العدد · pick the verse';
       const grid = el.querySelector('.verse-grid');
       grid.hidden = false;
       const n = bible.verseCount(c.book, c.chapter);
@@ -1147,7 +1147,7 @@
       const r = await api.get('/api/history/day?d=' + encodeURIComponent(sel.value));
       body.innerHTML = '';
       const rows = r.rows || [];
-      const shown = rows.filter(x => x.type === 'shown' || x.type === 'video' || x.type === 'message' || x.type === 'clear' || x.type === 'image' || x.type === 'song');
+      const shown = rows.filter(x => x.type === 'shown' || x.type === 'video' || x.type === 'message' || x.type === 'clear' || x.type === 'image' || x.type === 'song' || x.type === 'link');
       const h3 = document.createElement('h3'); h3.className = 'picker-group'; h3.textContent = `On screen (${shown.length})`; body.appendChild(h3);
       if (!shown.length) body.insertAdjacentHTML('beforeend', '<p class="empty">Nothing was put on screen yet.</p>');
       for (const x of shown) {
@@ -1173,6 +1173,11 @@
           b.querySelector('small').textContent = 'Song' + (WHY[x.why] ? ' · ' + WHY[x.why] : '');
           b.title = 'Open it in Lyrics';
           b.onclick = () => { const s = lyrics && lyrics.byId.get(x.id); if (s) { selectView('lyrics'); chooseSong(s); } };
+        } else if (x.type === 'link') {
+          b.querySelector('b').textContent = LINK_NAMES[x.kind] || x.kind || '';
+          b.querySelector('small').textContent = 'QR code on the screen';
+          b.title = 'Show it again';
+          b.onclick = () => showLink(x.kind);
         } else if (x.type === 'image') {
           b.querySelector('b').textContent = x.name || '';
           b.querySelector('small').textContent = 'Picture' + (WHY[x.why] ? ' · ' + WHY[x.why] : '');
@@ -1223,6 +1228,9 @@
     if (isLyrics) lyWhereText();
     if (lySel) renderSongSlides();
     imgOnScreen = isImage ? s.image : null;
+    const linkWas = linkOnScreen && linkOnScreen.url;
+    linkOnScreen = s.type === 'link' && s.link ? s.link : null;
+    if ((linkOnScreen && linkOnScreen.url) !== linkWas) { if (linkOnScreen) loadLinks(); else renderLinks(); }
     if (isImage && imgSel === s.image.name && !imgDragging) { Object.assign(img, { zoom: s.image.zoom, x: s.image.x, y: s.image.y }); drawFrame(); }
     renderImages();
     if (!isVideo) { $('#videoProgress').hidden = true; clearBanner('video'); }
@@ -1253,6 +1261,9 @@
       markPlan();
     } else if (s.type === 'message') {
       pill.textContent = 'Message · ' + (s.title || (s.text || '').slice(0, 30));
+      pill.classList.add('on');
+    } else if (s.type === 'link') {
+      pill.textContent = 'The viewer’s QR code';
       pill.classList.add('on');
     } else {
       pill.textContent = 'Nothing showing';
@@ -1301,7 +1312,7 @@
     const st = speech || {};
     const where = st.device === 'cuda' || st.device === 'xpu' ? 'graphics card' : st.device === 'cpu' ? 'processor' : st.device === 'cloud' ? (st.where || 'online') : '';
     const word = { 'not-installed': 'not installed', stopped: 'stopped', starting: 'starting…', loading: st.device === 'cloud' ? 'connecting…' : 'loading the model…', ready: 'ready', listening: 'listening', error: 'problem', 'no-model': 'no speech model' }[st.state] || st.state || '';
-    const lang = { auto: 'Arabic + English', ar: 'Arabic', en: 'English' }[settings.listenLang] || 'Arabic + English';
+    const lang = { auto: 'Arabic + English', ar: 'Arabic', en: 'English' }[settings.listenLang] || 'Arabic';
     let s = `Speech: ${lang}${where ? ' · ' + where : ''} · ${listening && st.state === 'ready' ? 'listening' : word}`;
     const inp = st.inputState;
     if (inp && inp.name) s += ' · ' + (inp.kind === 'file' ? 'testing: ' : inp.kind === 'loopback' ? 'PC sound: ' : '') + inp.name + (inp.silent && listening ? ' — NO SOUND' : '');
@@ -1448,10 +1459,10 @@
   const LANG_SHORT = { auto: 'AR+EN', ar: 'AR', en: 'EN' };
   const AUTO_BOXES = ['#autoShow', '#autoShowQuotes', '#quoteToggle', '#readAlong', '#songFollow', '#videoAutoPlay'];
   function syncControls() {
-    const lang = settings.listenLang || 'auto';
+    const lang = settings.listenLang || 'ar';
     document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
-    $('#langName').textContent = LANG_NAME[lang] || LANG_NAME.auto;
-    $('#langShort').textContent = LANG_SHORT[lang] || LANG_SHORT.auto;
+    $('#langName').textContent = LANG_NAME[lang] || LANG_NAME.ar;
+    $('#langShort').textContent = LANG_SHORT[lang] || LANG_SHORT.ar;
     inputTitle();
     $('#autoShow').checked = !!settings.autoShow;
     $('#autoShowQuotes').checked = !!settings.autoShowQuotes;
@@ -1486,7 +1497,7 @@
     if (name === 'plan') renderPlan();
     if (name === 'history') loadHistory();
     if (name === 'hymns') renderVideoList();
-    if (name === 'images') { renderImages(); requestAnimationFrame(drawFrame); }
+    if (name === 'images') { renderImages(); loadLinks(); requestAnimationFrame(drawFrame); }
     if (name === 'lyrics' && lyrics && !$('#lyResults').children.length) renderLyrics();
   }
   const selectTab = selectView;          // (the names the rest of this file uses)
@@ -1631,6 +1642,62 @@
     renderImages();
     drawFrame();
   }
+  // ================================================================ "Quit?" when the console window is closed (8 Dec 2026, the user: "change
+  // the "Quit Arabic Church Assistant" to something that looks better and built in"): the desktop app asks here
+  function askQuit(d) {
+    let dlg = $('#quitAsk');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'quitAsk'; dlg.className = 'quit-ask';
+      dlg.innerHTML = '<div class="qa-body"><span class="qa-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg></span>' +
+        '<div class="qa-text"><h2 id="quitTitle"></h2><p>The display window and the display links (OBS, other PCs) close too.</p></div></div>' +
+        '<div class="qa-btns"><button type="button" class="btn" id="quitNo">Cancel</button><button type="button" class="btn btn-quit" id="quitYes"></button></div>';
+      document.body.appendChild(dlg);
+      const answer = yes => { if (dlg.open) dlg.close(); if (desktop && desktop.quitAnswer) desktop.quitAnswer(yes); };
+      $('#quitNo').onclick = () => answer(false);
+      $('#quitYes').onclick = () => answer(true);
+      dlg.addEventListener('cancel', e => { e.preventDefault(); answer(false); });          // (Esc)
+      dlg.addEventListener('click', e => { if (e.target === dlg) answer(false); });         // (a click outside the box)
+      window.addEventListener('keydown', e => { if (dlg.open) e.stopPropagation(); }, true);  // (the console's keys rest meanwhile: Esc would clear the screen)
+    }
+    const listening = !!(d && d.listening);
+    dlg.classList.toggle('listening', listening);
+    $('#quitTitle').textContent = listening ? 'Arabic Church Assistant is listening. Stop listening and quit?' : 'Quit Arabic Church Assistant?';
+    $('#quitYes').textContent = listening ? 'Stop and quit' : 'Quit';
+    if (!dlg.open) dlg.showModal();
+    (listening ? $('#quitNo') : $('#quitYes')).focus();
+  }
+
+  // ================================================================ Display links (8 Dec 2026, the user: "show the Viewer QR code as an
+  // image on screen so anyone can open it"): pressed, its QR code goes on the screen, big, for every phone in church.
+  // The address comes from the PC: from any network while that is on, else on the church Wi-Fi.
+  let links = [], linkOnScreen = null;
+  const LINK_NAMES = { viewer: 'Viewer: follow along on a phone' };
+  async function loadLinks() { try { links = (await api.get('/api/links')).links || []; } catch { /* the list stays as it was */ } renderLinks(); }
+  function renderLinks() {
+    const box = $('#linkList');
+    if (!box) return;
+    box.innerHTML = '';
+    for (const l of links) {
+      const up = !!(linkOnScreen && linkOnScreen.kind === l.kind), t = document.createElement('div');
+      t.className = 'img-tile link' + (up ? ' on' : '');
+      t.innerHTML = '<button type="button" class="pick" title="Show its QR code on the screen"><span class="th"></span><span class="nm"></span><span class="st"></span></button>';
+      if (l.url && window.QR) t.querySelector('.th').innerHTML = QR.svg(l.url, { border: 2 });
+      else t.querySelector('.th').innerHTML = '<span class="none">This PC is not on a network</span>';
+      t.querySelector('.nm').textContent = LINK_NAMES[l.kind] || l.kind;
+      t.querySelector('.st').textContent = up ? 'On screen' : l.web ? 'Works on any network' : 'Works on the church Wi-Fi';
+      t.querySelector('.pick').onclick = () => showLink(l.kind);
+      box.appendChild(t);
+    }
+    // and in the On screen panel's Display links
+    const v = links.find(l => l.kind === 'viewer');
+    $('#vlQr').innerHTML = v && v.url && window.QR ? QR.svg(v.url, { border: 2 }) : '';
+    $('#vlWhere').textContent = !v ? '' : !v.url ? 'This PC is not on a network' : linkOnScreen && linkOnScreen.kind === 'viewer' ? 'On screen'
+      : v.web ? 'Works on any network' : 'Works on the church Wi-Fi';
+  }
+  const showLink = kind => api.post('/api/links/show', { kind }).catch(e => banner(esc(e.message), 'error', 'link', 8000));
+  $('#vlShow').onclick = () => showLink('viewer');
+  $('#vlShow').closest('details').addEventListener('toggle', e => { if (e.target.open) loadLinks(); });
   // the part of a picture (in its own pixels) that the projector shows at a zoom: the whole of it at zoom 1
   function imgRegion(zoom, iw, ih) {
     const fit = Math.min(1920 / iw, 1080 / ih);
@@ -2564,6 +2631,7 @@
     es.addEventListener('songs', () => loadSongs());
     loadSongs();
     es.addEventListener('images', e => setImages(JSON.parse(e.data).images));
+    es.addEventListener('tunnel', () => { if (!$('#viewImages').hidden || $('#vlShow').closest('details').open) loadLinks(); });
     loadImages();
     es.addEventListener('lyrics', () => loadLyrics());
     loadLyrics();
@@ -2684,12 +2752,25 @@
     return found.slice(0, 6);
   }
 
+  // the tutorial again, from Settings (7 Dec 2026): with a ✕ and no waits; its Soniox steps' Write to the developer opens
+  // Settings at the form
+  function writeToDev() { window.open('/settings#feedback', 'vf-settings'); }
+  function replayWelcome() {
+    if (window.ACAWelcome && !window.ACAWelcome.open) window.ACAWelcome.show({ replay: true, save: saveSettings, write: writeToDev });
+  }
+
   // ================================================================ start
   (async function boot() {
     wire();
+    if (desktop && desktop.onAskQuit) desktop.onAskQuit(askQuit);       // (the console's own "Quit?")
     try { settings = Object.assign({}, settings, await api.get('/api/settings')); } catch { /* the event stream brings them */ }
     // the first start: the welcome (language, what the app does, where to ask for help), until it is read to the end
-    if (settings.welcomeSeen === false && window.ACAWelcome) window.ACAWelcome.show({ save: saveSettings });
+    if (settings.welcomeSeen === false && window.ACAWelcome) window.ACAWelcome.show({ save: saveSettings, write: writeToDev });
+    // Settings → Show the tutorial again (7 Dec 2026): Settings closes and it plays here, over the app. The desktop app
+    // asks through its preload; a browser's Settings tab through a message to this tab, or by opening /#tutorial
+    else if (location.hash === '#tutorial') { history.replaceState(null, '', location.pathname + location.search); replayWelcome(); }
+    if (desktop && desktop.onTutorial) desktop.onTutorial(replayWelcome);
+    window.addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.vfTutorial) replayWelcome(); });
     syncControls();
     setHymnScope('yt');
     connectEvents();

@@ -166,7 +166,7 @@
         </div>
         <form id="simForm" class="inline-form">
           <svg class="ic" aria-hidden="true"><use href="#i-keyboard"/></svg>
-          <input id="simInput" dir="rtl" lang="ar" placeholder="اكتب جملة للتجربة · type a sentence to test" aria-label="Type a sentence to test">
+          <input id="simInput" dir="rtl" lang="ar" placeholder="اكتب جملة تجرّب بيها · type a sentence to test" aria-label="Type a sentence to test">
           <button class="btn btn-small" type="submit">Send</button>
         </form>
       </section>
@@ -280,6 +280,10 @@
           <button type="button" class="btn btn-small" id="imgUpload"><svg class="ic sm" aria-hidden="true"><use href="#i-upload"/></svg>Upload</button>
         </div>
         <div class="images-scroll">
+          <!-- Display links (8 Dec 2026): a QR code on the screen that anyone in church can scan -->
+          <div class="img-group"><h3>Display links</h3><span class="dim">A QR code on the screen that anyone can scan</span></div>
+          <div id="linkList" class="img-grid"></div>
+          <div class="img-group"><h3>Pictures</h3></div>
           <label class="drop" id="imgDrop">
             <svg class="ic lg" aria-hidden="true"><use href="#i-upload"/></svg>
             <span>Drop pictures here, paste one (<kbd>Ctrl</kbd>+<kbd>V</kbd>), or <u>choose files</u></span>
@@ -421,6 +425,15 @@
             <input id="lbUrl" readonly aria-label="The link" title="Click to select, then copy">
           </div>
           <p class="note" id="lanNote"></p>
+          <!-- the viewer's QR code on the screen (8 Dec 2026): also in Images → Display links -->
+          <div class="viewer-link">
+            <span class="vl-qr" id="vlQr"></span>
+            <div class="vl-text">
+              <b>Viewer: follow along on a phone</b>
+              <small id="vlWhere"></small>
+              <button type="button" class="btn btn-small" id="vlShow"><svg class="ic sm" aria-hidden="true"><use href="#i-monitor"/></svg>Show its QR code on the screen</button>
+            </div>
+          </div>
         </div>
       </details>
       <div class="keys">
@@ -529,6 +542,7 @@
   </article>
 </template>
 
+<script src="qr.js"></script>
 <script src="engine.js"></script>
 <script src="welcome.js"></script>
 <script src="app.js"></script>

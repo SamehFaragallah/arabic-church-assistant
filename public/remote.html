@@ -325,6 +325,11 @@
   #live { gap: 0; padding-top: 0; }
   .lbar { position: sticky; top: var(--top); z-index: 4; margin: 0 -16px; padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
   #liveNote { margin-top: 12px; }
+  /* the language the translation is in (7 Dec 2026), for each phone */
+  .tlang { display: flex; align-items: center; gap: 8px; margin-top: 10px; height: 42px; padding: 0 4px 0 12px; border-radius: 4px; border: 1px solid var(--line2);
+    font-size: 13px; font-weight: 600; color: var(--muted); }
+  .tlang svg { flex: none; color: var(--gold); }
+  .tlang select { margin-inline-start: auto; min-width: 0; max-width: 62%; height: 34px; padding: 0 8px; border: 0; border-radius: 4px; background: var(--panel2); color: var(--text); font: inherit; }
   .said { margin: 0 -16px; }
   .said .tline { gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--panel2); }
   .said .meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; font-size: 11.5px; color: var(--dim); }
@@ -496,9 +501,10 @@
     </section>
   </main>
 
-  <!-- Translate: the words on the screen now (a song's slide, a verse, a message), how they sound in English letters, and in English -->
+  <!-- Translate: the words on the screen now (a song's slide, a verse, a message), how they sound in English letters, and in English or the language chosen -->
   <main class="pane" id="translate" hidden>
-    <div class="toggles"><button class="chip" data-show="ro">How to say it<span class="sw"><i></i></span></button><button class="chip" data-show="en">English<span class="sw"><i></i></span></button></div>
+    <div class="toggles"><button class="chip" data-show="ro">How to say it<span class="sw"><i></i></span></button><button class="chip" data-show="en"><span class="tl-name">English</span><span class="sw"><i></i></span></button></div>
+    <label class="tlang" data-ic="globe" data-s="16"><span>Translate into</span><select class="tl-sel"></select></label>
     <section class="tpanel" id="tPanel">
       <header class="thead"><div><small><i class="dot"></i><span id="tKind">On the screen</span></small><b id="tTitle" dir="auto">—</b></div><span id="tMeta"></span></header>
       <div class="tlist" id="tList"></div>
@@ -507,9 +513,10 @@
     <div class="hint" id="tNote">It follows the screen: a new slide or verse comes in by itself.</div>
   </main>
 
-  <!-- Live: what is being said, as it is said, and the verses put on the screen; each can be put into English -->
+  <!-- Live: what is being said, as it is said, and the verses put on the screen; each can be put into English or the language chosen -->
   <main class="pane" id="live" hidden>
-    <div class="lbar"><div class="toggles"><button class="chip ck" id="liveAuto"><span class="box"></span>Translate all</button><button class="chip ck" data-show="ro"><span class="box"></span>How to say it</button><button class="chip ck" data-show="en"><span class="box"></span>English</button></div></div>
+    <div class="lbar"><div class="toggles"><button class="chip ck" id="liveAuto"><span class="box"></span>Translate all</button><button class="chip ck" data-show="ro"><span class="box"></span>How to say it</button><button class="chip ck" data-show="en"><span class="box"></span><span class="tl-name">English</span></button></div></div>
+    <label class="tlang" data-ic="globe" data-s="16"><span>Translate into</span><select class="tl-sel"></select></label>
     <div class="hint" id="liveNote"></div>
     <div class="said" id="said"></div>
   </main>
@@ -716,7 +723,7 @@
   let stripSig = '';
   function renderNow(sc) {
     const type = sc.type || 'clear', lyr = type === 'lyrics', lines = sc.lines || [];
-    $('#nowKind').textContent = { show: 'Verse', message: 'Message', clear: 'Clear', image: 'Picture', video: 'Video' }[type]
+    $('#nowKind').textContent = { show: 'Verse', message: 'Message', clear: 'Clear', image: 'Picture', video: 'Video', link: 'QR code' }[type]
       || (lyr ? 'Song' + (sc.total ? ` · slide ${sc.slide} of ${sc.total}` : '') : '');
     const now = $('#now'), box = $('#nowLines');
     now.hidden = type === 'video';
@@ -728,6 +735,7 @@
     else if (type === 'show') { put(lines.join(' ') || sc.label || ''); lab = sc.label || ''; num = sc.labelEn || ''; }
     else if (type === 'message') { if (sc.title) put(sc.title, 'b'); lines.slice(0, 4).forEach(t => put(t)); }
     else if (type === 'image') put(sc.title ? 'Picture: ' + sc.title : 'A picture is showing');
+    else if (type === 'link') put('The viewer’s QR code is showing');
     else if (type !== 'video') put('The screen is clear');
     now.classList.toggle('n3', lyr && lines.length >= 3 && lines.length < 5);
     now.classList.toggle('n5', lyr && lines.length >= 5);
@@ -1086,9 +1094,40 @@
   }
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
 
-  // ---- Translate and Live: Arabic into English (Google Translate, on the PC), and how the Arabic sounds in English letters
+  // ---- Translate and Live: Arabic into English or another language (Google Translate, on the PC), and how the Arabic
+  // sounds in English letters
   const show = { ro: true, en: true };
   try { Object.assign(show, JSON.parse(localStorage.getItem('vf.remoteShow') || '{}')); } catch { /* the defaults */ }
+  // the language it is put into (7 Dec 2026, the user: "offer different translation languages in the phone remote"):
+  // each phone its own, kept on it; at first the phone's own language when it is one of these. The PC has the same
+  // codes (server.js TR_LANGS). (show.en is the switch for the translation, whatever its language.)
+  const TLANGS = [['en', 'English'], ['es', 'Español', 'Spanish'], ['fr', 'Français', 'French'], ['de', 'Deutsch', 'German'], ['it', 'Italiano', 'Italian'],
+    ['pt', 'Português', 'Portuguese'], ['nl', 'Nederlands', 'Dutch'], ['el', 'Ελληνικά', 'Greek'], ['ru', 'Русский', 'Russian'], ['hy', 'Հայերեն', 'Armenian'],
+    ['am', 'አማርኛ', 'Amharic'], ['sw', 'Kiswahili', 'Swahili'], ['tl', 'Tagalog', 'Filipino'], ['hi', 'हिन्दी', 'Hindi'], ['ur', 'اردو', 'Urdu'],
+    ['fa', 'فارسی', 'Persian'], ['tr', 'Türkçe', 'Turkish'], ['he', 'עברית', 'Hebrew'], ['zh-CN', '中文', 'Chinese'], ['ko', '한국어', 'Korean'], ['ja', '日本語', 'Japanese']];
+  let tl = 'en', tlGen = 0;
+  try {
+    const own = String(navigator.language || '').replace(/^fil\b/, 'tl').replace(/^zh\b.*/, 'zh-CN');
+    tl = localStorage.getItem('vf.tlang') || (TLANGS.find(x => x[0] === own || x[0] === own.split('-')[0]) || TLANGS[0])[0];
+  } catch { /* English */ }
+  if (!TLANGS.some(x => x[0] === tl)) tl = 'en';
+  document.querySelectorAll('.tl-sel').forEach(sel => {
+    sel.innerHTML = TLANGS.map(([c, n, e]) => `<option value="${c}">${n}${e ? ' · ' + e : ''}</option>`).join('');
+    sel.onchange = () => setTl(sel.value);
+  });
+  function paintTl() {
+    document.querySelectorAll('.tl-sel').forEach(sel => { sel.value = tl; });
+    document.querySelectorAll('.tl-name').forEach(el => { el.textContent = TLANGS.find(x => x[0] === tl)[1]; });
+  }
+  function setTl(c) {
+    tl = c; tlGen++;
+    try { localStorage.setItem('vf.tlang', c); } catch { /* ignore */ }
+    paintTl();
+    // (all again in the new language: the screen's words, and the sentences said)
+    liveSeq = 0; liveRows.clear(); $('#said').innerHTML = '';
+    if (document.body.dataset.tab === 'translate') loadScreenText(true); else if (document.body.dataset.tab === 'live') pollLive();
+  }
+  paintTl();
   function paintChips() {
     document.querySelectorAll('.chip[data-show]').forEach(c => { c.classList.toggle('on', !!show[c.dataset.show]); c.setAttribute('aria-pressed', show[c.dataset.show] ? 'true' : 'false'); });
     document.body.classList.toggle('no-ro', !show.ro);
@@ -1115,7 +1154,8 @@
     const ro = el.querySelector('.ro'), en = el.querySelector('.en'), why = el.querySelector('.why');
     const arabic = /[؀-ۿ]/.test(el.querySelector('.ar').textContent);
     ro.textContent = tr && arabic ? tr.roman || '' : '';
-    en.textContent = enOwn || (tr && arabic ? tr.en || '' : '');
+    // (the Bible's own English, in English; into another language, what is said in English too)
+    en.textContent = (tl === 'en' && enOwn) || (tr && (arabic || tl !== 'en') ? tr.en || '' : '');
     why.textContent = tr && tr.error ? 'Not translated: ' + tr.error + (tr.retryIn ? '. ' + againAt(tr.retryIn) : '') : '';
     ro.hidden = !ro.textContent;          // (and hidden with its switch off: body.no-ro, body.no-en)
     en.hidden = !en.textContent;
@@ -1123,17 +1163,17 @@
   }
 
   // Translate: what is on the screen now, and the song's next slide (asked for ahead, so its English is ready when it is up)
-  let shownTextKey = null, textBusy = false, textAgain = false, textRetry = null;
+  let shownTextKey = null, shownTl = null, textBusy = false, textAgain = false, textRetry = null;
   async function loadScreenText(force) {
     if (textBusy) { textAgain = true; return; }
     textBusy = true;
     try {
-      const want = show.ro || show.en;
+      const want = show.ro || show.en, lang = tl;
       if (force) shownTextKey = null;
-      const j = await act('screen-text', { translate: want });
+      const j = await act('screen-text', { translate: want, lang });
       const st = j && j.screenText;
       if (!st) return;
-      shownTextKey = st.key;
+      shownTextKey = st.key; shownTl = lang;
       $('#tPanel').className = 'tpanel ' + st.kind;
       $('#tKind').textContent = { song: 'Song on the screen', verse: 'Verse on the screen', message: 'Message on the screen' }[st.kind] || 'On the screen';
       $('#tMeta').textContent = st.kind === 'song' && st.total ? 'slide ' + st.slide + ' of ' + st.total : '';
@@ -1150,13 +1190,13 @@
       clearTimeout(textRetry);
       if (rest) textRetry = setTimeout(() => { if (document.body.dataset.tab === 'translate') loadScreenText(true); }, rest + 1500);
       $('#tNote').textContent = rest ? 'Not translated: ' + WAIT + againAt(rest) : st.error ? st.error + '.'
-        : !st.lines.length ? 'When a song, a verse or a message is on the screen, its words come here with their English.'
-        : (st.en ? `English: ${st.enVersion || 'the Bible on the screen'}. ` : '') + 'It follows the screen: a new slide or verse comes in by itself.';
+        : !st.lines.length ? 'When a song, a verse or a message is on the screen, its words come here with their translation.'
+        : (st.en && lang === 'en' ? `English: ${st.enVersion || 'the Bible on the screen'}. ` : '') + 'It follows the screen: a new slide or verse comes in by itself.';
       loadNextText(st, want && !rest);
     } finally {
       textBusy = false;
       // (the screen changed while this was asked: once more)
-      if (textAgain) { textAgain = false; if (state.screen && state.screen.key !== shownTextKey) loadScreenText(); }
+      if (textAgain) { textAgain = false; if ((state.screen && state.screen.key !== shownTextKey) || shownTl !== tl) loadScreenText(); }
     }
   }
   async function loadNextText(st, translate) {
@@ -1165,8 +1205,8 @@
     box.replaceChildren(...lines.map(t => lineBox(t)));
     if (!translate || !lines.length) return;
     // (put into English on the PC after this slide, for its meaning, and kept there for when it is up)
-    const j = await act('screen-text', { translate: true, next: true }), nt = j && j.screenText;
-    if (shownTextKey !== st.key || !nt || nt.key !== st.key) return;          // (the screen moved on meanwhile)
+    const lang = tl, j = await act('screen-text', { translate: true, next: true, lang }), nt = j && j.screenText;
+    if (shownTextKey !== st.key || lang !== tl || !nt || nt.key !== st.key) return;          // (the screen moved on meanwhile)
     [...box.children].forEach((el, i) => { const t = nt.nextTranslated && nt.nextTranslated[i]; fillLine(el, t && t.retryIn ? null : t); });
   }
 
@@ -1196,7 +1236,7 @@
     el.insertAdjacentHTML('afterbegin', '<div class="meta"><span></span></div>');
     el.querySelector('.meta span').textContent = hhmm(l.t);
     const row = { el, id: l.id, text: l.text, tr: null, asked: false };
-    if (/[؀-ۿ]/.test(l.text)) { row.btn = trButton(row); el.querySelector('.meta').appendChild(row.btn); }
+    if (/[؀-ۿ]/.test(l.text) || tl !== 'en') { row.btn = trButton(row); el.querySelector('.meta').appendChild(row.btn); }
     return row;
   }
   // a verse on the screen: its reference, its words, and its English from the Bible on the screen (Translate only adds how it sounds)
@@ -1206,7 +1246,7 @@
     el.querySelector('.en').insertAdjacentHTML('afterend', '<div class="ver" hidden></div>');
     el.querySelector('.time').textContent = hhmm(l.t);
     const row = { el, id: l.id, text: l.text, tr: null, asked: false, verse: true };
-    row.btn = trButton(row, true);
+    row.btn = trButton(row, tl === 'en');          // (in English the verse's English is the Bible's: Translate only adds how it sounds)
     el.querySelector('.end').appendChild(row.btn);
     updateVerse(row, l);
     return row;
@@ -1217,9 +1257,9 @@
     if (row.text !== l.text) {             // (the verses on the screen changed: a verse added to the passage)
       row.text = l.text; row.tr = null;
       el.querySelector('.ar').textContent = l.text;
-      if (!row.btn) { row.btn = trButton(row, true); el.querySelector('.end').appendChild(row.btn); }
+      if (!row.btn) { row.btn = trButton(row, tl === 'en'); el.querySelector('.end').appendChild(row.btn); }
     }
-    row.enOwn = l.en || '';
+    row.enOwn = tl === 'en' ? l.en || '' : '';
     fillLine(el, row.tr, row.enOwn);
     const ver = el.querySelector('.ver');
     ver.textContent = row.enOwn && l.enVersion ? l.enVersion : '';
@@ -1232,10 +1272,11 @@
   async function pollLive() {
     if (liveBusy) return;
     liveBusy = true;
-    const ask = [...asking];
+    const ask = [...asking], gen = tlGen;
     asking.clear();
     try {
-      const j = await act('live', { since: liveSeq, translate: liveAuto && (show.ro || show.en), ro: show.ro, ask: ask.length ? ask : undefined });
+      const j = await act('live', { since: liveSeq, translate: liveAuto && (show.ro || show.en), ro: show.ro, lang: tl, ask: ask.length ? ask : undefined });
+      if (gen !== tlGen) { setTimeout(pollLive); return; }          // (the language changed meanwhile: asked again in it)
       if (!j || !j.live) { ask.forEach(id => asking.add(id)); return; }
       const stick = nearBottom(), box = $('#said'), L = j.live;
       if (L.seq < liveSeq) { liveSeq = 0; liveRows.clear(); box.innerHTML = ''; }   // (the app started again)

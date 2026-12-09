@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.22';
+const VERSION = '3.4.23';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -222,7 +222,8 @@ async function arabicFile() {
 const SETTINGS_FILE = path.join(process.env.VF_DATA_DIR || ROOT, 'settings.json');
 const DEFAULT_SETTINGS = {
   // listening (speech engine on this PC)
-  listenLang: 'auto',         // 'auto' (Arabic + English, decided per sentence) | 'ar' | 'en'
+  listenLang: 'ar',           // 'ar' | 'auto' (Arabic + English, decided per sentence) | 'en'. Arabic by default since
+                              // 7 Dec 2026 (the user); the welcome says Arabic + English is there too
   inputKind: 'mic',           // 'mic' | 'loopback' (everything this PC plays: a video, Zoom …)
   micName: '',                // '' = Windows default microphone
   speakerName: '',            // for 'loopback': '' = Windows default speakers
@@ -321,7 +322,6 @@ function migrate(raw) {
     if (!(raw.settingsVersion >= 3)) {
       const usb = s => String(s || '').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim();
       if (!m.micName) m.micName = usb(raw.offlineDeviceName) || usb(raw.micLabel);
-      if (raw.listenLang === 'ar' || !raw.listenLang) m.listenLang = 'auto';   // Arabic + English is automatic now
     }
     // 3.0 always said 'local' (there was nothing else free): now the PC decides (it stays 'local' with a good graphics card)
     if (!m.speechProvider || m.speechProvider === 'local') m.speechProvider = 'auto';
@@ -437,14 +437,16 @@ let hold = false;         // Hold: the consoles list what they find but put noth
 // Every change of the screen comes through here: it goes to the displays and consoles, into the history and the log
 // (with the time, and who or what did it), and the screen before it is kept for Back.
 const sameScreen = (a, b) => a.type === b.type && (a.type === 'clear' || (a.type === 'show' && JSON.stringify(a.ref) === JSON.stringify(b.ref)) ||
-  (a.type === 'message' && a.title === b.title && a.text === b.text) || (a.type === 'video' && a.video.id === b.video.id));
+  (a.type === 'message' && a.title === b.title && a.text === b.text) || (a.type === 'video' && a.video.id === b.video.id) ||
+  (a.type === 'link' && a.link.kind === b.link.kind && a.link.url === b.link.url));
 function setScreen(next, why) {
   const same = sameScreen(screen, next);
   if (same && next.type === 'clear') return;
   // the same picture, zoomed in or moved, or the next slide of the same song: changed where it is (Back and the history
   // do not keep every step of that)
   if ((next.type === 'image' && screen.type === 'image' && screen.image.name === next.image.name) ||
-      (next.type === 'lyrics' && screen.type === 'lyrics' && screen.song.id === next.song.id)) {
+      (next.type === 'lyrics' && screen.type === 'lyrics' && screen.song.id === next.song.id) ||
+      (next.type === 'link' && screen.type === 'link' && screen.link.kind === next.link.kind)) {   // (its address changed)
     // (a song's slide moving on is in the log, with what moved it: 'sung' when its words were heard, so a service shows
     // where the following went; since 3.4.16)
     if (next.type === 'lyrics' && next.song.slide !== screen.song.slide) logLine('screen', `song: ${next.song.title}, slide ${next.song.slide + 1} of ${next.song.total}  (${why || 'operator'})`);
@@ -466,10 +468,11 @@ function recordScreen(why) {
   else if (s.type === 'video') history('video', { id: s.video.id, title: s.video.title, why });
   else if (s.type === 'image') history('image', { name: s.image.name, why });
   else if (s.type === 'lyrics') history('song', { id: s.song.id, title: s.song.title, why });
+  else if (s.type === 'link') history('link', { kind: s.link.kind, why });
   else history('clear', { why });
   logLine('screen', (s.type === 'show' ? s.labelEn || s.label : s.type === 'message' ? 'message: ' + (s.title || String(s.text || '').slice(0, 40))
     : s.type === 'video' ? 'video: ' + s.video.title : s.type === 'image' ? 'picture: ' + s.image.name : s.type === 'lyrics' ? 'song: ' + s.song.title
-    : 'cleared') + (why ? `  (${why})` : ''));
+    : s.type === 'link' ? 'link: ' + s.link.kind : 'cleared') + (why ? `  (${why})` : ''));
 }
 // Back: the screen from before comes back (the wrong one is not kept)
 function screenBack() {
@@ -980,7 +983,7 @@ function liveVerse(sc) {
   const key = (sc.labelEn || sc.label || '') + ':' + sc.verses.map(v => v.n).join(',');
   const last = liveSaid.lines.slice().reverse().find(l => l.kind === 'verse');
   if (last && last.key === key && Date.now() - last.t < 60000) {
-    if (last.text !== text || last.en !== en) Object.assign(last, last.text !== text ? { tr: null, trError: '' } : {}, { text, en, enVersion: sc.enVersion || '', seq: ++liveSaid.seq });
+    if (last.text !== text || last.en !== en) Object.assign(last, last.text !== text ? { trs: null, trErr: null } : {}, { text, en, enVersion: sc.enVersion || '', seq: ++liveSaid.seq });
     return;
   }
   const seq = ++liveSaid.seq;
@@ -1892,11 +1895,24 @@ const routes = {
     setScreen({ type: 'image', image: { name, url: '/images/' + encodeURIComponent(name), zoom: num(b.zoom, 1, 8, 1), x: num(b.x, 0, 1, 0.5), y: num(b.y, 0, 1, 0.5) } }, 'operator');
     json(res, 200, { ok: true });
   },
+  // Display links (8 Dec 2026, the user: "show the Viewer QR code as an image on screen so anyone can open it"): a big
+  // QR code on the display, for a page anyone in church can open on a phone. Only the viewer for now.
+  'GET /api/links': (req, res) => json(res, 200, { links: [displayLink('viewer')] }),
+  'POST /api/links/show': async (req, res) => {
+    const l = displayLink(String((await readBody(req)).kind || ''));
+    if (!l) return json(res, 404, { error: 'There is no such link.' });
+    if (!l.url) return json(res, 409, { error: 'This PC is not on a network, so no phone can open the viewer. Connect it to the church Wi-Fi, or turn on "From any network" in Settings → Phone remote.' });
+    setScreen({ type: 'link', link: l }, 'operator');
+    json(res, 200, { ok: true, link: l });
+  },
   'GET /api/settings': (req, res) => json(res, 200, publicSettings()),
   'POST /api/settings': async (req, res) => {
     const body = await readBody(req);
-    const before = settings;
-    settings = Object.assign({}, settings, cleanSettings(body));
+    const before = settings, next = cleanSettings(body);
+    // Soniox chosen: it hears Arabic and English at once, so it listens for both (7 Dec 2026, the user), unless a
+    // language comes in the same change. It can still be set to Arabic only after.
+    if (next.speechProvider === 'soniox' && before.speechProvider !== 'soniox' && !('listenLang' in next)) next.listenLang = 'auto';
+    settings = Object.assign({}, settings, next);
     try { saveSettings(settings); } catch (e) { return json(res, 500, { error: 'Could not write settings.json: ' + e.message }); }
     // what goes on the screen by itself, as it was switched (so a service can be gone through again; never a key)
     const turned = Object.keys(AUTO_SWITCHES).filter(k => !!before[k] !== !!settings[k]);
@@ -1984,7 +2000,7 @@ const routes = {
   },
   'POST /api/update/restart': (req, res) => {
     if (!isLocal(req)) return json(res, 403, { error: 'Only on this PC.' });
-    if (!updater || updater.status().state !== 'ready') return json(res, 409, { error: 'There is no update ready.' });
+    if (!updater || !updater.status().ready) return json(res, 409, { error: 'There is no update ready.' });   // (also while it looks again)
     json(res, 200, { ok: true });
     setTimeout(() => hub.emit('restart'), 300);
   },
@@ -2274,47 +2290,66 @@ function screenText() {
   return { kind: sc.type || 'clear', key: sc.type || 'clear', title: '', lines: [] };
 }
 const translator = require('./translate').createTranslator({ dataDir: DATA, log });
-// ---- The phones' English (6 Dec 2026): put into English here, once for every phone that shows it (the remote's and the
-// viewers'), not by each phone: a church full of phones on the viewer, each asking Google, would have it refuse this PC.
+// The languages a phone can follow along in (7 Dec 2026, the user: "offer different translation languages in the phone
+// remote"). Their names are in remote.html (TLANGS). Only these: each one in use is a request to Google for each slide.
+const TR_LANGS = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'el', 'ru', 'hy', 'am', 'sw', 'tl', 'hi', 'ur', 'fa', 'tr', 'he', 'zh-CN', 'ko', 'ja'];
+const trLang = l => (TR_LANGS.includes(l) ? l : 'en');
+// ---- The phones' translation (6 Dec 2026): put into English (or the language a phone chose) here, once for every phone
+// that shows it (the remote's and the viewers'), not by each phone: a church full of phones on the viewer, each asking
+// Google, would have it refuse this PC.
 // Live: while a phone has "Translate all" on, the newest sentences as they are said, a few to a request, each after the
 // sentence before it for its meaning (the user: "give it more context around it so it can translate correctly"), at
-// most a request every 4 s; a verse on the screen by itself (for how it sounds, when a phone shows that); an older
+// most a request every 4 s, the languages in use taking turns; a verse on the screen by itself (in English only for how
+// it sounds, when a phone shows that: its English is the Bible's; in another language for its meaning too); an older
 // sentence when a phone taps it. The phones get it with their next poll (the sentence comes again, with a new seq).
-const trWant = { until: 0, ro: 0 };
-let trRestUntil = 0, liveTrBusy = false, liveTrLast = 0, liveTrTimer = null;
-function liveWant(b) {
+// A line keeps each language's: trs[lang] = { en: the translation (in that language), roman }, trErr[lang], and ask: the
+// languages it was tapped in.
+const trWant = new Map();            // language -> until when a phone with Translate all on wants it
+let trRoUntil = 0, trTurn = 0, trRestUntil = 0, liveTrBusy = false, liveTrLast = 0, liveTrTimer = null;
+function liveWant(b, lang) {
   const now = Date.now();
-  if (b.translate) { trWant.until = now + 30e3; if (b.ro) trWant.ro = now + 30e3; }
+  if (b.translate) { trWant.set(lang, now + 30e3); if (b.ro) trRoUntil = now + 30e3; }
   for (const id of Array.isArray(b.ask) ? b.ask.slice(0, 6) : []) {
     const l = liveSaid.lines.find(x => x.id === String(id));
-    if (l && !l.tr) { l.ask = true; l.trError = ''; }
+    if (l && !(l.trs && l.trs[lang])) { (l.ask = l.ask || new Set()).add(lang); if (l.trErr) delete l.trErr[lang]; }
   }
   liveTranslate();
 }
 function liveTranslate() {
   if (liveTrBusy || liveTrTimer) return;
-  const now = Date.now(), L = liveSaid.lines, newest = now < trWant.until ? L.slice(-3) : [];
-  const todo = L.filter(l => !l.tr && !l.trError && /[\u0600-\u06FF]/.test(l.text)
-    && (l.ask || (newest.includes(l) && (l.kind !== 'verse' || now < trWant.ro))));
+  const now = Date.now(), L = liveSaid.lines;
+  const langs = [...trWant.keys()].filter(k => trWant.get(k) > now);
+  for (const l of L) if (l.ask) for (const k of l.ask) if (!langs.includes(k)) langs.push(k);
+  langs.sort();
+  let lang = null, todo = [];
+  for (let i = 0; i < langs.length && !todo.length; i++) {
+    lang = langs[(trTurn + i) % langs.length];
+    const newest = (trWant.get(lang) || 0) > now ? L.slice(-3) : [];
+    // (into English, what is said in Arabic; into another language, what is said in English too)
+    todo = L.filter(l => !(l.trs && l.trs[lang]) && !(l.trErr && l.trErr[lang]) && (lang !== 'en' || /[\u0600-\u06FF]/.test(l.text))
+      && ((l.ask && l.ask.has(lang)) || (newest.includes(l) && (l.kind !== 'verse' || lang !== 'en' || now < trRoUntil))));
+  }
   if (!todo.length) return;
   const wait = Math.max(liveTrLast + 4000, trRestUntil) - now;
   if (wait > 0) { liveTrTimer = setTimeout(() => { liveTrTimer = null; liveTranslate(); }, wait); return; }
+  trTurn = langs.indexOf(lang) + 1;          // (the next language first, the next time)
   const verse = todo.find(l => l.kind === 'verse');
   const batch = verse ? [verse] : todo.slice(-4);
   const prev = verse ? null : L.slice(0, L.indexOf(batch[0])).reverse().find(l => l.kind !== 'verse');
   liveTrBusy = true;
   liveTrLast = now;
-  translator.together(batch.map(l => l.text), 'en', { before: prev ? [prev.text] : [] }).then(res => {
+  translator.together(batch.map(l => l.text), lang, { before: prev ? [prev.text] : [] }).then(res => {
     batch.forEach((l, k) => {
       const t = res[k] || { error: 'not translated' };
       if (t.retryIn) { trRestUntil = Math.max(trRestUntil, Date.now() + t.retryIn); return; }   // (again when Google lets it)
-      if (t.error) l.trError = t.error; else l.tr = { en: t.en, roman: t.roman };
-      l.ask = false;
+      if (t.error) (l.trErr = l.trErr || {})[lang] = t.error; else (l.trs = l.trs || {})[lang] = { en: t.en, roman: t.roman };
+      if (l.ask) { l.ask.delete(lang); if (!l.ask.size) l.ask = null; }
       l.seq = ++liveSaid.seq;
     });
   }, e => log('Live translation: ' + e.message)).finally(() => { liveTrBusy = false; liveTranslate(); });
 }
-const liveForPhone = l => { const { ask, ...rest } = l; return rest; };
+// a line for a phone, with its translation in the phone's language (as tr and trError, the names before 7 Dec 2026)
+const liveForPhone = (l, lang) => { const { ask, trs, trErr, ...rest } = l; return Object.assign(rest, { tr: (trs && trs[lang]) || null, trError: (trErr && trErr[lang]) || '' }); };
 // a song's slides seen on the phones (key -> lines): the slide before is sent with a slide, for its meaning
 const slidesSeen = new Map();
 function slideBefore(st) {
@@ -2329,7 +2364,7 @@ function slideBefore(st) {
 function viewerAction(b, res, viaTunnel) {
   const action = String(b.action || '');
   if (!['state', 'screen-text', 'live'].includes(action)) return json(res, 403, { error: 'This page only follows along.' });
-  return remoteAction({ action, since: b.since, translate: !!b.translate, ro: !!b.ro, next: !!b.next, ask: Array.isArray(b.ask) ? b.ask.slice(0, 3) : undefined }, res, { tunnel: !!viaTunnel });
+  return remoteAction({ action, since: b.since, translate: !!b.translate, ro: !!b.ro, next: !!b.next, lang: b.lang, ask: Array.isArray(b.ask) ? b.ask.slice(0, 3) : undefined }, res, { tunnel: !!viaTunnel });
 }
 // its link from any network, while the remote's "From any network" is on (the tunnel's address, without the remote's
 // code), and on this network (for a viewer opened on this PC; not told through the tunnel)
@@ -2338,6 +2373,18 @@ function viewerShare(viaTunnel) {
   let web = '';
   try { if (st.url) web = new URL(st.url).origin + '/viewer'; } catch { /* none */ }
   return { web, lan: ip ? `http://${ip}:${server.address() ? server.address().port : PORT}/viewer` : '' };
+}
+// a display link: the address a phone opens (from any network while that is on, else on this network)
+function displayLink(kind) {
+  if (kind !== 'viewer') return null;
+  const sh = viewerShare(false);
+  return { kind, url: sh.web || sh.lan, web: !!sh.web };
+}
+// the code on the screen follows the address: "From any network" turned on or off while it is up
+function refreshLink() {
+  if (screen.type !== 'link') return;
+  const l = displayLink(screen.link.kind);
+  if (l && l.url && l.url !== screen.link.url) setScreen({ type: 'link', link: l }, 'address');
 }
 // ---- the phone remote's calls (POST /api/remote with the PIN on the network; the tunnel's server with its code)
 async function remoteAction(b, res, viewer) {
@@ -2426,29 +2473,29 @@ async function remoteAction(b, res, viewer) {
     broadcast('remote', { action: 'show-ref', book: bk, chapter: ch, verse: v, verseEnd });
     extra.message = 'On screen: ' + B.VE.refLabel({ book: bk, chapter: ch, verse: v, verseEnd }, { lang: 'en' });
   } else if (action === 'live') {                 // the phone's Live view: the sentences said since the last one it has, and the words being said
-    const since = parseInt(b.since, 10) || 0;
-    liveWant(b);
-    extra.live = { seq: liveSaid.seq, lines: liveSaid.lines.filter(l => l.seq > since).slice(-30).map(liveForPhone),
+    const since = parseInt(b.since, 10) || 0, lang = trLang(b.lang);
+    liveWant(b, lang);
+    extra.live = { seq: liveSaid.seq, lines: liveSaid.lines.filter(l => l.seq > since).slice(-30).map(l => liveForPhone(l, lang)),
       words: speech.listening ? liveSaid.words : '', rest: Math.max(0, trRestUntil - Date.now()) };
   } else if (action === 'translate') {            // lines into English, with how they sound in English letters
     // (together: one passage, as the screen's lines are, so the next slide asked for ahead is the same request, kept, when it is up)
     try { extra.translated = b.together ? await translator.together(b.texts, 'en') : await translator.lines(b.texts, 'en'); }
     catch (e) { return json(res, 502, { error: 'Could not translate: ' + e.message }); }
-  } else if (action === 'screen-text') {          // what is on the screen as lines (a song's slide, a verse, a message), and in English
-    const st = extra.screenText = screenText(), before = slideBefore(st);
+  } else if (action === 'screen-text') {          // what is on the screen as lines (a song's slide, a verse, a message), and in the phone's language
+    const st = extra.screenText = screenText(), before = slideBefore(st), lang = trLang(b.lang);
     if (b.translate && st.lines.length) {
       // (each slide after the slide before it, for its meaning; b.next: the song's next slide after this one, asked for
       //  ahead so its English is ready when it is up)
       try {
-        if (b.next) st.nextTranslated = st.next && st.next.length ? await translator.together(st.next, 'en', { before: st.lines }) : [];
-        else st.translated = await translator.together(st.lines, 'en', { before });
+        if (b.next) st.nextTranslated = st.next && st.next.length ? await translator.together(st.next, lang, { before: st.lines }) : [];
+        else st.translated = await translator.together(st.lines, lang, { before });
       } catch (e) { st.error = 'Could not translate: ' + e.message; }
     }
   } else if (action !== 'state') return json(res, 400, { error: 'unknown action' });
   const song = screen.type === 'lyrics' && screen.song, st = screenText();
   // (lines: the words on the screen, for the phone's picture of it; next: the first lines of the song's next slide)
   const scr = { type: screen.type, label: screen.label, labelEn: screen.labelEn,
-    title: screen.title || (screen.video && screen.video.title) || (song && song.title) || (screen.type === 'image' && screen.image && screen.image.name) || '',
+    title: screen.title || (screen.video && screen.video.title) || (song && song.title) || (screen.type === 'image' && screen.image && screen.image.name) || (screen.type === 'link' && 'Viewer') || '',
     slide: song ? song.slide + 1 : undefined, total: song ? song.total : undefined, key: st.key,
     lines: st.lines.slice(0, 12), next: st.next && st.next.length ? st.next.slice(0, 6) : undefined };
   // (the viewer: what is on the screen and whether it listens; not the plan, the cards found or the video's controls)
@@ -2482,7 +2529,7 @@ function remoteVoice(req, res) {
 }
 // The tunnel's own server (tunnel.js): the remote's page and its two calls, with the code from the QR code; nothing else
 const tunnel = require('./tunnel').createTunnel({
-  dataDir: DATA, log, onChange: st => broadcast('tunnel', st),
+  dataDir: DATA, log, onChange: st => { broadcast('tunnel', st); refreshLink(); },
   handle: async (req, res, isToken) => {
     const url = new URL(req.url, 'http://localhost'), p = url.pathname;
     const head = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' };
@@ -2510,7 +2557,7 @@ const tunnel = require('./tunnel').createTunnel({
   },
 });
 
-const PAGES = { '/': '/index.html', '/display': '/display.html', '/settings': '/settings.html', '/remote': '/remote.html', '/viewer': '/remote.html', '/history': '/history.html' };
+const PAGES = { '/': '/index.html', '/display': '/display.html', '/settings': '/settings.html', '/remote': '/remote.html', '/viewer': '/remote.html', '/history': '/history.html', '/cast': '/cast.html' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;

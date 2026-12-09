@@ -21,7 +21,7 @@ There are two downloads. Both are the finished app, ready to run: nothing else h
 
 It needs Windows 10 or 11, and **Google Chrome** for Google speech (the offline edition doesn't need it). The app, its speech engine the Bibles and the song database are all inside the folder.
 
-**It updates by itself (from 3.4.11 on):** while the app is open it asks GitHub for a newer release (a few seconds after it opens, then every two hours), downloads its small update when it isn't listening and checks it against the release. Found right after the app opens, with nothing listening or on the screen, it goes in at once (the app restarts by itself in a second); otherwise it goes in the next time the app opens, or at once with **Restart now**. **Settings → About → Updates** shows where it stands, has **Check now**, and can turn it off. The files it replaces are kept in `data\updates` and put back if anything goes wrong; settings, keys, playlists, history and recordings are never touched. On a Mac, it says when a new version is out, with its download page.
+**It updates by itself (from 3.4.11 on):** while the app is open it asks GitHub for a newer release (a few seconds after it opens, then every two hours), downloads its small update when it isn't listening and checks it against the release. Found right after the app opens, with nothing listening or on the screen, it goes in at once (the app restarts by itself in a second); otherwise it goes in the next time the app opens, or at once with **Restart now**. **Settings → About → Updates** shows where it stands, has **Check now**, and can turn it off. The files it replaces are kept in `data\updates` and put back if anything goes wrong; settings, keys, playlists, history and recordings are never touched. On a Mac (from 3.4.23 on) it downloads the whole new app for its kind of chip, while it isn't listening and going on from where it stopped, has macOS check it (signed by the same developer, unchanged, accepted by Gatekeeper, new enough for that Mac), and swaps it in as the app closes, or at once with **Update now**, which opens the new one by itself. It stays the same app in Applications and in the Dock, and settings, keys and recordings are kept, as they live outside the app. A Mac app opened straight from Downloads (macOS runs it from a hidden copy) asks to be moved into Applications first.
 
 **A folder that already has 3.4.1 to 3.4.10** can be brought up to date with the small `…-Update.zip` in the latest release: extract it into the folder (the one with `Setup.bat`) and replace the files. Settings, keys, playlists, history and the speech model stay as they are. On a PC with Intel Arc graphics, then double-click `Setup.bat` once.
 
@@ -241,6 +241,10 @@ The display also runs as a web page while the app is open:
 | `/display?video=1` | Also play videos on this screen |
 
 From another PC use this PC's address, shown in the console under *Display links*.
+
+**The viewer's code on the screen** (3.4.23): **Images → Display links**, the **Display links** part under the console's preview, or **Settings → Viewer → Show it on the screen** puts a big QR code on the projector, with «امسح الكود بكاميرا موبايلك وتابع معانا» and "Scan with your phone's camera to follow along". Anyone in church who scans it gets the viewer: what is on the screen and what is said, in English and 20 other languages. With **From any network** on (**Settings → Phone remote**), the code works away from the church Wi-Fi too.
+
+**A Chromecast or a TV** (3.4.23): **Settings → Display screen → Cast to a TV** opens a page in the PC's browser (Chrome or Edge) that sends the display to a Chromecast or smart TV on the same Wi-Fi, and explains the other ways: casting a browser tab, a TV that takes a screen without a cable (Windows+K), AirPlay from a Mac, or the TV's own browser.
 
 ## English on screen
 

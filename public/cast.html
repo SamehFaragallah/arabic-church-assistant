@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arabic Church Assistant — Cast the display</title>
+<link rel="stylesheet" href="styles.css">
+<script src="fonts.js"></script>
+<script>VF_loadCss('ui');</script>
+<script src="i18n.js"></script>
+<style>
+  /* Cast the display to a TV (8 Dec 2026, the user: "make this able to work on devices like chrome casts or casting
+     devices"). Opened in Chrome or Edge from Settings → Display screen: the app's own window cannot cast. */
+  body { overflow-y: auto; }
+  .cast { width: 100%; max-width: 780px; margin: 0 auto; padding: 34px 26px 60px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
+  .cast-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+  .logo { flex: none; width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center; background: var(--gold); color: var(--on-gold); font: 700 24px/1 "Noto Naskh Arabic", serif; }
+  .cast-head h1 { margin: 0; font-size: 22px; font-weight: 650; }
+  .cast-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .way { border: 1px solid var(--line); border-radius: 12px; background: #141518; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+  .way.best { border-color: rgba(217, 178, 106, .45); }
+  .way h2 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+  .way .n { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--gold-soft); color: var(--gold); font-size: 13px; font-weight: 700; }
+  .way p, .way li { margin: 0; color: #c9ccd1; font-size: 14px; line-height: 1.6; }
+  .way ol { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; }
+  .way a { color: var(--gold); }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btns .btn { height: 36px; padding: 0 16px; font-size: 14px; }
+  .state { font-size: 13px; color: var(--muted); }
+  .state:empty { display: none; }
+  .state.on { color: #7fd49b; }
+  .state.bad { color: #f0a0a0; }
+  .tvurl { align-self: flex-start; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #0f1012; font: 600 16px Consolas, ui-monospace, monospace; color: var(--gold); direction: ltr; }
+  .small { font-size: 12.5px !important; color: var(--muted) !important; }
+</style>
+</head>
+<body>
+<main class="cast">
+  <div class="cast-head">
+    <span class="logo" data-no-i18n>ع</span>
+    <div>
+      <h1>Cast the display to a TV</h1>
+      <p>The verses, songs and pictures on a TV with no cable: a Chromecast, a smart TV or a wireless screen.</p>
+    </div>
+  </div>
+
+  <section class="way best" id="wayCast">
+    <h2><span class="n">1</span>Chromecast, Google TV, or a TV with Chromecast built in</h2>
+    <p>The TV and this PC need to be on the same Wi-Fi.</p>
+    <div class="btns" id="castBtns">
+      <button type="button" class="btn btn-primary" id="castGo">Choose the TV</button>
+      <button type="button" class="btn" id="castStop" hidden>Stop casting</button>
+    </div>
+    <p class="state" id="castState"></p>
+    <p class="small" id="castNote">Keep this page open while you cast.</p>
+    <p class="state bad" id="castNo" hidden>This browser cannot cast by itself. Open this page in Google Chrome or Microsoft Edge, or use the next way.</p>
+  </section>
+
+  <section class="way">
+    <h2><span class="n">2</span>Cast a tab from Chrome or Edge</h2>
+    <ol>
+      <li><a href="/display?cast=1" target="_blank" rel="noopener">Open the display in a new tab</a>.</li>
+      <li>In that tab, open the browser’s menu (⋮ or …) and choose <b>Cast…</b> In Chrome it is under <b>Cast, save and share</b>.</li>
+      <li>Choose the TV. Keep that tab open while you cast.</li>
+    </ol>
+  </section>
+
+  <section class="way">
+    <h2><span class="n">3</span>A TV or adapter that takes a screen without a cable</h2>
+    <ol data-os="win">
+      <li>Press <kbd>Windows</kbd> + <kbd>K</kbd> and choose the TV (Miracast: many smart TVs and wireless display adapters).</li>
+      <li>Press <kbd>Windows</kbd> + <kbd>P</kbd> and choose <b>Extend</b>, so the TV is a second screen.</li>
+      <li>In Settings → Display screen, choose the TV. The display opens there.</li>
+    </ol>
+    <ol data-os="mac" hidden>
+      <li>Open Control Center, choose <b>Screen Mirroring</b>, then the Apple TV or AirPlay TV.</li>
+      <li>Choose <b>Use As Separate Display</b>, so the TV is a second screen.</li>
+      <li>In Settings → Display screen, choose the TV. The display opens there.</li>
+    </ol>
+  </section>
+
+  <section class="way">
+    <h2><span class="n">4</span>A smart TV with a web browser</h2>
+    <p>Open this address in the TV’s browser, on the same Wi-Fi as this PC:</p>
+    <span class="tvurl" id="tvUrl" data-no-i18n></span>
+    <p class="small" id="tvNote">Then make it full screen in the TV’s browser.</p>
+  </section>
+</main>
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  const state = (t, cls) => { const el = $('#castState'); el.textContent = t; el.className = 'state' + (cls ? ' ' + cls : ''); };
+  // 1. the browser's own cast (the Presentation API): Chrome and Edge find the Chromecasts on the network and show the
+  //    display on the one chosen; the page is drawn in the browser on this PC and sent to the TV
+  if (!('PresentationRequest' in window) || !window.isSecureContext) {
+    $('#castBtns').hidden = true; $('#castNote').hidden = true; $('#castNo').hidden = false;
+  } else {
+    const req = new PresentationRequest([location.origin + '/display?cast=1']);
+    try { navigator.presentation.defaultRequest = req; } catch { /* (the browser's Cast menu uses it where it can) */ }
+    let conn = null;
+    const watch = c => {
+      conn = c;
+      const paint = () => {
+        const on = c.state === 'connected' || c.state === 'connecting';
+        $('#castGo').hidden = on; $('#castStop').hidden = !on;
+        state(c.state === 'connected' ? 'Casting: the TV shows the display.' : c.state === 'connecting' ? 'Connecting to the TV…' : 'Stopped casting.', c.state === 'connected' ? 'on' : '');
+        if (!on && conn === c) conn = null;
+      };
+      c.onconnect = paint; c.onclose = paint; c.onterminate = paint;
+      paint();
+    };
+    req.getAvailability().then(av => {
+      const paint = () => { if (!conn) state(av.value ? 'A TV is ready.' : 'No TV found yet. It shows up here when it is on and on the same Wi-Fi.'); };
+      av.onchange = paint; paint();
+    }).catch(() => { /* (not every browser can tell before the list opens) */ });
+    $('#castGo').onclick = () => req.start().then(watch).catch(e => {
+      if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) state('No TV was chosen.');
+      else if (e && e.name === 'NotFoundError') state('No TV was found. Check that it is on and on the same Wi-Fi, or use the next way.', 'bad');
+      else state('Could not cast: ' + (e && e.message || e), 'bad');
+    });
+    $('#castStop').onclick = () => { if (conn) conn.terminate(); };
+  }
+  // 3. Windows or Mac
+  const mac = /Mac/i.test(navigator.platform || navigator.userAgent);
+  document.querySelectorAll('[data-os]').forEach(el => { el.hidden = el.dataset.os !== (mac ? 'mac' : 'win'); });
+  // 4. this PC's address on the network
+  fetch('/api/status').then(r => r.json()).then(st => {
+    const a = (st.addresses || [])[0];
+    $('#tvUrl').textContent = a ? a + '/display' : '';
+    if (!a) { $('#tvUrl').hidden = true; $('#tvNote').textContent = 'This PC is not on a network right now.'; }
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

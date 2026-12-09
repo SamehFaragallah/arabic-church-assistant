@@ -34,10 +34,19 @@ if (MAC && app.isPackaged && !process.env.VF_DATA_DIR) {
 }
 
 // An update downloaded while the app last ran (updater.js) goes in now, before anything else is loaded; the app then
-// starts again on the new files.
+// starts again on the new files. (A Mac's new app normally went in as the app closed, below: this is for when it
+// couldn't then. The app is asked to open again before it is swapped, so the program that opens it is this one's own.)
 try {
-  const put = require(path.join(ROOT, 'updater.js')).applyStaged({ ROOT, DATA: process.env.VF_DATA_DIR || path.join(ROOT, 'data') });
-  if (put && put.relaunch) { app.releaseSingleInstanceLock(); app.relaunch(); app.exit(0); process.exit(0); }
+  const U = require(path.join(ROOT, 'updater.js')), DATA = process.env.VF_DATA_DIR || path.join(ROOT, 'data');
+  if (MAC) {
+    if (app.isPackaged && U.macStaged(DATA, ROOT)) {
+      app.releaseSingleInstanceLock(); app.relaunch();
+      try { U.applyStagedMac({ ROOT, DATA }); } finally { app.exit(0); process.exit(0); }   // (if it can't, this same app opens again and says why)
+    }
+  } else {
+    const put = U.applyStaged({ ROOT, DATA });
+    if (put && put.relaunch) { app.releaseSingleInstanceLock(); app.relaunch(); app.exit(0); process.exit(0); }
+  }
 } catch (e) { console.error('Update: ' + e.message); }
 
 const server = require(path.join(ROOT, 'server.js'));
@@ -86,19 +95,41 @@ function createConsole() {
   });
   consoleWin.webContents.on('unresponsive', () => note('Console page is not responding…'));
   consoleWin.webContents.on('responsive', () => note('Console page is responding again.'));
+  // closing the console asks first, in the console's own look (8 Dec 2026, the user: "change the "Quit Arabic Church
+  // Assistant" to something that looks better and built in"); Windows' own box only when the page does not answer
   consoleWin.on('close', e => {
     if (quitting) return;
-    const listening = server.speech && server.speech.listening;
-    const choice = dialog.showMessageBoxSync(consoleWin, {
-      type: 'question', buttons: ['Quit Arabic Church Assistant', 'Cancel'], defaultId: listening ? 1 : 0, cancelId: 1,
-      title: 'Arabic Church Assistant', message: listening ? 'Arabic Church Assistant is listening. Stop listening and quit?' : 'Quit Arabic Church Assistant?',
-      detail: 'The display window and the display links (OBS, other PCs) close too.',
-    });
-    if (choice !== 0) { e.preventDefault(); return; }
-    quitting = true;
+    e.preventDefault();
+    askQuit();
   });
+  consoleWin.on('session-end', () => { quitting = true; });       // (Windows shutting down or signing out: no question)
   consoleWin.on('closed', () => { consoleWin = null; if (quitting) app.quit(); });
 }
+let quitAsked = null;              // the console's question is up: its answer comes back through vf:quit-answer
+function askQuit() {
+  if (!consoleWin || consoleWin.isDestroyed()) return;
+  const listening = !!(server.speech && server.speech.listening), wc = consoleWin.webContents;
+  if (wc.isLoading() || wc.isCrashed()) return nativeAskQuit(listening);
+  const asked = quitAsked = { acked: false };
+  wc.send('vf:ask-quit', { listening });
+  setTimeout(() => { if (quitAsked === asked && !asked.acked) { quitAsked = null; nativeAskQuit(listening); } }, 1500);
+}
+function nativeAskQuit(listening) {
+  if (!consoleWin || consoleWin.isDestroyed()) return;
+  const choice = dialog.showMessageBoxSync(consoleWin, {
+    type: 'question', buttons: ['Quit Arabic Church Assistant', 'Cancel'], defaultId: listening ? 1 : 0, cancelId: 1,
+    title: 'Arabic Church Assistant', message: listening ? 'Arabic Church Assistant is listening. Stop listening and quit?' : 'Quit Arabic Church Assistant?',
+    detail: 'The display window and the display links (OBS, other PCs) close too.',
+  });
+  if (choice === 0) { quitting = true; consoleWin.close(); }
+}
+const fromConsole = e => consoleWin && !consoleWin.isDestroyed() && e.sender === consoleWin.webContents;
+ipcMain.on('vf:quit-ack', e => { if (quitAsked && fromConsole(e)) quitAsked.acked = true; });
+ipcMain.on('vf:quit-answer', (e, yes) => {
+  if (!fromConsole(e)) return;
+  quitAsked = null;
+  if (yes) { quitting = true; consoleWin.close(); }
+});
 
 // ------------------------------------------------------------------ display (projector)
 function displays() {
@@ -208,6 +239,17 @@ ipcMain.handle('vf:pick-file', async () => {
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
 });
 ipcMain.handle('vf:open-external', (e, url) => { if (/^https:\/\//.test(String(url))) shell.openExternal(String(url)); return true; });
+// one of the app's own pages in the PC's browser (8 Dec 2026: Cast the display; the app's windows cannot cast)
+ipcMain.handle('vf:open-in-browser', (e, p) => { if (/^\/[\w\-/?=&.]*$/.test(String(p)) && !String(p).startsWith('//')) shell.openExternal(base + String(p)); return true; });
+// Settings → Show the tutorial again (7 Dec 2026, the user): Settings closes and the tutorial plays over the console
+ipcMain.handle('vf:tutorial', () => {
+  if (!consoleWin || consoleWin.isDestroyed()) return false;
+  if (consoleWin.isMinimized()) consoleWin.restore();
+  consoleWin.show(); consoleWin.focus();
+  consoleWin.webContents.send('vf:tutorial');
+  setImmediate(() => { if (settingsWin && !settingsWin.isDestroyed()) settingsWin.close(); });
+  return true;
+});
 ipcMain.handle('vf:open-folder', (e, which) => {
   const data = server.DATA || path.join(ROOT, 'data');
   const dirs = { history: path.join(data, 'history'), logs: path.join(data, 'logs'), recordings: path.join(data, 'recordings'),
@@ -297,4 +339,13 @@ app.whenReady().then(async () => {
 
 app.on('second-instance', () => { if (consoleWin) { if (consoleWin.isMinimized()) consoleWin.restore(); consoleWin.show(); consoleWin.focus(); } });
 app.on('before-quit', () => { quitting = true; note('Arabic Church Assistant is closing.'); server.shutdown(); });
+// A new Mac app downloaded while this one ran takes its place as it closes (with Update now it then opens again: asked
+// for before it closed)
+app.on('will-quit', () => {
+  if (!MAC || !app.isPackaged) return;
+  try {
+    const U = require(path.join(ROOT, 'updater.js')), DATA = process.env.VF_DATA_DIR || path.join(ROOT, 'data');
+    if (U.macStaged(DATA, ROOT)) { note('Putting the new version in.'); U.applyStagedMac({ ROOT, DATA }); }
+  } catch (e) { console.error('Update: ' + e.message); }
+});
 app.on('window-all-closed', () => app.quit());
