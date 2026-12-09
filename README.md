@@ -25,7 +25,7 @@ It needs Windows 10 or 11, and **Google Chrome** for Google speech (the offline 
 
 **A folder that already has 3.4.1 to 3.4.10** can be brought up to date with the small `…-Update.zip` in the latest release: extract it into the folder (the one with `Setup.bat`) and replace the files. Settings, keys, playlists, history and the speech model stay as they are. On a PC with Intel Arc graphics, then double-click `Setup.bat` once.
 
-**On a Mac:** the Mac version is a release of its own, with only the Mac's files in it: **[Arabic Church Assistant 3.4.11 for Mac](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.11-mac)** (macOS 14 or newer on an Apple chip, 13.4 or newer on an Intel Mac). Google or a paid service listens; **On this PC** is for Windows PCs with an NVIDIA card or Intel Arc graphics. How it is built and signed: [macos/README.md](macos/README.md).
+**On a Mac:** the Mac version is a release of its own, with only the Mac's files in it: **[Arabic Church Assistant 3.4.23 for Mac](https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.23-mac)** (macOS 14 or newer on an Apple chip, 13.4 or newer on an Intel Mac). From 3.4.23 on it updates itself; a Mac on an older version installs 3.4.23 by hand once. Google or a paid service listens; **On this PC** is for Windows PCs with an NVIDIA card or Intel Arc graphics. How it is built and signed: [macos/README.md](macos/README.md).
 
 The English under the Arabic is the NKJV, from API.Bible, with the key that comes with the app (the ESV and many more can be chosen); without internet the KJV that is inside the app is shown instead. A church can use its own keys in **Settings → English on screen**.
 
