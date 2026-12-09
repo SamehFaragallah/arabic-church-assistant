@@ -31,3 +31,19 @@
     })
     .catch(function () { /* GitHub did not answer: the buttons stay on the release pages */ });
 })();
+
+// The app's own tutorial, drawn in the page (8 Dec 2026, the user: "include the tutorial in the website so users know
+// what this app does"): tutorial.js is the app's welcome.js. Back and Next; its last button goes to the downloads.
+(function () {
+  var box = document.getElementById('tour');
+  if (!box || !window.ACAWelcome) return;
+  var ar = document.documentElement.lang === 'ar';
+  window.ACAWelcome.show({
+    into: box, lang: ar ? 'ar' : 'en', img: ar ? 'img/' : '../img/',
+    lastLabel: ar ? 'نزّل البرنامج' : 'Download the app',
+    done: function () { document.getElementById('download').scrollIntoView({ behavior: 'smooth' }); },
+  });
+})();
+
+// The app's screens on the page (mock.css) are drawn at their real size and scaled down to fit: fitMocks() is in the page's <head>
+if (window.fitMocks) { fitMocks(); addEventListener('resize', fitMocks); }

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>برنامج للكنيسة يعرض آيات الكتاب المقدس والترانيم على الداتا شو تلقائياً | Arabic Church Assistant</title>
-<meta name="description" content="برنامج مجاني للكنيسة يساعد الحاضرين ومشاهدي البث على متابعة العظة والترانيم، ويخفف عمل مسؤول الداتا شو: يسمع القس، ويعرض الآيات التي يذكرها والترانيم على الشاشة تلقائياً. لـ Windows وMac.">
+<title>برنامج للكنيسة بيعرض آيات الكتاب المقدس والترانيم على الداتا شو تلقائي | Arabic Church Assistant</title>
+<meta name="description" content="Arabic Church Assistant: برنامج مجاني للكنيسة بيساعد الحاضرين واللي بيتفرجوا على البث يتابعوا العظة والترانيم، ويخفف الشغل عن مسؤول الداتا شو: بيسمع القسيس، ويعرض الآيات اللي بيقولها والترانيم على الشاشة تلقائي. لـ Windows وMac.">
 <meta name="google-site-verification" content="7rYQVilMyTquKbBsIT4kR1k-b312J5hQ819UPqKnOXg">
 <link rel="canonical" href="https://samehfaragallah.github.io/arabic-church-assistant/">
 <link rel="alternate" hreflang="ar" href="https://samehfaragallah.github.io/arabic-church-assistant/">
@@ -15,15 +15,18 @@
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/plex-arabic-400-arabic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="tutorial.css">
+<link rel="stylesheet" href="mock.css">
+<script>/* the app's screens (mock.css) are drawn at their real size: scale each to fit its box */ function fitMocks(){document.querySelectorAll('.mk[data-w]').forEach(function(m){var b=m.parentElement,s=getComputedStyle(b),w=b.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),h=parseFloat(s.getPropertyValue('--mk-max-h'))||1/0;m.style.zoom=Math.min(1,w/m.dataset.w,h/m.dataset.h)})}</script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Arabic Church Assistant">
-<meta property="og:title" content="Arabic Church Assistant: آيات الكتاب المقدس والترانيم على الداتا شو تلقائياً">
-<meta property="og:description" content="يساعد الحاضرين ومشاهدي البث على متابعة العظة والترانيم، ويخفف عمل مسؤول الداتا شو: يسمع القس ويعرض الآيات والترانيم على الشاشة. مجاني، لـ Windows وMac.">
+<meta property="og:title" content="Arabic Church Assistant: آيات الكتاب المقدس والترانيم على الداتا شو تلقائي">
+<meta property="og:description" content="بيساعد الحاضرين واللي بيتفرجوا على البث يتابعوا العظة والترانيم، ويخفف الشغل عن مسؤول الداتا شو: بيسمع القسيس ويعرض الآيات والترانيم على الشاشة. مجاني، لـ Windows وMac.">
 <meta property="og:url" content="https://samehfaragallah.github.io/arabic-church-assistant/">
 <meta property="og:image" content="https://samehfaragallah.github.io/arabic-church-assistant/img/social.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="يوحنا ٣: ١٦ على الشاشة بالعربية وتحتها الإنجليزية">
+<meta property="og:image:alt" content="يوحنا ٣: ١٦ على الشاشة بالعربي وتحتها الإنجليزي">
 <meta property="og:locale" content="ar_AR">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
@@ -32,14 +35,14 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Arabic Church Assistant",
-  "description": "برنامج مجاني للكنيسة يساعد الحاضرين ومشاهدي البث المباشر على متابعة العظة والترانيم، ويخفف عمل مسؤول الداتا شو: يسمع القس ويعرض آيات الكتاب المقدس والترانيم على الشاشة تلقائياً.",
+  "description": "برنامج مجاني للكنيسة بيساعد الحاضرين واللي بيتفرجوا على البث المباشر يتابعوا العظة والترانيم، ويخفف الشغل عن مسؤول الداتا شو: بيسمع القسيس ويعرض آيات الكتاب المقدس والترانيم على الشاشة تلقائي.",
   "url": "https://samehfaragallah.github.io/arabic-church-assistant/",
   "inLanguage": "ar",
   "operatingSystem": "Windows 10, Windows 11, macOS",
   "applicationCategory": "MultimediaApplication",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "downloadUrl": "https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest",
-  "screenshot": "https://samehfaragallah.github.io/arabic-church-assistant/img/console.webp",
+  "screenshot": "https://samehfaragallah.github.io/arabic-church-assistant/img/console-ar.webp",
   "image": "https://samehfaragallah.github.io/arabic-church-assistant/img/social.jpg",
   "author": { "@type": "Person", "name": "Sameh Welson Faragallah" },
   "sameAs": "https://github.com/SamehFaragallah/arabic-church-assistant"
@@ -47,7 +50,7 @@
 </script>
 </head>
 <body>
-<a class="skip" href="#main">تخطَّ إلى المحتوى</a>
+<a class="skip" href="#main">روح للمحتوى على طول</a>
 
 <header class="hero">
   <nav class="top wrap" aria-label="الموقع">
@@ -58,23 +61,239 @@
   <div class="wrap">
     <div class="hero-text">
       <p class="eyebrow">برنامج مجاني لخدمة الداتا شو في الكنيسة</p>
-      <h1>يسمع العظة، ويعرض آيات الكتاب المقدس والترانيم على الداتا شو تلقائياً</h1>
-      <p class="lead">حتى يتابع الحاضرون ومشاهدو البث كل آية وكل ترنيمة في وقتها، بدون أن يجري مسؤول الكمبيوتر وراء القس. عندما يذكر القس شاهداً، أو يقتبس آية، أو يكمل القراءة، أو يعلن عن ترنيمة، يجهّزها البرنامج على الشاشة بالعربية وتحتها الإنجليزية، والمسؤول يراجع ويصحح بضغطة.</p>
+      <h1>بيسمع العظة، ويعرض آيات الكتاب المقدس والترانيم على الداتا شو لوحده</h1>
+      <p class="lead">عشان الكل يتابع كل آية وكل ترنيمة في وقتها، واللي على الكمبيوتر يراجع بس.</p>
       <div class="cta">
         <a class="btn primary" data-dl="win" href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          تحميل نسخة Windows
+          نزّل نسخة Windows
         </a>
+        <a class="btn" href="#tutorial">اتفرج على الشرح</a>
         <a class="btn" href="#download">نسخة Mac</a>
       </div>
       <p class="fine"><span data-ver="win" data-prefix="الإصدار ">آخر إصدار</span>، <span data-size="win">حوالي ٢٥٠ ميجا</span>، Windows 10 أو 11، مجاني</p>
     </div>
 
     <figure class="shot">
-      <img src="img/console.webp" width="1560" height="980" fetchpriority="high"
-        alt="شاشة مسؤول الداتا شو في البرنامج: ما سمعه على اليسار، والآيات والترانيم التي وجدها في الوسط، ويوحنا ٣: ١٦ على الشاشة على اليمين">
-      <figcaption>شاشة مسؤول الداتا شو: ما سمعه البرنامج، والآيات والترانيم التي وجدها، وما على الشاشة الآن.</figcaption>
+      <!--mock:console--><div class="mk" data-w="1360" data-h="850" style="width:1360px;height:850px;background:rgb(13, 14, 16)" inert><div class="x798c176">
+<div class="x7e1d2ee">
+  <div class="x7259049">
+    <span class="x33adfa4">ع</span>
+    <span class="x2cc9dfb">Arabic Church Assistant</span>
+  </div>
+  <span class="xb4f6bfb"></span>
+  <button class="x25202f5">
+    <span class="xd4703f7"></span><span class="x02b530d">ابدأ الاستماع</span>
+    <span class="x7160d16"><span class="x88880b0"></span></span>
+  </button>
+  <div class="x0eaaa95">
+    <button class="x2262c44">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="x3a61f83"><g><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"></path></g></svg>
+      <span class="xbe8cdca">AR</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="xde9e704"><g><path d="m6 9 6 6 6-6"></path></g></svg>
+    </button>
+  </div>
+  <div class="x0eaaa95">
+    <button class="x2262c44">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="x3a61f83"><g><path d="M13 2 3 14h9l-1 8 10-12h-9z"></path></g></svg>تلقائي<span class="x109843d">شغّال: 4</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="xde9e704"><g><path d="m6 9 6 6 6-6"></path></g></svg>
+    </button>
+  </div>
+  <span class="xfa6dcac">
+    <input class="x6be116b" type="checkbox">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="xcdfe8f6"><g><circle cx="12" cy="12" r="9"></circle><path d="M10 15V9M14 15V9"></path></g></svg>انتظار<kbd class="xb6569bd">H</kbd>
+  </span>
+  <div class="x9cb69db">
+    <span class="x6e80f32">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="x0f16bd2"><g><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></g></svg>
+      <span class="x2600c91" dir="auto">دوّر في الترانيم والكتاب المقدس ويوتيوب</span>
+      <kbd class="xfbd2734">/</kbd>
+    </span>
+  </div>
+  <button class="xdfa2e30">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="x3a61f83"><g><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></g></svg><span class="x02b530d">الداتا شو</span><span class="x7bbead2"></span>
+  </button>
+  <a class="x4c84285">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="xcdfe8f6"><g><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></g></svg>
+  </a>
+</div>
+<div class="x6667c08">
+  <div class="x5a44024">
+    <button class="xea3ba62"><svg viewBox="0 0 24 24" aria-hidden="true" class="x3697c16"><g><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></g></svg>مباشر</button>
+    <button class="x5546b98"><svg viewBox="0 0 24 24" aria-hidden="true" class="xdbe67f2"><g><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"></path><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"></path></g></svg>الكتاب المقدس</button>
+    <button class="x5546b98"><svg viewBox="0 0 24 24" aria-hidden="true" class="x8315915"><g><path d="M4 6h16M4 10h16M4 14h10M4 18h7"></path><circle cx="18" cy="17" r="2.5"></circle><path d="M20.5 17V10"></path></g></svg>الكلمات</button>
+    <button class="x5546b98"><svg viewBox="0 0 24 24" aria-hidden="true" class="x8315915"><g><rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="m10 9 5 3-5 3z"></path></g></svg>الفيديوهات</button>
+    <button class="x5546b98"><svg viewBox="0 0 24 24" aria-hidden="true" class="x8315915"><g><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"></path></g></svg>الصور</button>
+    <button class="x5546b98"><svg viewBox="0 0 24 24" aria-hidden="true" class="x8315915"><g><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></g></svg>الترتيب</button>
+    <button class="x5546b98"><svg viewBox="0 0 24 24" aria-hidden="true" class="x8315915"><g><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></g></svg>السجل</button>
+    <div class="x017077d">عمله <b class="x65f8361">Sameh Welson Faragallah</b></div>
+  </div>
+  <div class="x1f0b224">
+    <div class="x3267bea">
+      <div class="x4b356fd">
+        <div class="x683cca0">
+          <div class="x9aa8397">اللي بيتقال</div><span class="x65d731f"></span>
+          <span class="x56febb2">الكلام: عربي · Google (Chrome) · جاهز · مايك Windows الأساسي · فاندايك (بالتشكيل)</span>
+          <div class="xda0b3c1"></div><button class="xa2b179c">امسح</button>
+        </div>
+        <div class="x0220e2f" dir="rtl" lang="ar">
+        <p class="x7a0a3ff" dir="auto">As Jesus said in John 14:6, I am the way, the truth and the life<span class="xbcac257">يوحنا ١٤: ٦</span></p><p class="x607714e" dir="auto">ربنا عايزنا نرتاح فيه مهما كانت الظروف صعبة</p><p class="x607714e" dir="auto">زي ما المسيح قال تعالوا إلي يا جميع المتعبين والثقيلي الأحمال وأنا أريحكم<span class="xbcac257">متى ١١: ٢٨</span></p><p class="x607714e" dir="auto">خلونا نرنم مع بعض ترنيمة الرب راعي وهو كفايتي</p><p class="x607714e" dir="auto">وبعد كده نقرا من إنجيل يوحنا الأصحاح التالت والعدد ستاشر<span class="xbcac257">يوحنا ٣: ١٦</span></p></div>
+        <div class="x9d37875">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="x0f16bd2"><g><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"></path></g></svg>
+          <span class="xb360e2e" dir="rtl" lang="ar">اكتب جملة تجرّب بيها</span>
+          <button class="xbbd7024">ابعت</button>
+        </div>
+      </div>
+      <div class="x4b356fd">
+        <div class="x683cca0">
+          <div class="x9aa8397">اللي لقاه</div>
+          <div class="xda0b3c1"></div><button class="xa2b179c">امسح</button>
+        </div>
+        <div class="xcdf351d">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="x0f16bd2"><g><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></g></svg>
+          <span class="xd7e8984" dir="auto">دوّر على آية: يوحنا ٣ ١٦ · أو كلامها</span>
+          <kbd class="xfbd2734">/</kbd>
+        </div>
+        <div class="x8272c6b"><div class="x107d39a">
+    <div class="x4fd26d5">
+      <span class="x666e021">اتذكرت</span>
+      <span class="x54c027f">9:31:47 م</span>
+      <button class="x84cc287"><svg viewBox="0 0 24 24" aria-hidden="true" class="x79f3047"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg></button>
+    </div>
+    <div class="xdebb3b7">
+      <div class="x28d7222" dir="rtl" lang="ar">يوحنا ٣: ١٦</div>
+      <div class="xe1cc53e">John 3:16</div>
+    </div>
+    <div class="x41c78ce" dir="rtl" lang="ar">لأنه هكذا أحب الله العالم حتى بذل ابنه الوحيد، لكي لا يهلك كل من يؤمن به، بل تكون له الحياة الأبدية.</div><div class="x71e8cdf" dir="ltr">For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.  · KJV</div>
+    <div class="xb13c24a">
+      <button class="xa2b179c">ضيف للترتيب</button>
+      <button class="xe58baa6">اعرض</button>
+    </div>
+  </div><div class="xb822968">
+    <div class="x4fd26d5">
+      <span class="xcde33ab">ترنيمة اتعلنت</span>
+      <span class="x54c027f">9:31:45 م</span>
+      <button class="x84cc287"><svg viewBox="0 0 24 24" aria-hidden="true" class="x79f3047"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg></button>
+    </div>
+    <div class="xe1cc53e">اتسمع: «الرب راعي وهو كفايتي». مش في قوائمك. دي ترنيمة «الرب راعي وهو كفايتي». قاعدة الفيديوهات فيها 2 بالاسم ده: دوس «شغّل» على اللي انت عايزه.</div>
+    <div class="x175b96c">
+      <div class="x0cb3c7d" dir="rtl" lang="ar"><span class="x02b530d">الرب راعي وهو كفايتي</span><span class="x02b530d">في مراع خضر يربضني</span><span class="x02b530d">إلى مياه الراحه يوردني</span><span class="x02b530d">يرد نفسي يرد نفسي</span></div>
+      <div class="x3dfdb4b"><b class="x6378225" dir="rtl" lang="ar">الرب راعي وهو كفايتي</b><small class="xe1cc53e">من شريحة 1 · 4 شرائح</small></div>
+      <button class="xe58baa6">PowerPoint</button>
+    </div>
+    <div class="x0273ed7"><div class="xb264a81"><span class="xa6633ef yt"></span><div class="x02b530d"><div class="xa4fe573" dir="auto">موسيقى ترنيمة الرب لى راعى | طبقة 2 | توزيع بولس باسيلى</div></div><button class="xa2b179c"><svg viewBox="0 0 24 24" aria-hidden="true" class="x1ceb0e8"><g><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></g></svg></button><button class="xa2b179c">+ قوائمنا</button><button class="xe58baa6">شغّل</button></div><div class="xb264a81"><span class="xa6633ef yt"></span><div class="x02b530d"><div class="xa4fe573" dir="auto">موسيقى ترنيمة الرب لى راعى | طبقة 1 | توزيع بولس باسيلى</div></div><button class="xa2b179c"><svg viewBox="0 0 24 24" aria-hidden="true" class="x1ceb0e8"><g><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></g></svg></button><button class="xa2b179c">+ قوائمنا</button><button class="xe58baa6">شغّل</button></div></div>
+    <div class="xb13c24a">
+      <button class="xa2b179c">دوّر عليها في يوتيوب</button>
+      <button class="xa2b179c">افتح في الكلمات</button>
+    </div>
+  </div><div class="xfc36959">
+    <div class="x4fd26d5">
+      <span class="xfedb7b5">اقتباس</span>
+      <span class="x54c027f">9:31:42 م</span>
+      <button class="x84cc287"><svg viewBox="0 0 24 24" aria-hidden="true" class="x79f3047"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg></button>
+    </div>
+    <div class="xdebb3b7">
+      <div class="x28d7222" dir="rtl" lang="ar">متى ١١: ٢٨</div>
+      <div class="xe1cc53e">Matthew 11:28</div>
+    </div>
+    <div class="x41c78ce" dir="rtl" lang="ar">تعالوا إلي يا جميع المتعبين والثقيلي الأحمال، وأنا أريحكم.</div><div class="x71e8cdf" dir="ltr">Come unto me, all ye that labour and are heavy laden, and I will give you rest.  · KJV</div>
+    <div class="xb13c24a">
+      <button class="xa2b179c">كارت بس</button>
+      <button class="xa2b179c">ضيف للترتيب</button>
+      <button class="xe58baa6">اعرض</button>
+    </div>
+  </div><div class="xacb9507">
+    <div class="x4fd26d5">
+      <span class="x3fced92">ترنيمة اتسمعت</span>
+      <span class="x54c027f">9:31:40 م</span>
+      <button class="x84cc287"><svg viewBox="0 0 24 24" aria-hidden="true" class="x79f3047"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg></button>
+    </div>
+    <div class="xdebb3b7">
+      <div class="x28d7222" dir="rtl" lang="ar">أبدا عمري ما ألاقي</div>
+      <div class="xe1cc53e">Song lyrics</div>
+    </div>
+    <div class="xe1cc53e">اتسمع: «ربنا عايزنا نرتاح فيه مهما كانت الظروف صعبة»</div>
+    <div class="x74ab8d7">
+      <div class="x0cb3c7d" dir="rtl" lang="ar"><span class="x02b530d">ومهما كانت الظروف صعبة قوية</span></div>
+      <div class="x3dfdb4b"><b class="x6378225" dir="rtl" lang="ar">أبدا عمري ما ألاقي</b><small class="xe1cc53e">من شريحة 3 · 6 شرائح</small></div>
+      <button class="xe58baa6">PowerPoint</button>
+    </div>
+    <div class="x74ab8d7">
+      <div class="x187dd6d"><span class="x44400b7 yt"></span></div>
+      <div class="x3dfdb4b"><b class="xefbd7a0" dir="auto">موسيقى ترنيمة محلاكي يامريم / توزيع بولس باسيلي</b></div>
+      <button class="xa5fe37d">شغّل</button>
+    </div>
+    <div class="xb13c24a">
+      <button class="xa2b179c">فيديوهات تانية</button>
+      <button class="xa2b179c">افتح في الكلمات</button>
+    </div>
+  </div><div class="x107d39a">
+    <div class="x4fd26d5">
+      <span class="x666e021">اتذكرت · إنجليزي</span>
+      <span class="x54c027f">9:31:38 م</span>
+      <button class="x84cc287"><svg viewBox="0 0 24 24" aria-hidden="true" class="x79f3047"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg></button>
+    </div>
+    <div class="xdebb3b7">
+      <div class="x28d7222" dir="rtl" lang="ar">يوحنا ١٤: ٦</div>
+      <div class="xe1cc53e">John 14:6</div>
+    </div>
+    <div class="x41c78ce" dir="rtl" lang="ar">قال له يسوع: «أنا هو الطريق والحق والحياة. ليس أحد يأتي إلى الآب إلا بي.</div><div class="xf9b0aa6" dir="ltr">Jesus saith unto him, I am the way, the truth, and the life: no man cometh unto the Father, but by me.  · KJV</div>
+    <div class="xb13c24a">
+      <button class="xa2b179c">ضيف للترتيب</button>
+      <button class="xe58baa6">اعرض</button>
+    </div>
+  </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="x4f1eacb">
+    <div class="x083faf7">
+      <div class="x683cca0">
+        <div class="x9aa8397">على الشاشة</div><div class="xda0b3c1"></div>
+        <span class="x75f5142">John 3:16</span>
+      </div>
+      <div class="x1d6b277"><div class="x6ce543e"><div class="x5329770"><div class="mk" style="width:1920px;height:1080px;background:transparent;zoom:1.0000"><div class="x04533cc">
+<div class="xcc8e955"><div class="x98c61bf">
+  
+  <div class="x07dbf1e" dir="rtl">لِأَنَّهُ هَكَذَا أَحَبَّ ٱللهُ ٱلْعَالَمَ حَتَّى بَذَلَ ٱبْنَهُ ٱلْوَحِيدَ، لِكَيْ لَا يَهْلِكَ كُلُّ مَنْ يُؤْمِنُ بِهِ، بَلْ تَكُونُ لَهُ ٱلْحَيَاةُ ٱلْأَبَدِيَّةُ.<span class="x263f3bc" dir="rtl">يوحنا ٣: ١٦</span></div>
+  <div class="xcfed043">For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.<span class="xb1677ba" dir="ltr">John 3:16</span><span class="x056f239">KJV</span></div>
+  
+</div></div>
+
+
+
+<div class="xe35b0e6"></div>
+
+
+
+
+
+</div></div></div></div></div>
+      <div class="x0e6850e">
+        <button class="x40424e1"><svg viewBox="0 0 24 24" aria-hidden="true" class="xde9e704"><g><path d="m15 18-6-6 6-6"></path></g></svg>السابق</button>
+        <button class="x40424e1">التالي<svg viewBox="0 0 24 24" aria-hidden="true" class="xde9e704"><g><path d="m9 18 6-6-6-6"></path></g></svg></button>
+        <button class="x40424e1"><svg viewBox="0 0 24 24" aria-hidden="true" class="xde9e704"><g><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></g></svg>رجوع</button>
+        <button class="xb40b708"><svg viewBox="0 0 24 24" aria-hidden="true" class="xef70890"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg>امسح</button>
+      </div>
+      <div class="x29dfe16">
+        <div class="x41a5284"><svg viewBox="0 0 24 24" aria-hidden="true" class="xcdfe8f6"><g><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></g></svg><span class="xda0b3c1">اعرض رسالة على الشاشة</span><svg viewBox="0 0 24 24" aria-hidden="true" class="x1ceb0e8"><g><path d="m6 9 6 6 6-6"></path></g></svg></div>
+      </div>
+      <div class="x29dfe16">
+        <div class="x41a5284"><svg viewBox="0 0 24 24" aria-hidden="true" class="xcdfe8f6"><g><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"></path></g></svg><span class="xda0b3c1">لينكات العرض: OBS، كمبيوتر تاني</span><svg viewBox="0 0 24 24" aria-hidden="true" class="x1ceb0e8"><g><path d="m6 9 6 6 6-6"></path></g></svg></div>
+      </div>
+      <div class="xc0b5e9c">
+        <span class="x02b530d"><kbd class="xdf637c3">Enter</kbd> اعرض الأحدث</span><span class="x02b530d"><kbd class="xdf637c3">←</kbd><kbd class="xdf637c3">→</kbd> آية</span><span class="x02b530d"><kbd class="xdf637c3">⌫</kbd> رجوع</span><span class="x02b530d"><kbd class="xdf637c3">Esc</kbd> امسح</span>
+        <span class="x02b530d"><kbd class="xdf637c3">H</kbd> انتظار</span><span class="x02b530d"><kbd class="xdf637c3">L</kbd> استماع</span><span class="x02b530d"><kbd class="xdf637c3">N</kbd> اللي بعده في الترتيب</span><span class="x02b530d"><kbd class="xdf637c3">B</kbd> الكتاب المقدس</span><span class="x02b530d"><kbd class="xdf637c3">/</kbd> دوّر</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="x941433b"></div>
+</div></div><!--/mock-->
+      <figcaption>اللي اتقال ← اللي البرنامج لقاه ← اللي على الشاشة.</figcaption>
     </figure>
+    <script>fitMocks()</script>
   </div>
 </header>
 
@@ -82,165 +301,318 @@
   <section id="why">
     <div class="wrap">
       <div class="head">
-        <h2>حتى يتابع الجميع العظة والترانيم</h2>
-        <p>في أغلب الكنائس يجلس شخص واحد على الكمبيوتر طوال الخدمة: يسمع القس، ويبحث عن كل آية يذكرها، ويكتبها ويعرضها، ثم يجهّز كلمات الترنيمة ويقلّب شرائحها. والقس لا ينتظر: فتظهر الآية متأخرة أو لا تظهر، وتفوت الآية التي يقتبسها بدون شاهد، ولا يستطيع الحاضرون ومشاهدو البث أن يتابعوا.</p>
+        <h2>عشان الكل يتابع العظة والترانيم</h2>
+        <p>القسيس مش بيستنى، واللي على الكمبيوتر بيجري وراه.</p>
       </div>
       <div class="compare">
         <div class="side without">
-          <h3>بدون البرنامج</h3>
+          <h3>من غير البرنامج</h3>
           <ul>
-            <li>مسؤول الداتا شو يسمع كل شاهد، ويبحث عنه ويكتبه بنفسه، والقس قد سبقه.</li>
-            <li>الآية التي يقتبسها القس بدون شاهد تفوت.</li>
-            <li>في القراءة الطويلة يضغط «التالي» مع كل آية.</li>
-            <li>يبحث عن كلمات الترنيمة أو فيديوها أثناء الخدمة، ويقلّب الشرائح بنفسه.</li>
-            <li>تحتاج الخدمة متطوعاً له خبرة، والخدمة الطويلة متعبة.</li>
+            <li>بيدوّر على كل شاهد ويكتبه، والقسيس سبقه.</li>
+            <li>الآية اللي بتتقال من غير شاهد بتفوت.</li>
+            <li>بيقلّب الآيات وشرائح الترانيم بإيده.</li>
           </ul>
         </div>
         <div class="side with">
           <h3>مع البرنامج</h3>
           <ul>
-            <li>البرنامج يسمع معه: الشاهد جاهز بمجرد أن يُذكر، أو على الشاشة وحده.</li>
-            <li>يعرف الآية من كلماتها، حتى بدون شاهد.</li>
-            <li>الشاشة تتابع القارئ آية بعد آية.</li>
-            <li>الترنيمة المعلن عنها تبدأ من قوائمكم على يوتيوب، وكلماتها بضغطة، والشاشة تتابع المرنمين شريحة بعد شريحة.</li>
-            <li>المسؤول يراجع ويصحح فقط (<bdi lang="en">Back</bdi> و<bdi lang="en">Hold</bdi>)، ويستطيع حتى المتطوع الجديد أن يتولى الخدمة.</li>
+            <li>الشاهد بيطلع أول ما يتقال.</li>
+            <li>بيعرف الآية من كلامها.</li>
+            <li>الشاشة بتمشي مع القراءة والترانيم، والمتطوع الجديد يقدر يمسك الخدمة.</li>
           </ul>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section id="tutorial">
+    <div class="wrap">
+      <div class="head">
+        <h2>الشرح</h2>
+        <p>نفس الشرح اللي في البرنامج. اتنقل بـ «التالي» و«السابق».</p>
+      </div>
+      <div id="tour" class="tour"></div>
+      <noscript><p>الشرح محتاج JavaScript.</p></noscript>
     </div>
   </section>
 
   <section id="features">
     <div class="wrap">
       <div class="head">
-        <h2>ماذا يفعل</h2>
-        <p>يسمع البرنامج القس طوال الخدمة، ويبحث فيما يقوله عن الآيات والترانيم.</p>
+        <h2>بيعمل إيه</h2>
       </div>
-      <div class="grid">
-        <article class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v13"/><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H9a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4.5A1.5 1.5 0 0 1 21 5.5V17a1 1 0 0 1-1 1h-5a3 3 0 0 0-3 2 3 3 0 0 0-3-2H4a1 1 0 0 1-1-1z"/></svg></div>
-          <h3>يفهم الشاهد مهما قيل</h3>
-          <p>«يوحنا ٣: ١٦»، أو «إنجيل يوحنا الأصحاح الثالث والعدد السادس عشر»، أو بالعامية «يوحنا تلاتة عدد ستاشر»، أو «من عدد ٢٨ لعدد ٣٠»، أو بالإنجليزية <bdi class="long" lang="en">John chapter three verse sixteen</bdi>. ويفهم أيضاً ما يُسمع خطأً، مثل «يوحن» و«كورينثوس».</p>
-        </article>
-        <article class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v5c0 3-1.5 5-4.5 6"/><path d="M19 11h-4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v5c0 3-1.5 5-4.5 6"/></svg></div>
-          <h3>يعرف الآية من كلماتها</h3>
-          <p>إذا اقتبس القس آية بدون أن يذكر شاهدها («لأنه هكذا أحب الله العالم…») يجدها، حتى لو سُمعت كلمة أو اثنتان خطأ. وإذا كانت نفس الكلمات في أكثر من مكان، يعرض الأماكن الأخرى أيضاً.</p>
-        </article>
-        <article class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 12h11M4 18h7"/><path d="M19 9v10"/><path d="m16 16 3 3 3-3"/></svg></div>
-          <h3>يتابع القراءة</h3>
-          <p>ما دامت الآية على الشاشة، تتحرك الشاشة مع القارئ آية بعد آية، بدون أن يقول أحد «اللي بعده». والفقرة المعلنة («يوحنا ٣ من ١٤ إلى ٢٠») تُتابع من أولها، وتقف الشاشة عند آخر آية فيها.</p>
-        </article>
-        <article class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></div>
-          <h3>الترانيم وكلماتها</h3>
-          <p>الترنيمة التي يُعلن عنها («خلونا نرنم مع بعض ترنيمة …») وهي في قوائم التشغيل الخاصة بكنيستكم على يوتيوب، تبدأ وحدها على الشاشة. ومع البرنامج كلمات أكثر من ١١ ألف ترنيمة عربية من تسبحنا، تُعرض شريحة بعد شريحة بالترتيب الذي تُرنم به.</p>
-        </article>
-        <article class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h9"/><path d="M7.5 3v2c0 4.5-2 7.5-4.5 9"/><path d="M5 9c1.2 2.4 3.4 4.3 6.5 5.3"/><path d="m12.5 21 4.25-10L21 21"/><path d="M14 17.5h5.5"/></svg></div>
-          <h3>عربي وإنجليزي، ومع مترجم</h3>
-          <p>كل جملة تُكتب باللغة التي قيلت بها، فتُعرف الآية بالعربية أو بالإنجليزية. والعظة المترجمة (قس يتكلم الإنجليزية ومترجم ينقل كل جملة إلى العربية) تُتابع بدون أي إعداد.</p>
-        </article>
-        <article class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></div>
-          <h3>أنت المتحكم دائماً</h3>
-          <p>كل ما يُكتشف يظهر ككارت تعرضه بضغطة، أو اتركه يُعرض وحده (من قائمة <bdi lang="en">Automatic</bdi>). زر <bdi lang="en">Back</bdi> يرجّع أي تغيير خاطئ، و<bdi lang="en">Hold</bdi> يوقف كل تغيير تلقائي أثناء التجربة أو وقتما تريد.</p>
-        </article>
+      <div class="pics">
+        <figure class="pic">
+          <div class="frame"><!--mock:card-reference--><div class="mk" data-w="412" data-h="266" style="width:412px;height:266px;background:rgb(20, 21, 24)" inert><div class="x1f6acf3">
+    <div class="x4fd26d5">
+      <span class="x666e021">اتذكرت</span>
+      <span class="x54c027f">9:31:47 م</span>
+      <button class="x84cc287"><svg viewBox="0 0 24 24" aria-hidden="true" class="x79f3047"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg></button>
+    </div>
+    <div class="xdebb3b7">
+      <div class="x28d7222" dir="rtl" lang="ar">يوحنا ٣: ١٦</div>
+      <div class="xe1cc53e">John 3:16</div>
+    </div>
+    <div class="x41c78ce" dir="rtl" lang="ar">لأنه هكذا أحب الله العالم حتى بذل ابنه الوحيد، لكي لا يهلك كل من يؤمن به، بل تكون له الحياة الأبدية.</div><div class="x71e8cdf" dir="ltr">For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.  · KJV</div>
+    <div class="xb13c24a">
+      <button class="xa2b179c">ضيف للترتيب</button>
+      <button class="xe58baa6">اعرض</button>
+    </div>
+  </div></div><!--/mock--></div>
+          <figcaption><b>القسيس يقول الشاهد</b><span>«يوحنا تلاتة عدد ستاشر» ← الآية على الشاشة.</span></figcaption>
+        </figure>
+        <figure class="pic">
+          <div class="frame"><!--mock:card-quote--><div class="mk" data-w="412" data-h="215" style="width:412px;height:215px;background:rgb(20, 21, 24)" inert><div class="xd6714e3">
+    <div class="x4fd26d5">
+      <span class="xfedb7b5">اقتباس</span>
+      <span class="x54c027f">9:31:42 م</span>
+      <button class="x84cc287"><svg viewBox="0 0 24 24" aria-hidden="true" class="x79f3047"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg></button>
+    </div>
+    <div class="xdebb3b7">
+      <div class="x28d7222" dir="rtl" lang="ar">متى ١١: ٢٨</div>
+      <div class="xe1cc53e">Matthew 11:28</div>
+    </div>
+    <div class="x41c78ce" dir="rtl" lang="ar">تعالوا إلي يا جميع المتعبين والثقيلي الأحمال، وأنا أريحكم.</div><div class="x71e8cdf" dir="ltr">Come unto me, all ye that labour and are heavy laden, and I will give you rest.  · KJV</div>
+    <div class="xb13c24a">
+      <button class="xa2b179c">كارت بس</button>
+      <button class="xa2b179c">ضيف للترتيب</button>
+      <button class="xe58baa6">اعرض</button>
+    </div>
+  </div></div><!--/mock--></div>
+          <figcaption><b>يقتبس من غير شاهد</b><span>بيلاقي الآية من كلامها.</span></figcaption>
+        </figure>
+        <figure class="pic">
+          <div class="frame"><!--mock:card-song--><div class="mk" data-w="412" data-h="413" style="width:412px;height:413px;background:rgb(20, 21, 24)" inert><div class="x854828b">
+    <div class="x4fd26d5">
+      <span class="xcde33ab">ترنيمة اتعلنت</span>
+      <span class="x54c027f">9:31:45 م</span>
+      <button class="x84cc287"><svg viewBox="0 0 24 24" aria-hidden="true" class="x79f3047"><g><path d="M18 6 6 18M6 6l12 12"></path></g></svg></button>
+    </div>
+    <div class="xe1cc53e">اتسمع: «الرب راعي وهو كفايتي». مش في قوائمك. دي ترنيمة «الرب راعي وهو كفايتي». قاعدة الفيديوهات فيها 2 بالاسم ده: دوس «شغّل» على اللي انت عايزه.</div>
+    <div class="x175b96c">
+      <div class="x0cb3c7d" dir="rtl" lang="ar"><span class="x02b530d">الرب راعي وهو كفايتي</span><span class="x02b530d">في مراع خضر يربضني</span><span class="x02b530d">إلى مياه الراحه يوردني</span><span class="x02b530d">يرد نفسي يرد نفسي</span></div>
+      <div class="x3dfdb4b"><b class="x6378225" dir="rtl" lang="ar">الرب راعي وهو كفايتي</b><small class="xe1cc53e">من شريحة 1 · 4 شرائح</small></div>
+      <button class="xe58baa6">PowerPoint</button>
+    </div>
+    <div class="x0273ed7"><div class="xb264a81"><span class="xa6633ef yt"></span><div class="x02b530d"><div class="xa4fe573" dir="auto">موسيقى ترنيمة الرب لى راعى | طبقة 2 | توزيع بولس باسيلى</div></div><button class="xa2b179c"><svg viewBox="0 0 24 24" aria-hidden="true" class="x1ceb0e8"><g><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></g></svg></button><button class="xa2b179c">+ قوائمنا</button><button class="xe58baa6">شغّل</button></div><div class="xb264a81"><span class="xa6633ef yt"></span><div class="x02b530d"><div class="xa4fe573" dir="auto">موسيقى ترنيمة الرب لى راعى | طبقة 1 | توزيع بولس باسيلى</div></div><button class="xa2b179c"><svg viewBox="0 0 24 24" aria-hidden="true" class="x1ceb0e8"><g><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></g></svg></button><button class="xa2b179c">+ قوائمنا</button><button class="xe58baa6">شغّل</button></div></div>
+    <div class="xb13c24a">
+      <button class="xa2b179c">دوّر عليها في يوتيوب</button>
+      <button class="xa2b179c">افتح في الكلمات</button>
+    </div>
+  </div></div><!--/mock--></div>
+          <figcaption><b>يعلن عن ترنيمة</b><span>كلامها وفيديوهاتها جاهزين بدوسة.</span></figcaption>
+        </figure>
+        <figure class="pic">
+          <div class="frame"><!--mock:automatic--><div class="mk" data-w="376" data-h="521" style="width:376px;height:521px;background:rgb(17, 18, 21)" inert><div class="x739d59d">
+    <button class="xaab442e">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="x3a61f83"><g><path d="M13 2 3 14h9l-1 8 10-12h-9z"></path></g></svg>تلقائي<span class="x109843d">شغّال: 4</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="xde9e704"><g><path d="m6 9 6 6 6-6"></path></g></svg>
+    </button>
+    <div class="x53347b5">
+      <div class="x9242ee5">تلقائي<small class="x78f8753">اللي بيطلع على الشاشة من غير ما تدوس</small></div>
+      <span class="x914bdc0"><input class="xe5a3ae6" type="checkbox" checked><span class="x14a173c"><b class="x8117f1d">الشواهد</b><small class="xe1cc53e">لما حد يقول شاهد زي «يوحنا ٣: ١٦»، الآية تطلع</small></span></span>
+      <span class="x914bdc0"><input class="xe5a3ae6" type="checkbox"><span class="x14a173c"><b class="x8117f1d">الاقتباسات الواضحة</b><small class="xe1cc53e">لما حد يقتبس آية بوضوح، تطلع</small></span></span>
+      <span class="x914bdc0"><input class="xe5a3ae6" type="checkbox" checked><span class="x14a173c"><b class="x8117f1d">دوّر على الاقتباسات</b><small class="xe1cc53e">بيلاقي الآيات اللي بتتقتبس ويحطها في القائمة</small></span></span>
+      <span class="x914bdc0"><input class="xe5a3ae6" type="checkbox" checked><span class="x14a173c"><b class="x8117f1d">تابع القراءة</b><small class="xe1cc53e">الآية اللي بعدها تطلع وهي بتتقري</small></span></span>
+      <span class="x914bdc0"><input class="xe5a3ae6" type="checkbox"><span class="x14a173c"><b class="x8117f1d">تابع الترنيمة</b><small class="xe1cc53e">الشريحة اللي بتترنم تطلع</small></span></span>
+      <div class="x442e4c8"><span class="x02b530d">الشريحة اللي بعدها</span><input class="x799cce4" type="range" min="-2" max="4" step="0.5" value="1"><b class="x52e7e31">مع الترنيم بالظبط</b></div>
+      <span class="x914bdc0"><input class="xe5a3ae6" type="checkbox" checked><span class="x14a173c"><b class="x8117f1d">الترانيم اللي بتتعلن</b><small class="xe1cc53e">ترنيمة من قوائمنا تشتغل لما تتعلن</small></span></span>
+      <div class="xed56433"><kbd class="x4cfed26">H</kbd> الانتظار بيوقف كل ده لحد ما تقفله.</div>
+    </div>
+  </div></div><!--/mock--></div>
+          <figcaption><b>إنت اللي بتقرر</b><span>إيه يطلع لوحده، و«انتظار» يوقّف كل حاجة.</span></figcaption>
+        </figure>
       </div>
-
-      <ul class="more">
-        <li><b>الخطة:</b> جهّز آيات وترانيم الخدمة قبلها، وضغطة على <bdi>N</bdi> تعرض التالي.</li>
-        <li><b>السجل:</b> كل خدمة تُحفظ بالآيات التي عُرضت والفيديوهات والنص الكامل لما قيل، ويمكن حفظها كملف نصي.</li>
-        <li><b>صور ورسائل:</b> اعرض صورة (كود QR للعطاء مثلاً) أو إعلاناً أو عنوان العظة.</li>
-        <li><b>بحث واحد:</b> شاهد، أو كلمات من آية، أو اسم ترنيمة، في الكتاب المقدس والترانيم ويوتيوب معاً.</li>
-        <li><b>تجربة بدون قس:</b> شغّل تسجيلاً أو فيديو، ويسمعه البرنامج كأنه العظة.</li>
-      </ul>
     </div>
   </section>
 
   <section id="screen">
-    <div class="wrap split">
-      <div class="text">
-        <h2>على الداتا شو وعلى البث المباشر</h2>
-        <p>الآية بالعربية (ترجمة فاندايك بالتشكيل) وتحتها الإنجليزية (NKJV أو ESV وغيرهما، وKJV بدون إنترنت)، والشاهد بعد آخر كلمة. تختار من سبعة خطوط عربية وخلفيات وأشكال، والعرض يفتح وحده على البروجكتور.</p>
-        <p>ونفس العرض يعمل كصفحة في OBS أو ProPresenter أو على جهاز آخر: شريط سفلي للبث بخلفية شفافة أو خضراء، بالعربية وحدها أو مع الإنجليزية.</p>
+    <div class="wrap">
+      <div class="head">
+        <h2>على الداتا شو والبث</h2>
       </div>
-      <figure class="media">
-        <img src="img/projector.webp" width="1920" height="1080" loading="lazy" alt="يوحنا ٣: ١٦ على الداتا شو بالعربية بالتشكيل، وتحتها الإنجليزية">
-        <figcaption>يوحنا ٣: ١٦ على الداتا شو</figcaption>
-      </figure>
+      <div class="pics wide">
+        <figure class="pic full">
+          <div class="frame"><!--mock:display-verse--><div class="mk" data-w="1920" data-h="1080" style="width:1920px;height:1080px;background:transparent" inert><div class="x04533cc">
+<div class="xcc8e955"><div class="x98c61bf">
+  <div class="x07dbf1e" dir="rtl">لِأَنَّهُ هَكَذَا أَحَبَّ ٱللهُ ٱلْعَالَمَ حَتَّى بَذَلَ ٱبْنَهُ ٱلْوَحِيدَ، لِكَيْ لَا يَهْلِكَ كُلُّ مَنْ يُؤْمِنُ بِهِ، بَلْ تَكُونُ لَهُ ٱلْحَيَاةُ ٱلْأَبَدِيَّةُ.<span class="x263f3bc" dir="rtl">يوحنا ٣: ١٦</span></div>
+  <div class="xcfed043">For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.<span class="xb1677ba" dir="ltr">John 3:16</span><span class="x056f239">KJV</span></div>
+</div></div>
+<div class="xe35b0e6"></div>
+</div></div><!--/mock--></div>
+          <figcaption><b>الآية بالعربي وتحتها الإنجليزي</b><span>فاندايك بالتشكيل، والشاهد في الآخر.</span></figcaption>
+        </figure>
+        <figure class="pic full">
+          <div class="frame"><!--mock:display-song--><div class="mk" data-w="1920" data-h="1080" style="width:1920px;height:1080px;background:transparent" inert><div class="x04533cc">
+<div class="xcc8e955"><div class="x98c61bf">
+  <div class="x64cd7a6" dir="rtl"><div class="x1fa8659">الرب راعي وهو كفايتي</div><div class="x1fa8659">في مراع خضر يربضني</div><div class="x1fa8659">إلى مياه الراحه يوردني</div><div class="x1fa8659">يرد نفسي يرد نفسي</div></div>
+  <div class="xeb72b69">الرب راعي وهو كفايتي</div>
+</div></div>
+<div class="xe35b0e6"></div>
+</div></div><!--/mock--></div>
+          <figcaption><b>كلام الترانيم، شريحة شريحة</b><span>أكتر من ١١ ألف ترنيمة من تسبحنا.</span></figcaption>
+        </figure>
+        <figure class="pic full">
+          <div class="frame"><!--mock:display-lower--><div class="mk" data-w="1920" data-h="1080" style="width:1920px;height:1080px;background:rgb(0, 177, 64)" inert><div class="xe7686a8">
+<div class="xb852ce9"><div class="xca0de22">
+  <div class="xfcbe165" dir="rtl">لِأَنَّهُ هَكَذَا أَحَبَّ ٱللهُ ٱلْعَالَمَ حَتَّى بَذَلَ ٱبْنَهُ ٱلْوَحِيدَ، لِكَيْ لَا يَهْلِكَ كُلُّ مَنْ يُؤْمِنُ بِهِ، بَلْ تَكُونُ لَهُ ٱلْحَيَاةُ ٱلْأَبَدِيَّةُ.<span class="x4a877aa" dir="rtl">يوحنا ٣: ١٦</span></div>
+  <div class="xa7ec65a">For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.<span class="x8c9bc3e" dir="ltr">John 3:16</span><span class="x012922e">KJV</span></div>
+</div></div>
+<div class="xe35b0e6"></div>
+</div></div><!--/mock--></div>
+          <figcaption><b>للبث في OBS</b><span>شريط تحت، على خلفية خضرا أو شفافة.</span></figcaption>
+        </figure>
+        <figure class="pic full">
+          <div class="frame"><!--mock:display-qr--><div class="mk" data-w="1920" data-h="1080" style="width:1920px;height:1080px;background:transparent" inert><div class="x04533cc">
+<div class="xcc8e955"><div class="x316e1f7"></div></div>
+<div class="xbcd4952"><div class="x3d30f59">
+  <div class="x288327e"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33" shape-rendering="crispEdges" aria-hidden="true" class="x0dcc78c"><rect width="33" height="33" fill="#fff"></rect><path d="M2,2h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM6,2h1v1h-1zM7,2h1v1h-1zM8,2h1v1h-1zM10,2h1v1h-1zM11,2h1v1h-1zM12,2h1v1h-1zM13,2h1v1h-1zM15,2h1v1h-1zM16,2h1v1h-1zM18,2h1v1h-1zM22,2h1v1h-1zM24,2h1v1h-1zM25,2h1v1h-1zM26,2h1v1h-1zM27,2h1v1h-1zM28,2h1v1h-1zM29,2h1v1h-1zM30,2h1v1h-1zM2,3h1v1h-1zM8,3h1v1h-1zM11,3h1v1h-1zM13,3h1v1h-1zM15,3h1v1h-1zM16,3h1v1h-1zM17,3h1v1h-1zM21,3h1v1h-1zM22,3h1v1h-1zM24,3h1v1h-1zM30,3h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM6,4h1v1h-1zM8,4h1v1h-1zM11,4h1v1h-1zM13,4h1v1h-1zM16,4h1v1h-1zM19,4h1v1h-1zM20,4h1v1h-1zM24,4h1v1h-1zM26,4h1v1h-1zM27,4h1v1h-1zM28,4h1v1h-1zM30,4h1v1h-1zM2,5h1v1h-1zM4,5h1v1h-1zM5,5h1v1h-1zM6,5h1v1h-1zM8,5h1v1h-1zM10,5h1v1h-1zM11,5h1v1h-1zM14,5h1v1h-1zM22,5h1v1h-1zM24,5h1v1h-1zM26,5h1v1h-1zM27,5h1v1h-1zM28,5h1v1h-1zM30,5h1v1h-1zM2,6h1v1h-1zM4,6h1v1h-1zM5,6h1v1h-1zM6,6h1v1h-1zM8,6h1v1h-1zM10,6h1v1h-1zM11,6h1v1h-1zM12,6h1v1h-1zM13,6h1v1h-1zM14,6h1v1h-1zM22,6h1v1h-1zM24,6h1v1h-1zM26,6h1v1h-1zM27,6h1v1h-1zM28,6h1v1h-1zM30,6h1v1h-1zM2,7h1v1h-1zM8,7h1v1h-1zM10,7h1v1h-1zM11,7h1v1h-1zM12,7h1v1h-1zM14,7h1v1h-1zM18,7h1v1h-1zM20,7h1v1h-1zM21,7h1v1h-1zM24,7h1v1h-1zM30,7h1v1h-1zM2,8h1v1h-1zM3,8h1v1h-1zM4,8h1v1h-1zM5,8h1v1h-1zM6,8h1v1h-1zM7,8h1v1h-1zM8,8h1v1h-1zM10,8h1v1h-1zM12,8h1v1h-1zM14,8h1v1h-1zM16,8h1v1h-1zM18,8h1v1h-1zM20,8h1v1h-1zM22,8h1v1h-1zM24,8h1v1h-1zM25,8h1v1h-1zM26,8h1v1h-1zM27,8h1v1h-1zM28,8h1v1h-1zM29,8h1v1h-1zM30,8h1v1h-1zM10,9h1v1h-1zM11,9h1v1h-1zM13,9h1v1h-1zM15,9h1v1h-1zM17,9h1v1h-1zM18,9h1v1h-1zM19,9h1v1h-1zM22,9h1v1h-1zM2,10h1v1h-1zM6,10h1v1h-1zM8,10h1v1h-1zM9,10h1v1h-1zM10,10h1v1h-1zM11,10h1v1h-1zM12,10h1v1h-1zM15,10h1v1h-1zM19,10h1v1h-1zM20,10h1v1h-1zM21,10h1v1h-1zM23,10h1v1h-1zM24,10h1v1h-1zM25,10h1v1h-1zM26,10h1v1h-1zM27,10h1v1h-1zM30,10h1v1h-1zM2,11h1v1h-1zM3,11h1v1h-1zM5,11h1v1h-1zM7,11h1v1h-1zM10,11h1v1h-1zM12,11h1v1h-1zM15,11h1v1h-1zM16,11h1v1h-1zM18,11h1v1h-1zM19,11h1v1h-1zM20,11h1v1h-1zM22,11h1v1h-1zM23,11h1v1h-1zM24,11h1v1h-1zM26,11h1v1h-1zM27,11h1v1h-1zM28,11h1v1h-1zM29,11h1v1h-1zM30,11h1v1h-1zM5,12h1v1h-1zM8,12h1v1h-1zM11,12h1v1h-1zM12,12h1v1h-1zM13,12h1v1h-1zM18,12h1v1h-1zM20,12h1v1h-1zM24,12h1v1h-1zM30,12h1v1h-1zM2,13h1v1h-1zM3,13h1v1h-1zM5,13h1v1h-1zM6,13h1v1h-1zM7,13h1v1h-1zM10,13h1v1h-1zM12,13h1v1h-1zM16,13h1v1h-1zM19,13h1v1h-1zM20,13h1v1h-1zM21,13h1v1h-1zM23,13h1v1h-1zM25,13h1v1h-1zM29,13h1v1h-1zM30,13h1v1h-1zM2,14h1v1h-1zM4,14h1v1h-1zM6,14h1v1h-1zM7,14h1v1h-1zM8,14h1v1h-1zM9,14h1v1h-1zM10,14h1v1h-1zM11,14h1v1h-1zM12,14h1v1h-1zM14,14h1v1h-1zM15,14h1v1h-1zM16,14h1v1h-1zM17,14h1v1h-1zM18,14h1v1h-1zM19,14h1v1h-1zM25,14h1v1h-1zM29,14h1v1h-1zM6,15h1v1h-1zM11,15h1v1h-1zM14,15h1v1h-1zM22,15h1v1h-1zM23,15h1v1h-1zM24,15h1v1h-1zM26,15h1v1h-1zM27,15h1v1h-1zM29,15h1v1h-1zM30,15h1v1h-1zM2,16h1v1h-1zM4,16h1v1h-1zM5,16h1v1h-1zM6,16h1v1h-1zM8,16h1v1h-1zM12,16h1v1h-1zM14,16h1v1h-1zM15,16h1v1h-1zM16,16h1v1h-1zM17,16h1v1h-1zM20,16h1v1h-1zM23,16h1v1h-1zM25,16h1v1h-1zM26,16h1v1h-1zM28,16h1v1h-1zM30,16h1v1h-1zM2,17h1v1h-1zM3,17h1v1h-1zM4,17h1v1h-1zM11,17h1v1h-1zM12,17h1v1h-1zM13,17h1v1h-1zM15,17h1v1h-1zM17,17h1v1h-1zM18,17h1v1h-1zM19,17h1v1h-1zM23,17h1v1h-1zM24,17h1v1h-1zM26,17h1v1h-1zM29,17h1v1h-1zM30,17h1v1h-1zM6,18h1v1h-1zM7,18h1v1h-1zM8,18h1v1h-1zM10,18h1v1h-1zM11,18h1v1h-1zM12,18h1v1h-1zM15,18h1v1h-1zM19,18h1v1h-1zM21,18h1v1h-1zM27,18h1v1h-1zM29,18h1v1h-1zM2,19h1v1h-1zM4,19h1v1h-1zM5,19h1v1h-1zM9,19h1v1h-1zM11,19h1v1h-1zM12,19h1v1h-1zM15,19h1v1h-1zM16,19h1v1h-1zM18,19h1v1h-1zM19,19h1v1h-1zM20,19h1v1h-1zM22,19h1v1h-1zM24,19h1v1h-1zM26,19h1v1h-1zM29,19h1v1h-1zM30,19h1v1h-1zM6,20h1v1h-1zM8,20h1v1h-1zM18,20h1v1h-1zM19,20h1v1h-1zM25,20h1v1h-1zM26,20h1v1h-1zM27,20h1v1h-1zM28,20h1v1h-1zM30,20h1v1h-1zM7,21h1v1h-1zM9,21h1v1h-1zM10,21h1v1h-1zM11,21h1v1h-1zM16,21h1v1h-1zM19,21h1v1h-1zM20,21h1v1h-1zM21,21h1v1h-1zM23,21h1v1h-1zM25,21h1v1h-1zM29,21h1v1h-1zM30,21h1v1h-1zM2,22h1v1h-1zM3,22h1v1h-1zM4,22h1v1h-1zM7,22h1v1h-1zM8,22h1v1h-1zM9,22h1v1h-1zM10,22h1v1h-1zM12,22h1v1h-1zM15,22h1v1h-1zM16,22h1v1h-1zM17,22h1v1h-1zM19,22h1v1h-1zM21,22h1v1h-1zM22,22h1v1h-1zM23,22h1v1h-1zM24,22h1v1h-1zM25,22h1v1h-1zM26,22h1v1h-1zM27,22h1v1h-1zM30,22h1v1h-1zM10,23h1v1h-1zM14,23h1v1h-1zM20,23h1v1h-1zM22,23h1v1h-1zM26,23h1v1h-1zM30,23h1v1h-1zM2,24h1v1h-1zM3,24h1v1h-1zM4,24h1v1h-1zM5,24h1v1h-1zM6,24h1v1h-1zM7,24h1v1h-1zM8,24h1v1h-1zM10,24h1v1h-1zM11,24h1v1h-1zM12,24h1v1h-1zM13,24h1v1h-1zM15,24h1v1h-1zM16,24h1v1h-1zM17,24h1v1h-1zM18,24h1v1h-1zM19,24h1v1h-1zM20,24h1v1h-1zM21,24h1v1h-1zM22,24h1v1h-1zM24,24h1v1h-1zM26,24h1v1h-1zM27,24h1v1h-1zM28,24h1v1h-1zM30,24h1v1h-1zM2,25h1v1h-1zM8,25h1v1h-1zM13,25h1v1h-1zM15,25h1v1h-1zM18,25h1v1h-1zM19,25h1v1h-1zM20,25h1v1h-1zM22,25h1v1h-1zM26,25h1v1h-1zM2,26h1v1h-1zM4,26h1v1h-1zM5,26h1v1h-1zM6,26h1v1h-1zM8,26h1v1h-1zM10,26h1v1h-1zM11,26h1v1h-1zM12,26h1v1h-1zM13,26h1v1h-1zM15,26h1v1h-1zM18,26h1v1h-1zM19,26h1v1h-1zM21,26h1v1h-1zM22,26h1v1h-1zM23,26h1v1h-1zM24,26h1v1h-1zM25,26h1v1h-1zM26,26h1v1h-1zM29,26h1v1h-1zM30,26h1v1h-1zM2,27h1v1h-1zM4,27h1v1h-1zM5,27h1v1h-1zM6,27h1v1h-1zM8,27h1v1h-1zM12,27h1v1h-1zM13,27h1v1h-1zM16,27h1v1h-1zM17,27h1v1h-1zM18,27h1v1h-1zM21,27h1v1h-1zM25,27h1v1h-1zM27,27h1v1h-1zM28,27h1v1h-1zM29,27h1v1h-1zM2,28h1v1h-1zM4,28h1v1h-1zM5,28h1v1h-1zM6,28h1v1h-1zM8,28h1v1h-1zM11,28h1v1h-1zM12,28h1v1h-1zM15,28h1v1h-1zM16,28h1v1h-1zM17,28h1v1h-1zM20,28h1v1h-1zM21,28h1v1h-1zM22,28h1v1h-1zM25,28h1v1h-1zM27,28h1v1h-1zM29,28h1v1h-1zM30,28h1v1h-1zM2,29h1v1h-1zM8,29h1v1h-1zM11,29h1v1h-1zM13,29h1v1h-1zM14,29h1v1h-1zM15,29h1v1h-1zM17,29h1v1h-1zM19,29h1v1h-1zM20,29h1v1h-1zM22,29h1v1h-1zM23,29h1v1h-1zM24,29h1v1h-1zM29,29h1v1h-1zM30,29h1v1h-1zM2,30h1v1h-1zM3,30h1v1h-1zM4,30h1v1h-1zM5,30h1v1h-1zM6,30h1v1h-1zM7,30h1v1h-1zM8,30h1v1h-1zM10,30h1v1h-1zM11,30h1v1h-1zM12,30h1v1h-1zM14,30h1v1h-1zM15,30h1v1h-1zM16,30h1v1h-1zM19,30h1v1h-1zM21,30h1v1h-1zM22,30h1v1h-1zM23,30h1v1h-1zM29,30h1v1h-1z" fill="#000"></path></svg></div>
+  <div class="x99a109c">
+    <div class="x1534928">امسح الكود بكاميرا موبايلك وتابع معانا</div>
+    <div class="xd966cc1">Scan with your phone’s camera to follow along</div>
+    <div class="xf5ca2be">In English and 20 other languages</div>
+    <div class="x2348b8c">192.168.1.20:5050/viewer</div>
+  </div>
+</div></div>
+<div class="xe35b0e6"></div>
+</div></div><!--/mock--></div>
+          <figcaption><b>كود على الشاشة</b><span>أي حد يمسحه ويتابع على موبايله.</span></figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
   <section id="phone">
-    <div class="wrap split phone">
-      <div class="text">
-        <h2>ريموت من الموبايل</h2>
-        <p>من أي موبايل على نفس الواي فاي، بعد رقم سري: التالي والسابق تحت إبهامك، ومسح الشاشة والرجوع، والكتاب المقدس سفراً سفراً، والترانيم والفيديوهات، والآيات والترانيم التي سمعها البرنامج.</p>
-        <p>واضغط مع الاستمرار على زر الميكروفون وقل الشاهد أو اسم الترنيمة: الآية تظهر على الشاشة، أو تبدأ الترنيمة.</p>
+    <div class="wrap">
+      <div class="head">
+        <h2>من الموبايل</h2>
       </div>
-      <figure class="media phone">
-        <img src="img/phone.webp" width="390" height="844" loading="lazy" alt="الريموت على الموبايل: ما على الشاشة، وأزرار الرجوع والمسح، والآيات والترانيم التي سُمعت، والتالي والسابق">
-      </figure>
+      <div class="phones">
+        <figure class="pic phone">
+          <!--mock:phone-remote--><div class="mk" data-w="390" data-h="844" style="width:390px;height:844px;background:rgb(13, 14, 16)" inert><div class="xabe7c77">
+  <div class="xead3a76">
+    <div class="x6f23b03">
+      <span class="x51d6646"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="x806793c"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"></path></svg></span>
+      <div class="xbaea9ae"><b class="x20ba7d1">الشاشة</b><span class="x9833437"><i class="x80cb886"></i><span class="x02b530d">متصل · Google</span></span></div>
+    </div>
+    <div class="xdcfc01e">
+      <button class="x07aa96f"><i class="xf9e9cec"></i><span class="x02b530d">استماع</span></button>
+      <button class="x6291cc0">انتظار<span class="xfab3ba1"><i class="xe1cd07e"></i></span></button>
+    </div>
+  </div>
+  <div class="x7cbfe87">
+    <div class="x295dc84">
+      <div class="x6366a70">
+        <span class="xb4488c0"><span class="x02b530d"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4"></path></svg></span><span class="x7d00ad8">آية أو ترنيمة تعرضها</span><span class="xea7b17c" dir="auto">آية أو ترنيمة: يوحنا ٣ ١٦</span></span>
+        <button class="x5354373"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M9 4.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5.5 10.5a6.5 6.5 0 0 0 13 0 M12 17v3.5 M8.5 20.5h7"></path></svg></button>
+      </div>
+    </div>
+    <div class="x295dc84">
+      <div class="x8fc0993"><div class="x851e604">على الشاشة</div><span class="xd2000f7">آية</span></div>
+      <div class="x02b530d">
+      </div>
+      <div class="xd520701"><div class="x7b4910f" dir="rtl"><p class="xed2fcbf" dir="auto">لأنه هكذا أحب ٱلله ٱلعالم حتى بذل ٱبنه ٱلوحيد، لكي لا يهلك كل من يؤمن به، بل تكون له ٱلحياة ٱلأبدية.</p></div><span class="x3f1b105" dir="auto">يوحنا ٣: ١٦</span><span class="xd9016d4" dir="ltr">John 3:16</span></div>
+    </div>
+    <div class="x36e9d1a">
+      <button class="x137622b"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M9 14L4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>رجوع</button>
+      <button class="xc909c43"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M6 6l12 12 M18 6L6 18"></path></svg>امسح</button>
+      <button class="x137622b"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"></path></svg>الأحدث</button>
+      <button class="x137622b"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M4 6h10 M4 12h7 M4 18h10 M16 9.5l4 2.5-4 2.5z"></path></svg>اللي بعده في الترتيب<em class="x7fd89d5"></em></button>
+    </div>
+    <div class="x295dc84">
+      <div class="x8fc0993"><div class="x851e604">اتلقت وهو بيسمع · 6</div><button class="xee74f1b">الكل (6)</button></div>
+      <div class="x35e3a43"><div class="xfafeb58"><div class="x0718e62"><span class="x41260f9"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 6.5C10.5 5.2 8.3 4.5 4 4.5v13c4.3 0 6.5.7 8 2 1.5-1.3 3.7-2 8-2v-13c-4.3 0-6.5.7-8 2z M12 6.5v13"></path></svg></span><div class="x3dfdb4b"><b class="x311e2be" dir="auto">يوحنا ٣: ١٦</b><small class="x8271ce0" dir="auto">John 3:16 · اتذكرت، وطلعت على الشاشة</small></div><button class="x66e234e">على الشاشة</button><button class="x923c7dd"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 5v14 M5 12h14"></path></svg></button></div></div><div class="x801dd67"><div class="x0718e62"><span class="xba0b9ff"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M9 18V5.5l11-2V16 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg></span><div class="x3dfdb4b"><b class="x311e2be" dir="auto">الرب راعي وهو كفايتي</b><small class="x8271ce0" dir="auto">ترنيمة اتعلنت: «الرب راعي وهو كفايتي»</small></div><button class="xb906c1f">PowerPoint</button><button class="x923c7dd"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="x806793c"><path d="M8 5.5v13l10-6.5z"></path></svg></button></div><div class="xfa32fe3"><div class="xea9f1bc"><span class="x57cd2a7" dir="auto">موسيقى ترنيمة الرب لى راعى | طبقة 1 | توزيع بولس باسيلى</span><button class="x0bdc93f">شغّل</button></div></div></div><div class="x801dd67"><div class="x0718e62"><span class="xba0b9ff"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 6.5C10.5 5.2 8.3 4.5 4 4.5v13c4.3 0 6.5.7 8 2 1.5-1.3 3.7-2 8-2v-13c-4.3 0-6.5.7-8 2z M12 6.5v13"></path></svg></span><div class="x3dfdb4b"><b class="x311e2be" dir="auto">متى ١١: ٢٨</b><small class="x8271ce0" dir="auto">Matthew 11:28 · اقتباس</small></div><button class="xb906c1f">اعرض</button><button class="x923c7dd"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 5v14 M5 12h14"></path></svg></button></div></div><div class="x801dd67"><div class="x0718e62"><span class="xba0b9ff"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M9 18V5.5l11-2V16 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg></span><div class="x3dfdb4b"><b class="x311e2be" dir="auto">أبدا عمري ما ألاقي</b><small class="x8271ce0" dir="auto">اتسمعت وهي بتترنم</small></div><button class="xb906c1f">PowerPoint</button><button class="x923c7dd"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="x806793c"><path d="M8 5.5v13l10-6.5z"></path></svg></button></div></div><div class="x801dd67"><div class="x0718e62"><span class="xba0b9ff"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 6.5C10.5 5.2 8.3 4.5 4 4.5v13c4.3 0 6.5.7 8 2 1.5-1.3 3.7-2 8-2v-13c-4.3 0-6.5.7-8 2z M12 6.5v13"></path></svg></span><div class="x3dfdb4b"><b class="x311e2be" dir="auto">يوحنا ١٤: ٦</b><small class="x8271ce0" dir="auto">John 14:6 · اتذكرت، وطلعت على الشاشة</small></div><button class="xb906c1f">اعرض</button><button class="x923c7dd"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 5v14 M5 12h14"></path></svg></button></div></div></div>
+    </div>
+    <div class="xb1403ab">
+      <div class="x7974d40"><span class="xba0b9ff"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M4 5h16v11H9l-5 4z"></path></svg></span><span class="x3dfdb4b"><b class="x311e2be">رسالة على الشاشة</b><small class="x8271ce0">إعلانات، طلبات صلاة</small></span><span class="x2b0c676"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M6 9l6 6 6-6"></path></svg></span></div>
+    </div>
+  </div>
+  <div class="x25ae086"><button class="xfef6ebf"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M15 5l-7 7 7 7"></path></svg>السابق</button><button class="xc2ee15f"><span class="x02b530d">الآية اللي بعدها</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M9 5l7 7-7 7"></path></svg></button></div>
+  <div class="xb2929ee">
+    <button class="x4dac879"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M3 4.5h18v11.5H3z M8 20h8 M12 16v4"></path></svg>الشاشة</button>
+    <button class="x16259e3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 6.5C10.5 5.2 8.3 4.5 4 4.5v13c4.3 0 6.5.7 8 2 1.5-1.3 3.7-2 8-2v-13c-4.3 0-6.5.7-8 2z M12 6.5v13"></path></svg>الكتاب المقدس</button>
+    <button class="x16259e3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M3.5 5.5h17v13h-17z M10 9.2v5.6l4.8-2.8z"></path></svg>الفيديوهات</button>
+    <button class="x16259e3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M4 5h9 M8.5 3v2 M6 5c.6 3.4 2.6 6 5.5 7.5 M11 5c-.8 3.8-3.2 6.7-6.5 8 M13 21l4-9 4 9 M14.5 18h5"></path></svg>ترجمة</button>
+    <button class="x16259e3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M9 4.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5.5 10.5a6.5 6.5 0 0 0 13 0 M12 17v3.5 M8.5 20.5h7"></path></svg>مباشر</button>
+  </div>
+  <div class="x94fb10d"></div>
+</div></div><!--/mock-->
+          <figcaption><b>الريموت</b><span>للي ماسك الشاشة، برقم سري، من أي شبكة.</span></figcaption>
+        </figure>
+        <figure class="pic phone">
+          <!--mock:phone-viewer--><div class="mk" data-w="390" data-h="844" style="width:390px;height:844px;background:rgb(13, 14, 16)" inert><div class="xc6822a6">
+  <div class="xead3a76">
+    <div class="x6f23b03">
+      <span class="x51d6646"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="x806793c"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"></path></svg></span>
+      <div class="xbaea9ae"><b class="x20ba7d1">على الشاشة</b><span class="x9833437"><i class="x80cb886"></i><span class="x02b530d">متصل · Google</span></span></div>
+    </div>
+  </div>
+  <div class="x7cbfe87">
+    <div class="x6366a70"><button class="xe718ae4">تقولها إزاي<span class="x5c5c0a5"><i class="xa451b54"></i></span></button><button class="xe718ae4"><span class="x02b530d">Español</span><span class="x5c5c0a5"><i class="xa451b54"></i></span></button></div>
+    <span class="x32d069f"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="xf13d982"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9s1.2-6.4 3.7-9z"></path></svg><span class="x02b530d">ترجم لـ</span><span class="xde9e895">Español · Spanish</span></span>
+    <div class="x35e3a43">
+      <div class="x428be04"><div class="xc976a68"><small class="x107f354"><i class="x22a576f"></i><span class="x02b530d">آية على الشاشة</span></small><b class="x3ca0419" dir="auto">John 3:16</b></div><span class="xa737f93"></span></div>
+      <div class="x13dda7d"><div class="x80be653"><div class="xa19ccd3" dir="auto">لأنه هكذا أحب ٱلله ٱلعالم حتى بذل ٱبنه ٱلوحيد، لكي لا يهلك كل من يؤمن به، بل تكون له ٱلحياة ٱلأبدية.</div><div class="xaa6abcc" dir="ltr">li'anah hakadha 'ahaba allah al'alam hataa badhal abnah alwahida, likay la yuhlik kulu man yumin bihi, bal takun lah alhayat al'abadiatu.</div><div class="x3e5ec33" dir="auto">Porque tanto amó Dios al mundo que dio a su único Hijo, para que todo el que cree en él no perezca, sino que tenga vida eterna.</div></div></div>
+    </div>
+    <div class="xe1cc53e">ماشي مع الشاشة: الشريحة أو الآية الجديدة بتيجي لوحدها.</div>
+  </div>
+  <div class="xb2929ee">
+    <button class="x15a0b83"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M4 5h9 M8.5 3v2 M6 5c.6 3.4 2.6 6 5.5 7.5 M11 5c-.8 3.8-3.2 6.7-6.5 8 M13 21l4-9 4 9 M14.5 18h5"></path></svg>على الشاشة</button>
+    <button class="x16259e3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M9 4.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5.5 10.5a6.5 6.5 0 0 0 13 0 M12 17v3.5 M8.5 20.5h7"></path></svg>مباشر</button>
+    <button class="x16259e3"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="x806793c"><path d="M12 3v12 M8 7l4-4 4 4 M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"></path></svg>شارك</button>
+  </div>
+  <div class="x433ed78"></div>
+</div></div><!--/mock-->
+          <figcaption><b>صفحة المتابعة</b><span>لأي حد في الكنيسة، مترجمة لـ ٢١ لغة.</span></figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
   <section id="listen">
     <div class="wrap">
       <div class="head">
-        <h2>كيف يسمع</h2>
-        <p>الكلام يتحول إلى نص، والبرنامج يبحث في النص عن الآيات والترانيم. تختار طريقة الاستماع من الإعدادات:</p>
+        <h2>بيسمع إزاي</h2>
+        <p>تختار من الإعدادات. Google مجاني، وSoniox بيسمع أحسن.</p>
       </div>
-      <div class="ways">
-        <div class="way">
-          <span class="tag">مجاني · الاختيار الافتراضي</span>
-          <h3>Google</h3>
-          <p>يحتاج إنترنت وGoogle Chrome على الجهاز، ويعمل Chrome مخفياً بدون نافذة.</p>
-        </div>
-        <div class="way">
-          <span class="tag">مجاني · بدون إنترنت</span>
-          <h3>على هذا الجهاز</h3>
-          <p>أدق من Google في تجاربنا، ولا يحتاج إنترنت أثناء الاستماع. يحتاج كارت شاشة NVIDIA ‏(٦ جيجا أو أكثر) أو Intel Arc، أو معالجاً سريعاً، ويُحمَّل حوالي ٧ جيجا أول مرة تختاره.</p>
-        </div>
-        <div class="way">
-          <span class="tag">مدفوع · بمفتاح الكنيسة</span>
-          <h3>Soniox</h3>
-          <p>حوالي ١٢ سنتاً في ساعة الاستماع. الأقل أخطاءً في تجاربنا على تسجيلات عظات حقيقية.</p>
-        </div>
-      </div>
+      <figure class="pic one">
+        <div class="frame"><!--mock:settings-speech--><div class="mk" data-w="620" data-h="298" style="width:620px;height:298px;background:rgb(13, 14, 16)" inert><div class="x07f96ff">
+              <button class="x7c32d1b"><span class="x06f6e6b"><svg viewBox="0 0 24 24" aria-hidden="true" class="xe453a40"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"></path></svg></span><span class="x70cecc6"><span class="x0492513"><b class="xe73a7e2">Google</b></span><span class="x73321f0">التعرف على الكلام بتاع Google. محتاج Google Chrome.</span><span class="x88d3b67"><span class="x0f73af0">مجاني</span><span class="x0f73af0">أونلاين</span></span></span><span class="xf0d0670"><svg viewBox="0 0 24 24" aria-hidden="true" class="xd082de7"><path d="m5 12 5 5L20 7"></path></svg></span></button>
+              <button class="x02c0a2e"><span class="x31bd103"><svg viewBox="0 0 24 24" aria-hidden="true" class="xeffb8a7"><rect x="5" y="5" width="14" height="14" rx="2"></rect><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"></path></svg></span><span class="x70cecc6"><span class="x0492513"><b class="xe73a7e2">على الكمبيوتر ده</b></span><span class="x73321f0">محتاج كارت NVIDIA ‏(6 GB) أو Intel Arc أو معالج سريع. تحميل 7 GB.</span><span class="x88d3b67"><span class="x0f73af0">مجاني</span><span class="x0f73af0">من غير نت</span></span></span><span class="x7832d2c"><svg viewBox="0 0 24 24" aria-hidden="true" class="x785193e"><path d="m5 12 5 5L20 7"></path></svg></span></button>
+              <button class="x02c0a2e"><span class="x31bd103"><svg viewBox="0 0 24 24" aria-hidden="true" class="xeffb8a7"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"></path></svg></span><span class="x70cecc6"><span class="x0492513"><b class="xe73a7e2">تلقائي</b></span><span class="x73321f0">الكمبيوتر ده: NVIDIA GeForce RTX 4070 (12 GB) ← النموذج على الكمبيوتر ده</span><span class="x88d3b67"><span class="x0f73af0">مجاني</span></span></span><span class="x7832d2c"><svg viewBox="0 0 24 24" aria-hidden="true" class="x785193e"><path d="m5 12 5 5L20 7"></path></svg></span></button>
+              <button class="x02c0a2e"><span class="x31bd103"><svg viewBox="0 0 24 24" aria-hidden="true" class="xeffb8a7"><path d="M2 12h2M6 8v8M10 5v14M14 9v6M18 7v10M22 12h-2"></path></svg></span><span class="x70cecc6"><span class="x0492513"><b class="xe73a7e2">Soniox</b><span class="x3a80925">بيسمع أحسن</span></span><span class="x73321f0">عربي وإنجليزي، وكمان مخلوطين.</span><span class="x88d3b67"><span class="x0f73af0">حوالي ١٢ سنت في الساعة</span><span class="x0f73af0">أونلاين</span></span></span><span class="x7832d2c"><svg viewBox="0 0 24 24" aria-hidden="true" class="x785193e"><path d="m5 12 5 5L20 7"></path></svg></span></button>
+            </div></div><!--/mock--></div>
+      </figure>
     </div>
   </section>
 
   <section id="download">
     <div class="wrap">
       <div class="head">
-        <h2>التحميل والتثبيت</h2>
-        <p>البرنامج كامل في ملف واحد: لا يحتاج تثبيت Python ولا أي شيء آخر.</p>
+        <h2>التحميل والتسطيب</h2>
       </div>
       <ol class="steps">
-        <li>حمّل البرنامج (الزر بالأسفل يحمّل الملف مباشرة، حوالي <span data-size="win">٢٥٠ ميجا</span>).</li>
-        <li>كليك يمين على الملف، واختر <bdi lang="en">Extract All</bdi>، وضع المجلد في مكان يبقى فيه (مثلاً <bdi lang="en">Documents</bdi>).</li>
-        <li>داخل المجلد، افتح <bdi lang="en">Arabic Church Assistant</bdi>. ولأيقونة على سطح المكتب وفي قائمة <bdi lang="en">Start</bdi>، افتح <code dir="ltr">Setup.bat</code> مرة واحدة.</li>
-        <li>إذا ظهرت رسالة «<bdi lang="en">Windows protected your PC</bdi>» فاضغط <bdi lang="en">More info</bdi> ثم <bdi lang="en">Run anyway</bdi> (البرنامج جديد وغير موقَّع). وعندما يسأل عن الشبكة اضغط <bdi lang="en">Allow</bdi>، من أجل الريموت وOBS.</li>
+        <li>نزّل البرنامج (حوالي <span data-size="win">٢٥٠ ميجا</span>).</li>
+        <li>كليك يمين على الملف ← <bdi lang="en">Extract All</bdi>.</li>
+        <li>افتح <bdi lang="en">Arabic Church Assistant</bdi> من جوه الفولدر. ولأيقونة على سطح المكتب: <code dir="ltr">Setup.bat</code> مرة واحدة.</li>
+        <li>لو ظهرت «<bdi lang="en">Windows protected your PC</bdi>»: <bdi lang="en">More info</bdi> ← <bdi lang="en">Run anyway</bdi>.</li>
       </ol>
 
       <div class="downloads">
         <a class="btn primary" data-dl="win" href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/latest">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          تحميل نسخة Windows
+          نزّل نسخة Windows
         </a>
         <a class="btn" data-dl="mac-arm" href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.11-mac">Mac بمعالج Apple</a>
         <a class="btn" data-dl="mac-intel" href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.11-mac">Mac بمعالج Intel</a>
-        <a class="btn" data-dl="offline" href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1">النسخة الكاملة بدون إنترنت</a>
+        <a class="btn" data-dl="offline" href="https://github.com/SamehFaragallah/arabic-church-assistant/releases/tag/v3.4.1">النسخة الكاملة من غير نت</a>
         <a class="btn" href="https://github.com/SamehFaragallah/arabic-church-assistant/releases">كل الإصدارات</a>
       </div>
 
       <ul class="need">
-        <li><b>ويندوز:</b> Windows 10 أو 11، وGoogle Chrome للاستماع عن طريق Google. كل شيء داخل المجلد، ولا يُثبَّت شيء على الجهاز.</li>
-        <li><b>ماك:</b> macOS 14 أو أحدث على معالج Apple، أو 13.4 أو أحدث على Mac بمعالج Intel. يسمع عن طريق Google أو خدمة مدفوعة.</li>
-        <li><b>بدون إنترنت:</b> النسخة الكاملة حوالي ٧ جيجا على أجزاء. حمّل كل الأجزاء وملف <code dir="ltr">…-Offline-Join.bat</code> في مجلد واحد، ثم افتح ملف <code dir="ltr">.bat</code>. تسمع على الجهاز من أول مرة.</li>
-        <li><b>اللغة:</b> أزرار البرنامج بالإنجليزية، والآيات والترانيم بالعربية والإنجليزية.</li>
+        <li><b>ويندوز:</b> Windows 10 أو 11، وGoogle Chrome للسمع عن طريق Google.</li>
+        <li><b>ماك:</b> macOS 14 أو أحدث (Apple)، أو 13.4 أو أحدث (Intel).</li>
+        <li><b>اللغة:</b> البرنامج بالعربي أو بالإنجليزي، وبيحدّث نفسه لوحده.</li>
       </ul>
     </div>
   </section>
@@ -248,11 +620,13 @@
 
 <footer>
   <div class="wrap">
-    <p class="made">صنعه <bdi lang="en">Sameh Welson Faragallah</bdi></p>
+    <p class="made">عمله <bdi lang="en">Sameh Welson Faragallah</bdi></p>
     <p>الكود وكل التفاصيل على <a href="https://github.com/SamehFaragallah/arabic-church-assistant">GitHub</a> · <a href="en/" hreflang="en" lang="en">English</a></p>
-    <p>الكتاب المقدس بالعربية: ترجمة فاندايك (ملكية عامة). بالإنجليزية: KJV وBSB وWEB وASV (ملكية عامة)، وNKJV وغيرها من API.Bible بشروطها. كلمات الترانيم من تسبحنا بإذنهم. الاستماع على الجهاز: Cohere Transcribe Arabic.</p>
+    <p>الكتاب المقدس بالعربي: ترجمة فاندايك (ملكية عامة). بالإنجليزي: KJV وBSB وWEB وASV (ملكية عامة)، وNKJV وغيرها من API.Bible بشروطها. كلام الترانيم من تسبحنا بإذنهم. السمع على الجهاز: Cohere Transcribe Arabic.</p>
   </div>
 </footer>
+<!-- tutorial.js is the app's public/welcome.js and tutorial.css its styles: copy them again when the tutorial changes -->
+<script src="tutorial.js" defer></script>
 <script src="site.js" defer></script>
 </body>
 </html>

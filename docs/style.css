@@ -101,7 +101,9 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; backgrou
 .btn svg { width: 20px; height: 20px; flex: none; }
 .fine { color: var(--hero-muted); font-size: 14.5px; margin-top: 14px; }
 
-.shot img { width: 100%; border-radius: 12px; box-shadow: var(--shot-shadow); }
+.shot { min-width: 0; }
+.shot > .mk, .shot > img { border-radius: 12px; box-shadow: var(--shot-shadow); }
+.shot > img { width: 100%; }
 .shot figcaption { color: var(--hero-muted); font-size: 14.5px; text-align: center; margin-top: 14px; }
 
 /* ---------------------------------------------------------------- sections */
@@ -144,10 +146,10 @@ section + section { border-top: 1px solid var(--line); }
 .media.phone img { max-width: min(330px, 100%); margin-inline: auto; border-radius: 30px; }
 .media figcaption { color: var(--muted); font-size: 14.5px; margin-top: 12px; text-align: center; }
 
-.more { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px 28px; margin-top: 44px; padding: 0; list-style: none; }
-.more li { padding-inline-start: 18px; position: relative; color: var(--muted); }
-.more li::before { content: ''; position: absolute; inset-inline-start: 0; top: .72em; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
-.more b { color: var(--text); font-weight: 600; }
+ul.more { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px 28px; margin-top: 44px; padding: 0; list-style: none; }
+ul.more li { padding-inline-start: 18px; position: relative; color: var(--muted); }
+ul.more li::before { content: ''; position: absolute; inset-inline-start: 0; top: .72em; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+ul.more b { color: var(--text); font-weight: 600; }
 
 .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 18px; }
 .way { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; gap: 10px; }
@@ -174,6 +176,22 @@ footer a { color: var(--hero-text); }
 footer .wrap { display: grid; gap: 12px; }
 footer .made { color: var(--hero-text); font-weight: 600; font-size: 16px; }
 
+/* pictures that explain, with one line each (8 Dec 2026, the user: "use more images instead of words to explain") */
+.pics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 32px 28px; }
+.pics.wide { grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
+.pic { margin: 0; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pic .frame { display: grid; place-items: center; min-height: 320px; padding: 24px; overflow: hidden; border-radius: var(--radius); background: var(--hero); box-shadow: inset 0 0 0 1px var(--hero-line); --mk-max-h: 440px; }
+.pic .frame > .mk { border-radius: 8px; }
+.pic.full .frame { min-height: 0; padding: 0; --mk-max-h: none; }
+.pic figcaption b { display: block; font-size: 18px; font-weight: 600; line-height: 1.4; }
+.pic figcaption span { display: block; margin-top: 2px; color: var(--muted); font-size: 15.5px; line-height: 1.55; }
+.phones { display: flex; flex-wrap: wrap; justify-content: center; gap: 36px 56px; }
+.pic.phone { width: min(300px, 100%); }
+.pic.phone > .mk { border-radius: 28px; box-shadow: var(--shot-shadow); }
+.pic.one { max-width: 760px; margin-inline: auto; }
+.pic.one .frame { --mk-max-h: none; }
+.also { margin-top: 36px; color: var(--muted); text-align: center; }
+
 @media (max-width: 860px) {
   section { padding-block: 56px; }
   .split, .split.phone { grid-template-columns: 1fr; gap: 32px; }
@@ -185,5 +203,6 @@ footer .made { color: var(--hero-text); font-weight: 600; font-size: 16px; }
   body { font-size: 16.5px; }
   .cta .btn, .downloads .btn { width: 100%; }
   .brand span { font-size: 16px; }
+  .pic .frame { min-height: 0; padding: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
