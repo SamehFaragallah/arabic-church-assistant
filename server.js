@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.23';
+const VERSION = '3.4.24';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -467,7 +467,7 @@ function recordScreen(why) {
   else if (s.type === 'message') history('message', { title: s.title, text: s.text, why });
   else if (s.type === 'video') history('video', { id: s.video.id, title: s.video.title, why });
   else if (s.type === 'image') history('image', { name: s.image.name, why });
-  else if (s.type === 'lyrics') history('song', { id: s.song.id, title: s.song.title, why });
+  else if (s.type === 'lyrics') history('song', { id: s.song.id, title: s.song.title, slide: s.song.slide, total: s.song.total, why });   // (the slide: the History tab's runs of slides)
   else if (s.type === 'link') history('link', { kind: s.link.kind, why });
   else history('clear', { why });
   logLine('screen', (s.type === 'show' ? s.labelEn || s.label : s.type === 'message' ? 'message: ' + (s.title || String(s.text || '').slice(0, 40))

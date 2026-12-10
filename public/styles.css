@@ -470,7 +470,7 @@ html[data-ui="ar"] .img-group h3 { letter-spacing: 0; }
 .history-head { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
 .history-head select { min-width: 220px; }
 .history-body { flex: 1; overflow-y: auto; padding: 4px 12px 12px; }
-.hist-row { display: grid; grid-template-columns: 70px minmax(0, auto) minmax(0, 1fr); gap: 10px; align-items: baseline; width: 100%; text-align: start; background: none; border: 0;
+.hist-row { display: grid; grid-template-columns: 86px minmax(0, auto) minmax(0, 1fr); gap: 10px; align-items: baseline; width: 100%; text-align: start; background: none; border: 0;
             border-bottom: 1px solid var(--line); padding: 6px 4px; cursor: pointer; color: var(--text); }
 .hist-row:hover { background: var(--gold-soft); }
 .hist-row:disabled { opacity: .6; cursor: default; }
@@ -837,3 +837,54 @@ body.holding .live-pill::after { content: 'Hold'; margin-left: 4px; padding: 0 5
 .wc-key { display: flex; align-items: center; gap: 8px; }
 .wc-key > span:first-child { flex: 1; height: 32px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--bg); display: flex; align-items: center; font-size: 13px; letter-spacing: .2em; color: var(--soft); }
 .wc-key .wm-btn { height: 32px; }
+
+/* ---- 8 Dec 2026: forgiving search, the next-up preview, casting, the viewer's own part, History's once-each list ---- */
+/* the top search: where in a song its words were found, and the second button (This slide) */
+.gs-note { font-size: 11px; color: #8fd3c4; }
+.gs-row .btn-ghost { flex: none; }
+/* the Lyrics view: the slide a search found the words in */
+.ly-slide.found { border-color: #5fb3a1; box-shadow: inset 3px 0 0 #5fb3a1; }
+/* the Bible tab: a reference typed, and the verse it opened at */
+.pick-go { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin-bottom: 12px; padding: 9px 12px; text-align: start; cursor: pointer;
+  background: var(--gold-soft); border: 1px solid var(--gold-line); border-radius: var(--r); color: var(--text); }
+.pick-go:hover, .pick-go:focus-visible { border-color: var(--gold); }
+.pick-go b { font: 600 17px/1.5 var(--ar); color: var(--gold); }
+.pick-go small { font-size: 12px; color: var(--soft); }
+.pick-verse.found { border-color: var(--gold); box-shadow: inset -3px 0 0 var(--gold); }
+.pick-verse:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* the pop-up card: the video it chose */
+.peek-vid { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 10px; padding: 6px; text-align: start; cursor: pointer;
+  background: #121316; border: 1px solid var(--line-2); border-radius: var(--r); color: var(--text); }
+.peek-vid:hover:not(:disabled) { border-color: var(--gold-line); }
+.peek-vid:disabled { cursor: default; color: var(--muted); }
+.pv-th { position: relative; flex: none; display: grid; place-items: center; width: 96px; height: 54px; border-radius: 3px; overflow: hidden; background: #0f1012; }
+.pv-th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pv-th img[hidden] { display: none; }
+.pv-th svg { position: relative; width: 22px; height: 22px; fill: #fff; stroke: none; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .8)); }
+.peek-vid:disabled .pv-th svg { display: none; }
+.pv-t { flex: 1; min-width: 0; font: 500 13px/1.45 var(--uiar); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* the next-up preview, above Put a message on screen: its title above it, the picture the whole width of the panel */
+.next-block { gap: 6px; }
+.next-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.next-k { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+.next-what { flex: 1; min-width: 0; font: 600 13.5px/1.45 var(--uiar); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-head .btn { flex: none; }
+.next-card { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 10px; background: #0f1012; }
+.next-card[hidden] { display: none; }
+.next-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
+.next-card span { position: relative; font: 600 14px/1.4 var(--uiar); text-shadow: 0 1px 3px #000; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.next-plan { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+/* Display links: casting */
+.cast-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cast-row > .ic { flex: none; width: 22px; height: 22px; color: var(--gold); }
+.cr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cr-text b { font-size: 13px; font-weight: 600; }
+.cr-text small { font-size: 12px; color: var(--muted); }
+.cast-row .btn { flex: none; }
+#viewerBox .viewer-link { margin-top: 2px; padding-top: 0; border-top: 0; }
+.img-tile.link.cast .th svg { width: 54px; height: 54px; border-radius: 0; color: var(--gold); }
+/* History: the once-each list, and the full order folded under it */
+.hist-hint { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.hist-all { margin-top: 14px; border-top: 1px solid var(--line); }
+.hist-all summary { padding: 10px 0; color: var(--soft); font-weight: 600; cursor: pointer; }
+html[data-ui="ar"] .next-k { letter-spacing: 0; }

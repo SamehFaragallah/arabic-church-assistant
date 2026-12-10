@@ -625,6 +625,36 @@ if (fs.existsSync(lyPath)) {
   })());
 } else console.log('(skipping song-line tests: data/lyrics.json not present)');
 
+// ---- the forgiving search of the search boxes (8 Dec 2026): letters mixed up, words in another order, spoken forms
+eq('spoken: «محلى» is «ما أحلى»', VE.spoken(['محلي', 'الاخوه']), ['ما', 'احلي', 'الاخوه']);
+eq('spoken: other words as they are', VE.spoken(['محلات', 'محل']), ['محلات', 'محل']);
+eq('levMax: one letter', VE.levMax('حمدن', 'حمد', 1), 1);
+eq('levMax: two letters swapped', VE.levMax('هعدي', 'هدعي', 1), 1);
+eq('levMax: too far', VE.levMax('سلام', 'كلام', 0), -1);
+pendingTests.push((async () => {
+  const slides = [
+    'اضاءت علينا انوار حبك لينا يا ابانا شكرا ليك حبتنا فى ابنك يسوع',
+    'يا ابانا شكرا ليك حبتنا فى ابنك يسوع يا ابانا حمدا ليك اقبل حبنا فى يسوع',
+    'أنا حضني فاتحة يا إبنى ليك وفى قلبى حب وشوق إليك',
+    'مديون للحب أنا مديون لك',
+    'ما أحلى الإخوة متجمعين بيهللوا تعال الأمين',
+    'الرب راعي فلا يعوزني شيء في مراع خضر يربضني',
+  ];
+  const fi = new VE.FuzzyQuoteIndex();
+  await fi.buildFrom(slides.map((t, i) => [i, 0, 0, t]), 100);
+  const top = q => { const r = fi.search(q, { limit: 3 }); return r.length ? r[0].id[0] : -1; };
+  eq('search: «يا ابانا حمدن ليك حبتا في» (the user, 8 Dec) finds the slide with «يا ابانا حمدا ليك اقبل حبنا»', top('يا ابانا حمدن ليك حبتا في'), 1);
+  eq('search: «ذ» for «ز»', top('الرب راعي فلا يعوذني'), 5);
+  eq('search: «ص» for «س», «ك» for «ق»', top('مسيون للحب انا مديون لق'), 3);
+  eq('search: words in another order', top('شيء يعوزني فلا الرب'), 5);
+  eq('search: «محلى» for «ما أحلى»', top('محلى الاخوه متجمعين'), 4);
+  eq('search: nothing like it', fi.search('كمبيوتر طابعة شاشة', {}).length, 0);
+  const sl = new VE.SongLines(fi, ['اضاءت علينا', 'اضاءت علينا 2', 'حضني', 'مديون', 'ما أحلى الإخوة', 'الرب راعي']);
+  const named = h => { const r = sl.named(VE.normalize(h).split(' '), true); return r ? r.song : -1; };
+  eq('hymn named «محلى الإخوة متجمعين» (8 Dec): «ما أحلى الإخوة»', named('محلى الإخوة متجمعين'), 4);
+  eq('hymn named «يا أبانا حمدًا ليك», a line inside the song (8 Dec)', named('يا أبانا حمدًا ليك'), 1);
+})());
+
 function done() {
   if (pendingTests.length) { const p = pendingTests.splice(0); return Promise.all(p).then(done); }
   console.log(`\n${pass} passed, ${fail} failed`);

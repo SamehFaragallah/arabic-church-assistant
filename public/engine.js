@@ -811,6 +811,17 @@
   const STOP_LIMIT = 60;  // 3-word sequences found in more verses than this are ignored (too common)
   // "و" / "ف" before "ال" come and go when people quote ("والرب راعي…" for «الرب راعي…»), so they don't count
   function qtokens(text) { return normalize(text).split(' ').filter(w => w && !/^\d+$/.test(w)).map(w => w.replace(/^[وف](?=ال..)/, '')); }
+  // Spoken (Egyptian) forms of written words, for the search boxes and hymn names (8 Dec 2026: «ترنيمة محلى الإخوة
+  // متجمعين» found no song, the title being «ما أحلى الإخوة»): «محلى», «محلاها», «ماحلى» … are «ما أحلى», «ما أحلاها» …
+  // (normalized words in, normalized words out)
+  function spoken(words) {
+    const out = [];
+    for (const w of words) {
+      const m = /^م(?:ا)?حل(ي|ا|اه|اها|اك|اكي|اكم|اهم)$/.exec(w);
+      if (m) out.push('ما', 'احل' + m[1]); else out.push(w);
+    }
+    return out;
+  }
 
   // English: old wording -> modern, plus light word-ending normalization, so that
   // "believeth" / "believes" / "believe" and "hath" / "has" count as the same word.
@@ -1161,6 +1172,68 @@
       });
     }
     idf(t) { const p = this.post.get(t); return p ? Math.log(this.N / p.length) : Math.log(this.N); }
+    // A forgiving search for the search boxes (8 Dec 2026, the user: «more lenient searching: «ص» and «س», «ك» and «ق», «ز»
+    // and «ذ», «ط» and «ت»… word inversion or words in different order», and «يا ابانا حمدن ليك حبتا في» that found nothing
+    // for the slide «يا ابانا حمدا ليك اقبل حبنا فى يسوع»). The words typed, made soft (those letters as one, the hamzas, ة ه,
+    // ى ي, the vowels inside a word), each against every word of the index, a letter or two different by its length, the
+    // last one also as the start of a word (still being typed). An item needs most of them, in any order. It ranks by how
+    // many it has, then how many follow each other as typed, then how closely they are spelt. Spoken forms count as
+    // written ones («محلى» for «ما أحلى»).
+    // o: { limit, need (words an item must have), needRatio (0.6: of the words, past allUpTo), allUpTo (2: every word up to
+    //      that many), typing (false: the last word is not half typed) }
+    // -> [{ id: [a, b, c], at, matched, of, sim (0 to 1), order (0 to 1) }] best first
+    search(text, o) {
+      o = o || {};
+      if (!this.ready) return [];
+      const q = spoken(this.tokenize(text || '')).map(soft).filter(t => t.length >= 2);
+      if (!q.length) return [];
+      if (!this.vocab) this.vocab = [...this.post.keys()];
+      const n = q.length, found = new Map();
+      q.forEach((t, ti) => {
+        const last = ti === n - 1 && o.typing !== false, max = t.length >= 7 ? 2 : t.length >= 3 ? 1 : 0, best = new Map();
+        for (const w of this.vocab) {
+          let sim = 0;
+          if (w === t) sim = 1;
+          else if (max && Math.abs(w.length - t.length) <= max) { const d = levMax(t, w, max); if (d > 0) sim = 1 - d / Math.max(t.length, w.length); }
+          if (!sim && last && t.length >= 3 && w.length > t.length && w.startsWith(t)) sim = 0.8;
+          if (sim < 0.6) continue;
+          for (const id of this.post.get(w)) if (!(best.get(id) >= sim)) best.set(id, sim);
+        }
+        for (const [id, sim] of best) {
+          let f = found.get(id);
+          if (!f) { f = { m: 0, s: 0, each: new Float32Array(n) }; found.set(id, f); }
+          f.m++; f.s += sim; f.each[ti] = sim;
+        }
+      });
+      const need = o.need != null ? Math.min(n, o.need) : n <= (o.allUpTo || 2) ? n : Math.ceil(n * (o.needRatio || 0.6));
+      let out = [];
+      for (const [at, f] of found) if (f.m >= need) out.push({ at, id: this.ids[at], matched: f.m, of: n, sim: f.s / n, each: f.each });
+      out.sort((a, b) => b.matched - a.matched || b.sim - a.sim);
+      out = out.slice(0, o.pool || 2000);
+      for (const r of out) r.order = this._inOrder(q, r);
+      out.sort((a, b) => b.matched - a.matched || (b.order + b.sim) - (a.order + a.sim) || this.toks[a.at].length - this.toks[b.at].length);
+      return out.slice(0, o.limit || 50).map(r => { delete r.each; return r; });
+    }
+    // of the words typed, how many follow the one before them in the item as typed: right after it 1, a word or two later ½.
+    // Each word may be in the item more than once (or look like several of its words: «حبتا» like «حبك» and «حبنا»): the
+    // places that make the best run are taken.
+    _inOrder(q, r) {
+      if (q.length < 2) return 1;
+      const toks = this.toks[r.at].filter(t => t.length >= 2);
+      const near = (t, w) => w === t || (t.length >= 3 && levMax(t, w, t.length >= 7 ? 2 : 1) >= 0) || (t.length >= 3 && w.length > t.length && w.startsWith(t));
+      let prev = null;                          // place in the item -> the best run ending there
+      for (let i = 0; i < q.length; i++) {
+        const cur = new Map(), carry = prev ? Math.max(...prev.values()) : 0;
+        if (r.each[i]) toks.forEach((w, p) => {
+          if (!near(q[i], w)) return;
+          let s = carry;
+          if (prev) for (const [pp, sc] of prev) { const g = p - pp, b = g === 1 ? 1 : g > 1 && g <= 3 ? 0.5 : 0; if (sc + b > s) s = sc + b; }
+          cur.set(p, s);
+        });
+        prev = cur.size ? cur : new Map([[-9, carry]]);       // (a word not there: the run goes on without it)
+      }
+      return Math.max(...prev.values()) / (q.length - 1);
+    }
     // words: qtokens of what was just said. Returns the best verse or null.
     // o: { minWords, minFresh, minScore } in place of the index's own (the song lines ask with less: SongLines)
     query(words, newFrom, prefer, o) {
@@ -1781,6 +1854,24 @@
       if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
     }
     return edits + (a.length - i) + (b.length - j) <= 1;
+  }
+  // the edits between a and b (two letters swapped count as one), or -1 when more than max (the search boxes: «هعدي» for
+  // «هاعدي»; moved here from the console's song search on 8 Dec 2026)
+  function levMax(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return -1;
+    let pp = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let low = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (pp && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
+        if (cur[j] < low) low = cur[j];
+      }
+      if (low > max) return -1;
+      pp = prev; prev = cur;
+    }
+    return prev[b.length] <= max ? prev[b.length] : -1;
   }
   function tokEq(a, b) {
     if (a === b) return true;
@@ -2424,7 +2515,7 @@
     // order when it was announced or called «ترنيمة» (strong), four as for a line sung otherwise («موقع تسبيح. طب أجيب لك
     // حاجة…» is talk). -> { song, slide, how: 'title' | 'line' } or null
     named(words, strong) {
-      let w = (words || []).map(x => normalize(x)).filter(Boolean);
+      let w = spoken((words || []).map(x => normalize(x)).filter(Boolean));       // («محلى الإخوة» is «ما أحلى الإخوة»)
       while (w.length && /^(ا+|ا+م+|ام+|اه+|اها|ه+م+|يعني)$/.test(w[0])) w = w.slice(1);     // («آآ تكفيني نعمتك»)
       w = w.slice(0, 10);
       const s = w.map(soft);
@@ -2452,6 +2543,13 @@
       // … or its words run together, or split, another way, a letter or two heard differently (5 Dec: «يا محبوب ما تخافش»
       // for «يا محبوب ماتخاف شي», «تسبيح للرب هيعلى» for «تسبيح للرب يعلا»; the Lyrics search found them, the card did not)
       if (strong) { const j = this._joined(w); if (j != null) return { song: j, slide: 0, how: 'title', near: true }; }
+      // … or a line from inside the song, every word of it in its order, in one song only (8 Dec 2026: «ترنيمة يا أبانا حمدًا
+      // ليك», the 4th line of «أضاءت علينا», found nothing: its common words weighed too little for the line match above)
+      if (strong && w.length >= 3 && w.join('').length >= 10 && this.index.search) {
+        const r = this.index.search(w.join(' '), { need: w.length, limit: 12, typing: false }), top = r[0];
+        const whole = x => x && x.matched === x.of && x.order >= 0.99 && x.sim >= 0.85;
+        if (whole(top) && !r.some(x => x.id[0] !== top.id[0] && whole(x))) return { song: top.id[0], slide: top.id[1], how: 'line', near: true };
+      }
       return null;
     }
     // The title whose letters are what was said, run together: its first word the same, then at most one letter in six
@@ -3831,8 +3929,8 @@
   }
 
   return {
-    normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens,
+    normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens, spoken, levMax,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.23',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.24',
   };
 });

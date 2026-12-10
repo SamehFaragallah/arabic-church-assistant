@@ -903,6 +903,18 @@
     for (const [b, c, v, t] of plainVerses) {
       if (words.every(w => t.includes(w))) { out.push({ book: b, chapter: c, verse: v, lang: 'ar' }); if (out.length >= 40) break; }
     }
+    // then the verses with the words spelt a little otherwise («ص» for «س», «ق» for «ك» …), or in another order (8 Dec 2026)
+    if (out.length < 40 && fuzzyIdx && fuzzyIdx.search) {
+      const have = new Set(out.map(r => r.book + ':' + r.chapter + ':' + r.verse));
+      // (every word up to four, else four in five; and some of them in the order typed: a few common words scattered over a
+      // verse are not it, «يا ابانا حمدن ليك» brought up Philemon 1:19)
+      for (const r of fuzzyIdx.search(q, { limit: 40, allUpTo: 4, needRatio: 0.8 })) {
+        const [b, c, v] = r.id;
+        if (have.has(b + ':' + c + ':' + v) || (r.of > 2 && r.order < 0.3)) continue;
+        out.push({ book: b, chapter: c, verse: v, lang: 'ar', fuzzy: true });
+        if (out.length >= 40) break;
+      }
+    }
     if (!out.length && fuzzyIdx) {                     // nothing word for word: the closest verse
       const q2 = fuzzyIdx.query(VE.qtokens(q));
       if (q2) out.push({ book: q2.book, chapter: q2.chapter, verse: q2.verse, lang: 'ar', fuzzy: true });
@@ -953,6 +965,16 @@
     const note = $('#pickerBody .picker-note');
     if (note) note.textContent = picker.anchor ? `Shift+click another verse to show ${picker.anchor} to it.` : 'Click a verse to show it. Shift+click a second verse for a passage.';
   }
+  // a reference typed in the Bible tab: its chapter, with the verse marked, scrolled to and ready (Enter or a click shows it)
+  function pickerFind(ref) {
+    $('#pickerFilter').value = '';
+    pickerGo(ref.book, ref.chapter);
+    const row = ref.verse != null && $(`#pickerBody .pick-verse[data-v="${ref.verse}"]`);
+    if (!row) return;
+    row.classList.add('found');
+    row.scrollIntoView({ block: 'center' });
+    row.focus();
+  }
   function pickerGo(book, chapter) {
     picker.book = book;
     picker.chapter = chapter || (book && bible.chapterCount(book) === 1 ? 1 : null);
@@ -973,10 +995,23 @@
     crumb('📖 الكتاب المقدس', picker.book ? () => pickerGo(null) : null);
     if (picker.book) crumb(`${B[picker.book - 1].ar} · ${B[picker.book - 1].en}`, picker.chapter && bible.chapterCount(picker.book) > 1 ? () => pickerGo(picker.book) : null);
     if (picker.chapter && bible.chapterCount(picker.book) > 1) crumb((picker.book === 19 ? 'مزمور ' : 'أصحاح ') + VE.toArabicDigits(picker.chapter), null);
-    $('#pickerFilter').hidden = !!picker.book;
     body.innerHTML = '';
     if (!picker.book) {
-      const f = VE.normalize($('#pickerFilter').value || '');
+      const raw = $('#pickerFilter').value || '';
+      // a reference typed (8 Dec 2026, the user: «Bible tab search should be able to find chapter and verse. John 3:16 or
+      // John 3 or يوحنا 3:16»): it comes first, and Enter goes there; the books are filtered by its name alone
+      const p = /\d|[٠-٩]/.test(raw) ? VE.parseQuery(raw, bible) : null;
+      const ref = p && bible.valid(p.book, p.chapter, p.verse == null ? 1 : p.verse) ? p : null;
+      if (ref) {
+        const go = document.createElement('button');
+        go.type = 'button'; go.className = 'pick-go';
+        go.innerHTML = '<b dir="rtl"></b><small></small>';
+        go.querySelector('b').textContent = VE.refLabel(ref);
+        go.querySelector('small').textContent = VE.refLabel(ref, { lang: 'en' }) + ' · ' + (ref.verse != null ? 'Enter opens it, the verse ready to show' : 'Enter opens the chapter');
+        go.onclick = () => pickerFind(ref);
+        body.appendChild(go);
+      }
+      const f = VE.normalize(raw).replace(/(\s*\d+)+(\s+الي)?(\s*\d+)*$/, '').trim();
       let shown = 0, only = null;
       for (const [title, from, to] of [['العهد القديم · Old Testament', 1, 39], ['العهد الجديد · New Testament', 40, 66]]) {
         const list = B.slice(from - 1, to).filter(b => !f || VE.normalize(b.ar).includes(f) || VE.normalize(b.en).includes(f));
@@ -995,8 +1030,8 @@
         }
         body.appendChild(grid);
       }
-      if (!shown) body.innerHTML = '<p class="empty">No book by that name.</p>';
-      $('#pickerFilter').onkeydown = e => { if (e.key === 'Enter' && shown === 1) pickerGo(only); };
+      if (!shown && !ref) body.innerHTML = '<p class="empty">No book by that name.</p>';
+      $('#pickerFilter').onkeydown = e => { if (e.key !== 'Enter') return; if (ref) pickerFind(ref); else if (shown === 1) pickerGo(only); };
       return;
     }
     if (!picker.chapter) {
@@ -1074,6 +1109,7 @@
     return { items, bad };
   }
   function renderPlan() {
+    scheduleNext();                                   // (the next in the plan, under the next-up preview)
     const box = $('#planList');
     $('#planCount').textContent = plan.items.length ? String(plan.items.length) : '';
     box.innerHTML = '';
@@ -1129,10 +1165,48 @@
     'reading-stopped': 'by itself: the reading stopped, back one verse', 'chapter-opening': 'by itself: chapter announced, opening words heard',
     card: 'operator: a card', picker: 'operator: Bible tab', search: 'operator: search', plan: 'operator: plan', phone: 'phone remote', arrows: 'operator: next / previous',
     newest: 'operator: Enter', transcript: 'operator: transcript', history: 'operator: history', operator: 'operator', back: 'Back', 'video-ended': 'the video ended', console: 'operator', 'auto-video': 'by itself: its title was said' };
+  // one thing that went up, as a row of the History tab: when, what, how; a click puts it back on the screen (a song from
+  // its first slide, as PowerPoint does). n: how many times it went up; inOrder: a row of the full order (a song's run of
+  // slides)
+  function histRow(x, n, inOrder) {
+    const b = document.createElement('button');
+    b.className = 'hist-row';
+    b.innerHTML = '<span class="ht"></span><b dir="auto"></b><small dir="auto"></small>';
+    b.querySelector('.ht').textContent = new Date(x.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    const set = (main, sub) => { b.querySelector('b').textContent = main || ''; b.querySelector('small').textContent = sub + (n > 1 ? ` · ${n} times` : ''); };
+    const why = WHY[x.why] ? ' · ' + WHY[x.why] : '';
+    b.title = 'Put it back on the screen';
+    if (x.type === 'shown') { set(x.label, (x.labelEn || '') + why); b.onclick = () => x.ref && show(x.ref, 'history'); }
+    else if (x.type === 'clear') { set('— screen cleared', WHY[x.why] || ''); b.disabled = true; b.title = ''; }
+    else if (x.type === 'video') { set(x.title, 'Hymn' + why); b.onclick = () => playVideo({ id: x.id, title: x.title }); }
+    else if (x.type === 'song') {
+      const sl = inOrder && x.slides ? x.slides.filter(v => v != null) : [];
+      set(x.title, 'Song' + (sl.length > 1 ? ` · slides ${Math.min(...sl) + 1} to ${Math.max(...sl) + 1}` : sl.length ? ` · slide ${sl[0] + 1}` : '') + why);
+      b.title = 'Put it back on the screen, from its first slide';
+      b.onclick = () => { const s = lyrics && lyrics.byId.get(x.id); if (s) showSlide(Object.assign({}, s, { slides: songSlides(s) }), 0, 'history'); };
+    } else if (x.type === 'link') { set(LINK_NAMES[x.kind] || x.kind || '', 'QR code on the screen'); b.onclick = () => showLink(x.kind); }
+    else if (x.type === 'image') { set(x.name, 'Picture' + why); b.title = 'Put it back on the screen, whole'; b.onclick = () => x.name && sendImage(x.name, { zoom: 1, x: 0.5, y: 0.5 }); }
+    else { set('Message: ' + (x.title || ''), (x.text || '').slice(0, 80)); b.onclick = () => api.post('/api/message', { title: x.title, text: x.text }).catch(lost); }
+    return b;
+  }
+  // the History tab open on today: kept up to date as things go up (where it was scrolled to, and the full order folded or not)
+  let histTimer = null, histToday = '';
+  function historyLive() {
+    if (view !== 'history' || $('#historyDay').value !== histToday) return;
+    clearTimeout(histTimer);
+    histTimer = setTimeout(async () => {
+      const body = $('#historyBody'), top = body.scrollTop, open = !!(body.querySelector('.hist-all') || {}).open;
+      await loadHistory();
+      const all = body.querySelector('.hist-all');
+      if (all) all.open = open;
+      body.scrollTop = top;
+    }, 700);
+  }
   async function loadHistory(day) {
     const sel = $('#historyDay'), body = $('#historyBody');
     try {
       const h = await api.get('/api/history');
+      histToday = h.today;
       const days = h.days.length ? h.days : [{ day: h.today, shown: 0, heard: 0 }];
       if (!h.days.some(d => d.day === h.today)) days.unshift({ day: h.today, shown: 0, heard: 0 });
       const want = day || sel.value || h.today;
@@ -1148,48 +1222,31 @@
       body.innerHTML = '';
       const rows = r.rows || [];
       const shown = rows.filter(x => x.type === 'shown' || x.type === 'video' || x.type === 'message' || x.type === 'clear' || x.type === 'image' || x.type === 'song' || x.type === 'link');
-      const h3 = document.createElement('h3'); h3.className = 'picker-group'; h3.textContent = `On screen (${shown.length})`; body.appendChild(h3);
-      if (!shown.length) body.insertAdjacentHTML('beforeend', '<p class="empty">Nothing was put on screen yet.</p>');
+      // Everything that went up, once each, newest first, to put back with a click (the user, 8 Dec 2026: «history tab should
+      // show a full list of songs and things the user pressed on, in case they want to go back to it during this session»)
+      const keyOf = x => x.type === 'shown' ? 'v:' + (x.ref ? `${x.ref.book}:${x.ref.chapter}:${x.ref.verse}-${x.ref.verseEnd || x.ref.verse}` : x.label)
+        : x.type === 'song' ? 's:' + x.id : x.type === 'video' ? 'y:' + x.id : x.type === 'image' ? 'i:' + x.name : x.type === 'link' ? 'l:' + x.kind
+        : x.type === 'message' ? 'm:' + (x.title || '') + '|' + (x.text || '') : '';
+      const once = new Map();
+      for (const x of shown) { const k = keyOf(x); if (!k) continue; const o = once.get(k); if (o) { o.n++; o.last = x; } else once.set(k, { last: x, n: 1 }); }
+      const items = [...once.values()].sort((a, b) => b.last.t - a.last.t);
+      const h3 = document.createElement('h3'); h3.className = 'picker-group'; h3.textContent = `Went on the screen (${items.length})`; body.appendChild(h3);
+      if (!items.length) body.insertAdjacentHTML('beforeend', '<p class="empty">Nothing was put on screen yet.</p>');
+      else body.insertAdjacentHTML('beforeend', '<p class="hist-hint">The newest first, each once. Click one to put it back on the screen.</p>');
+      for (const it of items) body.appendChild(histRow(it.last, it.n));
+      // and all of it in its order (a song once for each run of its slides), folded
+      const runs = [];
       for (const x of shown) {
-        const b = document.createElement('button');
-        b.className = 'hist-row';
-        b.innerHTML = '<span class="ht"></span><b dir="auto"></b><small dir="auto"></small>';
-        b.querySelector('.ht').textContent = new Date(x.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-        if (x.type === 'shown') {
-          b.querySelector('b').textContent = x.label || '';
-          b.querySelector('small').textContent = (x.labelEn || '') + (WHY[x.why] ? ' · ' + WHY[x.why] : '');
-          b.title = 'Show it again';
-          b.onclick = () => x.ref && show(x.ref, 'history');
-        } else if (x.type === 'clear') {
-          b.querySelector('b').textContent = '— screen cleared';
-          b.querySelector('small').textContent = WHY[x.why] || '';
-          b.disabled = true;
-        } else if (x.type === 'video') {
-          b.querySelector('b').textContent = x.title || '';
-          b.querySelector('small').textContent = 'Hymn' + (WHY[x.why] ? ' · ' + WHY[x.why] : '');          // (by itself: its title was said / operator)
-          b.onclick = () => playVideo({ id: x.id, title: x.title });
-        } else if (x.type === 'song') {
-          b.querySelector('b').textContent = x.title || '';
-          b.querySelector('small').textContent = 'Song' + (WHY[x.why] ? ' · ' + WHY[x.why] : '');
-          b.title = 'Open it in Lyrics';
-          b.onclick = () => { const s = lyrics && lyrics.byId.get(x.id); if (s) { selectView('lyrics'); chooseSong(s); } };
-        } else if (x.type === 'link') {
-          b.querySelector('b').textContent = LINK_NAMES[x.kind] || x.kind || '';
-          b.querySelector('small').textContent = 'QR code on the screen';
-          b.title = 'Show it again';
-          b.onclick = () => showLink(x.kind);
-        } else if (x.type === 'image') {
-          b.querySelector('b').textContent = x.name || '';
-          b.querySelector('small').textContent = 'Picture' + (WHY[x.why] ? ' · ' + WHY[x.why] : '');
-          b.title = 'Show it again, whole';
-          b.onclick = () => x.name && sendImage(x.name, { zoom: 1, x: 0.5, y: 0.5 });
-        } else {
-          b.querySelector('b').textContent = 'Message: ' + (x.title || '');
-          b.querySelector('small').textContent = (x.text || '').slice(0, 80);
-          b.onclick = () => api.post('/api/message', { title: x.title, text: x.text }).catch(lost);
-        }
-        body.appendChild(b);
+        const r = runs[runs.length - 1];
+        if (x.type === 'song' && r && r.type === 'song' && r.id === x.id) { r.slides.push(x.slide); continue; }
+        runs.push(x.type === 'song' ? Object.assign({}, x, { slides: [x.slide] }) : x);
       }
+      const all = document.createElement('details');
+      all.className = 'hist-all';
+      all.innerHTML = '<summary></summary>';
+      all.querySelector('summary').textContent = `In the order it went up (${runs.length})`;
+      for (const x of runs) all.appendChild(histRow(x, 1, true));
+      if (runs.length) body.appendChild(all);
       const heard = rows.filter(x => x.type === 'heard');
       const h4 = document.createElement('h3'); h4.className = 'picker-group'; h4.textContent = `Transcript (${heard.length} sentences)`; body.appendChild(h4);
       const pre = document.createElement('div');
@@ -1212,8 +1269,78 @@
   function toPreview(msg) {
     const f = $('#preview');
     try { if (f && f.contentWindow) f.contentWindow.postMessage(msg, location.origin); } catch { /* not loaded yet */ }
+    if (msg.vfSettings) toNext(msg);                 // (the next-up preview draws with the same settings)
+  }
+
+  // ---------------------------------------------------------------- what comes next (8 Dec 2026, the user: «Above "Put a
+  // message on screen" I want a second preview that shows what comes next if there is a bible verse, plan, or slide, or
+  // anything that has a next»): the song's next slide, or the verse after the one up (what → and Next do), drawn as the
+  // display would draw it, with the next in the plan (N) under it; when nothing up has a next, the plan's next is the
+  // picture. Its button does what → (or N) would.
+  let nextSeq = 0, nextTimer = null, nextState = null;
+  function toNext(msg) {
+    const f = $('#nextPreview');
+    try { if (f && f.contentWindow) f.contentWindow.postMessage(msg, location.origin); } catch { /* not loaded yet */ }
+  }
+  function fitNext() { const w = $('#nextWrap').clientWidth; if (w) $('#nextPreview').style.transform = `scale(${w / 1920})`; }
+  function scheduleNext() { clearTimeout(nextTimer); nextTimer = setTimeout(() => updateNext().catch(() => {}), 120); }
+  // a verse's screen, as the console sends it to the display (putOnScreen), to look at only
+  async function verseState(r) {
+    const forceEnglish = r.lang === 'en' && settings.englishForEnglish !== false, wantEnglish = settings.showEnglish || forceEnglish;
+    const en = wantEnglish ? await englishFor(r, true) : (bibleEn ? { verses: rangeText(r, bibleEn), version: bibleEnVersion.toUpperCase() } : null);
+    return { type: 'show', ref: r, label: VE.refLabel(r), labelEn: VE.refLabel(r, { lang: 'en' }), verses: rangeText(r), en: en ? en.verses : null,
+      enVersion: en ? en.version : '', forceEnglish };
+  }
+  // a reference in both languages, the app's own first (so the line reads the app's way)
+  const both = (ar, en) => (document.documentElement.dataset.ui === 'ar' ? ar + ' · ' + en : en + ' · ' + ar);
+  async function updateNext() {
+    const seq = ++nextSeq, s = lastScreenState;
+    let state = null, card = null, what = '', key = 'Next (→)', act = null;
+    if (s && s.type === 'lyrics' && lyrics && lyrics.byId.has(s.song.id)) {          // the song up: its next slide
+      const song = lyrics.byId.get(s.song.id), slides = lySel && lySel.id === song.id ? lySel.slides : songSlides(song), i = s.song.slide + 1, sl = slides[i];
+      if (sl) {
+        state = { type: 'lyrics', song: { id: song.id, title: song.title, slide: i, total: slides.length, tag: sl.chorus ? 'القرار' : '', lines: sl.lines,
+          next: slides[i + 1] ? slides[i + 1].lines : [] } };
+        what = slideName(sl, i, slides.length);
+        act = () => stepSlide(1, 'arrows');
+      }
+    } else if (s && s.type === 'show' && current && bible) {                          // a verse up: the one after it
+      const n = bible.next(current.book, current.chapter, current.verseEnd || current.verse);
+      if (n) {
+        state = await verseState(Object.assign(n, { lang: current.lang }));
+        what = both(state.label, state.labelEn);
+        act = () => step(1, 'arrows');
+      }
+    }
+    const pi = plan.items[planPos + 1];                                               // the plan: its next
+    let planText = pi ? 'Next in the plan (N): ' + (pi.kind === 'video' ? pi.title : both(pi.label, pi.labelEn)) : '';
+    if (!state && pi) {
+      key = 'Next in the plan (N)'; planText = '';
+      what = pi.kind === 'video' ? pi.title : both(pi.label, pi.labelEn);
+      if (pi.kind === 'video') card = { img: ytThumb(pi.id), title: pi.title };
+      else if (pi.verse != null) state = await verseState({ book: pi.book, chapter: pi.chapter, verse: pi.verse, verseEnd: pi.verseEnd || null });
+      else card = { img: '', title: what };                                           // (a chapter: it opens in the Bible tab)
+      act = () => $('#planNext').click();
+    }
+    if (seq !== nextSeq) return;                                                      // (something newer is being drawn)
+    const box = $('#nextBlock');
+    box.hidden = !state && !card;
+    nextState = state;
+    if (box.hidden) return;
+    $('#nextKey').textContent = key;
+    $('#nextWhat').textContent = what;
+    $('#nextPlan').textContent = planText;
+    $('#nextPlan').hidden = !planText;
+    const c = $('#nextCard');
+    c.hidden = !card;
+    if (card) { const im = c.querySelector('img'); im.hidden = !card.img; if (card.img) im.src = card.img; c.querySelector('span').textContent = card.title; }
+    toNext({ vfScreen: state || { type: 'clear' } });
+    $('#nextGo').onclick = () => act && act();
+    fitNext();
   }
   function onScreenState(s) {
+    scheduleNext();
+    historyLive();
     lastScreenState = s;
     toPreview({ vfScreen: s });
     if (director) director.onScreen(s.type, s.ref, !!s.back);
@@ -1540,6 +1667,36 @@
       b.onclick = () => { fn(); gone(); };
       btns.appendChild(b);
     };
+    // The video the card chose, seen before it is played (the user, 8 Dec 2026: «I would like to see the video it chose
+    // before I click on it to play it»): its picture and title, kept up to date while the card looks for it; a click plays it.
+    const chosen = () => {
+      const so = q('.so-play:not([disabled])');
+      if (so) return { play: so, img: (q('.so-thumb img') || {}).src, title: (q('.so-vt') || {}).textContent };
+      const vb = q('.sc-list .video-row .btn-primary') || q('.sc-ytlist .video-row .btn-primary');
+      if (vb) { const row = vb.closest('.video-row'); return { play: vb, img: (row.querySelector('img') || {}).src, title: (row.querySelector('.t') || {}).textContent }; }
+      const vc = q('.vc-title') && q('.btn-play');
+      if (vc) return { play: vc, img: (q('.vc-thumb') || {}).src, title: q('.vc-title').textContent };
+      const wait = q('.so-vt');                     // (a song card still looking: what it says)
+      return wait ? { play: null, img: '', title: wait.textContent } : null;
+    };
+    const vid = document.createElement('button');
+    vid.type = 'button'; vid.className = 'peek-vid'; vid.hidden = true;
+    vid.innerHTML = '<span class="pv-th"><img alt=""><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span><span class="pv-t" dir="auto"></span>';
+    const paintVid = () => {
+      const c = chosen();
+      vid.hidden = !c || !(c.title || '').trim();
+      if (vid.hidden) return;
+      const im = vid.querySelector('img');
+      if (c.img) { if (im.src !== c.img) im.src = c.img; im.hidden = false; } else im.hidden = true;
+      vid.querySelector('.pv-t').textContent = c.title.trim();
+      vid.disabled = !c.play;
+      vid.title = c.play ? 'Play this video' : '';
+      vid.onclick = () => { if (c.play) { c.play.click(); gone(); } };
+    };
+    paintVid();
+    p.appendChild(vid);
+    const watch = new MutationObserver(paintVid);
+    watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'disabled', 'hidden'] });
     if (song) {
       // the video: the card's own (its first, when it lists several), as it is when pressed (it may still be looked for)
       add('Video', false, () => {
@@ -1555,7 +1712,7 @@
     }
     p.appendChild(btns);
     let timer = null;
-    function gone() { clearTimeout(timer); if (p.classList.contains('out')) return; p.classList.add('out'); setTimeout(() => p.remove(), 320); }
+    function gone() { clearTimeout(timer); watch.disconnect(); if (p.classList.contains('out')) return; p.classList.add('out'); setTimeout(() => p.remove(), 320); }
     const wait = () => { clearTimeout(timer); timer = setTimeout(gone, 15000); };
     p.onmouseenter = () => clearTimeout(timer);
     p.onmouseleave = wait;
@@ -1684,7 +1841,7 @@
       t.innerHTML = '<button type="button" class="pick" title="Show its QR code on the screen"><span class="th"></span><span class="nm"></span><span class="st"></span></button>';
       if (l.url && window.QR) t.querySelector('.th').innerHTML = QR.svg(l.url, { border: 2 });
       else t.querySelector('.th').innerHTML = '<span class="none">This PC is not on a network</span>';
-      t.querySelector('.nm').textContent = LINK_NAMES[l.kind] || l.kind;
+      t.querySelector('.nm').textContent = l.kind === 'viewer' ? 'Its QR code on the screen' : LINK_NAMES[l.kind] || l.kind;   // (under its own heading)
       t.querySelector('.st').textContent = up ? 'On screen' : l.web ? 'Works on any network' : 'Works on the church Wi-Fi';
       t.querySelector('.pick').onclick = () => showLink(l.kind);
       box.appendChild(t);
@@ -1696,6 +1853,11 @@
       : v.web ? 'Works on any network' : 'Works on the church Wi-Fi';
   }
   const showLink = kind => api.post('/api/links/show', { kind }).catch(e => banner(esc(e.message), 'error', 'link', 8000));
+  // casting (the user, 8 Dec 2026: «Inside "Display links" it should have an option to cast to a device or tv»): the cast
+  // page in the PC's own browser, as from Settings (Chrome and Edge can cast; the app's own window cannot)
+  const openCast = () => { if (desktop && desktop.openInBrowser) desktop.openInBrowser('/cast'); else window.open('/cast', '_blank'); };
+  $('#castBtn').onclick = openCast;
+  $('#castTile').onclick = openCast;
   $('#vlShow').onclick = () => showLink('viewer');
   $('#vlShow').closest('details').addEventListener('toggle', e => { if (e.target.open) loadLinks(); });
   // the part of a picture (in its own pixels) that the projector shows at a zoom: the whole of it at zoom 1
@@ -1856,7 +2018,7 @@
   // Found by a song's name or words, shown a slide at a time in the order they are sung (the chorus after each verse), and
   // listened for: a song whose words are heard gets a card in Live, with its words and its video (YouTube: its name and
   // «كلمه ولحن»); while its words are up, the screen follows the slide being sung.
-  let lyrics = null, lyIndex = null, songLines = null, lySel = null, lyOnScreen = null;
+  let lyrics = null, lyIndex = null, lyTitles = null, songLines = null, lySel = null, lyOnScreen = null;
   // The song clock (VE.SongClock): with Follow the song on, a song's slides go on in time with the singing, from the words
   // still being said and the band heard playing (the engine's music meter, twice a second), the next slide as its first
   // words are due (settings.songEarly 1; each 1 more, a second sooner: Automatic menu and Settings → Detection).
@@ -1909,7 +2071,7 @@
     else if (!st.have) $('#lyImportNote').textContent = st.error ? 'The song database could not be read: ' + st.error : '';
     $('#lySearchBox').hidden = !st.have;
     $('#lyReplace').hidden = !st.have;
-    if (!st.have) { lyrics = null; lyIndex = null; songLines = null; $('#lyCount').textContent = ''; renderLyrics(); return; }
+    if (!st.have) { lyrics = null; lyIndex = null; lyTitles = null; songLines = null; $('#lyCount').textContent = ''; renderLyrics(); return; }
     try {
       const j = await (await fetch('/api/lyrics', { cache: 'no-store' })).json();
       const songs = (j.songs || []).map(([id, title, author, verses]) => ({ id, title, author, verses, key: VE.normalize(title) }));
@@ -1925,7 +2087,11 @@
     await fi.buildFrom(list, 4000);
     lyIndex = fi;
     songLines = new VE.SongLines(fi, lyrics.songs.map(s => s.title));
-    setTimeout(() => { try { if (lyrics) lyFuzzyIndex(); } catch { /* made when first needed */ } }, 4000);   // (the search's word list, ahead of time)
+    // and the songs' names, for the search boxes (the slides' words are in lyIndex)
+    const ti = new VE.FuzzyQuoteIndex();
+    await ti.buildFrom(lyrics.songs.map((s, si) => [si, -1, 0, s.title]), 4000);
+    lyTitles = ti;
+    if (view === 'lyrics' && $('#lySearch').value.trim()) renderLyrics();
   }
   // A song's slides in the order they are sung, by the rule of Tasbe7na's own app (its main.dart.js, 29 November 2026):
   // the chorus again after each verse; a newer chorus takes the older one's place; after a bridge or an "other" part (an
@@ -1975,91 +2141,69 @@
       const seen = new Set(byName.map(s => s.id)), byWords = [];
       if (f.length >= 3) for (const s of lyrics.songs) { if (!seen.has(s.id) && lyText(s).includes(f)) { byWords.push(s); if (byWords.length >= 150) break; } }
       list = byName.concat(byWords).slice(0, 220);
-      // spelt otherwise (a letter missed, swapped or wrong, «هعدي» for «هاعدي»): the songs with words near the ones typed
-      const close = list.length < 12 ? lyFuzzy(q, new Set(list.map(s => s.id))) : [];
+      // spelt otherwise, or the words in another order (a letter missed, swapped or wrong, «هعدي» for «هاعدي», «ص» for «س»):
+      // the slides with words near the ones typed (the user, 8 Dec: «يا ابانا حمدن ليك حبتا في» found nothing)
+      const have = new Set(list.map(s => s.id));
+      const close = f.length >= 3 ? songSearch(q, 40).filter(x => !have.has(x.song.id)) : [];
       sum.textContent = (list.length ? `${byName.length} with «${q}» in the name` + (byWords.length ? `, ${byWords.length}${byWords.length >= 150 ? '+' : ''} in the words` : '')
         : `No song has «${q}» just as typed`) + (close.length ? `${list.length ? ';' : ':'} ${close.length} close to it${list.length ? ' below' : ''}` : list.length ? '' : ' in its name or words.');
-      list = list.concat(close);
+      // (each row: the slide with the words, else its first lines)
+      list = list.map(s => ({ song: s, src: seen.has(s.id) ? -1 : exactSlide(s, f) })).concat(close);
     }
-    for (const s of list) {
-      const b = document.createElement('button');
+    for (const x of list) {
+      const s = x.song || x, src = x.song ? x.src : -1, b = document.createElement('button');
       b.type = 'button';
       b.className = 'ly-row' + (lySel && lySel.id === s.id ? ' on' : '');
       b.innerHTML = '<b dir="rtl" lang="ar"></b><small dir="rtl" lang="ar"></small>';
       b.querySelector('b').textContent = s.title;
-      b.querySelector('small').textContent = ((s.verses[0] && s.verses[0][1][0]) || []).slice(0, 2).map(noRep).join(' · ');
-      b.onclick = () => chooseSong(s);
+      b.querySelector('small').textContent = ((src >= 0 && slideBySrc(s, src)) || (s.verses[0] && s.verses[0][1][0]) || []).slice(0, 2).map(noRep).join(' · ');
+      b.onclick = () => chooseSong(s, src);
       box.appendChild(b);
     }
   }
-  // The song search, forgiving spelling: every word of the songs' names and words (made soft: ة ه, ى ي, the hamzas …)
-  // once, the first time it is needed; the words typed against them, a letter or two different (by their length), the
-  // last one also as the start of a word (still being typed). A song needs most of the words typed; its name counts more.
-  let lyVocab = null;
-  function lyFuzzyIndex() {
-    if (lyVocab && lyVocab.songs === lyrics.songs) return lyVocab;
-    const ids = new Map(), words = [], post = [];
-    lyrics.songs.forEach((s, si) => {
-      const add = (text, title) => {
-        for (const w of new Set(VE.qtokens(text).map(VE.soft))) {
-          if (w.length < 2) continue;
-          let k = ids.get(w);
-          if (k == null) { k = words.length; ids.set(w, k); words.push(w); post.push([]); }
-          post[k].push(si * 2 + (title ? 1 : 0));
-        }
-      };
-      add(s.title, true);
-      add(lyText(s), false);
-    });
-    return (lyVocab = { songs: lyrics.songs, words, post });
-  }
-  // the edits between a and b, or -1 when more than max
-  function levMax(a, b, max) {
-    if (Math.abs(a.length - b.length) > max) return -1;
-    let pp = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-    for (let i = 1; i <= a.length; i++) {
-      const cur = [i];
-      let low = i;
-      for (let j = 1; j <= b.length; j++) {
-        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-        if (pp && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);   // two letters swapped
-        if (cur[j] < low) low = cur[j];
-      }
-      if (low > max) return -1;
-      pp = prev; prev = cur;
+  // The song search, forgiving spelling and word order (8 Dec 2026, the user: «more lenient searching», «ص» for «س»,
+  // «ك» for «ق», «ز» for «ذ», «ط» for «ت», words in another order; and a search for words of a slide should show that
+  // slide, not the song's first lines): every slide's words (lyIndex) and every song's name (lyTitles), through the
+  // index's forgiving search (VE: FuzzyQuoteIndex.search). A song's best place: its name, or the slide with the most of
+  // the words, in the order typed; the words just as typed in a slide count most.
+  // -> [{ song, src: the slide's place in the database (-1: by its name) }] best first
+  function songSearch(q, limit) {
+    if (!lyrics || !lyIndex || !lyIndex.ready) return [];
+    const f = VE.normalize(q), by = new Map();
+    const put = (si, src, score) => { const o = by.get(si); if (!o || score > o.score) by.set(si, { si, src, score }); };
+    const score = r => (r.matched / r.of) * 10 + r.order + r.sim;
+    if (lyTitles && lyTitles.ready) for (const r of lyTitles.search(q, { limit: 60 })) put(r.id[0], -1, score(r) + 0.5);
+    for (const r of lyIndex.search(q, { limit: 300 })) {
+      const s = lyrics.songs[r.id[0]], sl = slideBySrc(s, r.id[1]);
+      put(r.id[0], r.id[1], score(r) + (f.length >= 4 && sl && VE.normalize(sl.map(noRep).join(' ')).includes(f) ? 3 : 0));
     }
-    return prev[b.length] <= max ? prev[b.length] : -1;
+    return [...by.values()].sort((a, b) => b.score - a.score).slice(0, limit || 10).map(x => ({ song: lyrics.songs[x.si], src: x.src }));
   }
-  function lyFuzzy(q, skip) {
-    const qt = VE.qtokens(q).map(VE.soft).filter(w => w.length >= 2);
-    if (!qt.length || !lyrics) return [];
-    const ix = lyFuzzyIndex(), score = new Map();
-    qt.forEach((t, ti) => {
-      const best = new Map(), last = ti === qt.length - 1, max = t.length >= 7 ? 2 : t.length >= 3 ? 1 : 0;
-      for (let k = 0; k < ix.words.length; k++) {
-        const w = ix.words[k];
-        let sim = 0;
-        if (w === t) sim = 1;
-        else if (max) { const d = levMax(t, w, max); if (d > 0) sim = 1 - d / Math.max(t.length, w.length); }
-        if (!sim && last && t.length >= 3 && w.length > t.length && w.startsWith(t)) sim = 0.8;
-        if (sim < 0.6) continue;
-        for (const p of ix.post[k]) { const si = p >> 1, x = sim * (p & 1 ? 1.5 : 1); if (!(best.get(si) >= x)) best.set(si, x); }
-      }
-      for (const [si, x] of best) { const o = score.get(si) || [0, 0]; o[0] += x; o[1]++; score.set(si, o); }
-    });
-    const need = Math.max(1, Math.ceil(qt.length * 0.6));
-    return [...score].filter(([si, o]) => o[1] >= need && !skip.has(lyrics.songs[si].id))
-      .sort((a, b) => b[1][1] - a[1][1] || b[1][0] - a[1][0] || lyrics.songs[a[0]].title.length - lyrics.songs[b[0]].title.length)
-      .slice(0, 40).map(([si]) => lyrics.songs[si]);
+  // where a slide is in its song, in words
+  const slideName = (sl, i, n) => (sl && sl.chorus ? `The chorus, slide ${i + 1} of ${n}` : `Slide ${i + 1} of ${n}`);
+  // a song's slide by its place in the database (its lines), or null
+  function slideBySrc(s, src) {
+    let k = 0;
+    for (const v of s.verses) for (const sl of v[1]) if (k++ === src) return sl;
+    return null;
   }
-  function chooseSong(s) {
-    lySel = Object.assign({}, s, { slides: songSlides(s) });
+  // the first slide whose words hold f (normalized) just as typed: its place, or -1
+  function exactSlide(s, f) {
+    let k = 0;
+    for (const v of s.verses) for (const sl of v[1]) { if (VE.normalize(sl.map(noRep).join(' ')).includes(f)) return k; k++; }
+    return -1;
+  }
+  // found: the slide a search found the words in (its place in the database): marked in the list, and scrolled to
+  function chooseSong(s, found) {
+    lySel = Object.assign({}, s, { slides: songSlides(s), found: found != null && found >= 0 ? found : null });
     const verses = s.verses.filter(v => v[0] !== 1 && v[0] !== 2 && v[0] !== 4).length, chorus = s.verses.some(v => v[0] === 1);
     $('#lyTitle').textContent = s.title;
     $('#lyMeta').textContent = [s.author, `${verses} ${verses === 1 ? 'verse' : 'verses'}${chorus ? ' and a chorus' : ''}`, `${lySel.slides.length} slides`].filter(Boolean).join(' · ');
     $('#lyYoutube').disabled = $('#lyStart').disabled = false;
     document.querySelectorAll('#lyResults .ly-row').forEach(b => b.classList.toggle('on', b.querySelector('b').textContent === s.title));
     renderSongSlides(true);
+    const at = lySel.found != null ? lySel.slides.findIndex(sl => sl.src === lySel.found) : -1, el = at >= 0 && $('#lySlides').children[at];
+    if (el) el.scrollIntoView({ block: 'center' });
   }
   function renderSongSlides(top) {
     const box = $('#lySlides');
@@ -2069,7 +2213,7 @@
     lySel.slides.forEach((sl, i) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'ly-slide' + (sl.chorus ? ' chorus' : '') + (i === up ? ' on' : '');
+      b.className = 'ly-slide' + (sl.chorus ? ' chorus' : '') + (i === up ? ' on' : '') + (lySel.found != null && sl.src === lySel.found ? ' found' : '');
       b.innerHTML = '<span class="ln" dir="rtl" lang="ar"></span><span class="tag"><b></b><span></span></span>';
       const ln = b.querySelector('.ln');
       for (const l of sl.lines) {
@@ -2188,15 +2332,17 @@
     addSongCard(s, hit.slide, text);
   }
   // a song's words as a choice on a card: the slide heard, small, the song's name, and PowerPoint (its words on the
-  // screen, a slide at a time, from that slide)
+  // screen, a slide at a time). PowerPoint starts at the first slide, also for a song found by a slide further on (the
+  // user, 8 Dec 2026: «If a slide song was found by one of its verses, clicking powerpoint should still play the first
+  // slide only»); the card says where the words heard are.
   function fillSongOpt(opt, s, src, shown) {
     const slides = songSlides(s), at = Math.max(0, slides.findIndex(sl => sl.src === src)), sl = slides[at] || { lines: [] };
     const mini = opt.querySelector('.so-mini');
     mini.innerHTML = '';
     for (const l of sl.lines) { const d = document.createElement('span'); d.textContent = noRep(l); mini.appendChild(d); }
     opt.querySelector('.so-name').textContent = s.title;
-    opt.querySelector('.so-sub').textContent = `From ${sl.chorus ? 'the chorus' : 'slide ' + (at + 1)} · ${slides.length} slides`;
-    opt.querySelector('.so-show').onclick = () => { showSlide(Object.assign({}, s, { slides }), at, 'card'); if (shown) shown(); };
+    opt.querySelector('.so-sub').textContent = at > 0 || sl.chorus ? `Heard in ${sl.chorus ? 'the chorus' : 'slide ' + (at + 1)} · ${slides.length} slides` : `From slide 1 · ${slides.length} slides`;
+    opt.querySelector('.so-show').onclick = () => { showSlide(Object.assign({}, s, { slides }), 0, 'card'); if (shown) shown(); };
     return sl;
   }
   function addSongCard(s, src, heard) {
@@ -2287,6 +2433,14 @@
     col.appendChild(h);
     return h;
   }
+  // our playlists' videos whose titles have the words spelt a little otherwise, or in another order (8 Dec 2026)
+  let mineIx = null, mineIxKey = '';
+  function mineSearch(q) {
+    const vids = [...videosById.values()], key = vids.length + ':' + (vids[0] ? vids[0].id : '');
+    if (!vids.length) return [];
+    if (mineIxKey !== key) { mineIx = new VE.FuzzyQuoteIndex(); mineIx.buildFrom(vids.map((v, i) => [i, 0, 0, v.title]), 1e9); mineIxKey = key; mineIx.vids = vids; }
+    return mineIx.ready ? mineIx.search(q, { limit: 4 }).map(r => mineIx.vids[r.id[0]]) : [];
+  }
   // a result: its line, and what Enter, a click or its button does
   function gsRow(col, o, label, act, before) {
     const row = document.createElement('div');
@@ -2299,7 +2453,15 @@
     a.dir = 'auto'; a.textContent = o.main;
     m.appendChild(a);
     if (o.sub) { const s = document.createElement('small'); s.className = 'gs-s' + (o.subAr ? ' ar' : ''); s.dir = 'auto'; s.textContent = o.sub; m.appendChild(s); }
+    if (o.note) { const s = document.createElement('small'); s.className = 'gs-note'; s.textContent = o.note; m.appendChild(s); }
     row.appendChild(m);
+    // (a second button: a song found by a slide's words goes up from its first slide, or from that slide)
+    if (o.extra) {
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'btn btn-small btn-ghost'; x.textContent = o.extra.label;
+      x.onclick = e => { e.stopPropagation(); closeSearch(); $('#gsInput').blur(); o.extra.act(); };
+      row.appendChild(x);
+    }
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'btn btn-small' + (o.strong ? ' btn-strong' : ''); b.textContent = label;
     row.appendChild(b);
@@ -2344,19 +2506,26 @@
       } else gsRow(left, { main: VE.refLabel(ref) + ' · ' + VE.refLabel(ref, { lang: 'en' }), sub: 'Open the chapter in the Bible view' }, 'Open', () => { pickerGo(ref.book, ref.chapter); selectView('bible'); });
       counts.push(ref.verse != null ? 'a verse' : 'a chapter');
     }
-    // song lyrics: by name first, then by words
+    // song lyrics: by name first, then by words (just as typed, then spelt otherwise or in another order). A song found by
+    // the words of one of its slides shows that slide (the user, 8 Dec: «make it show what it found in that slide, instead
+    // of just the name of the song and the first verse in it»). It goes up from its first slide (as PowerPoint does on a
+    // card); This slide puts up the one with the words.
     if (lyrics && f.length >= 2) {
-      const byName = lyrics.songs.filter(s => s.key.includes(f)).slice(0, 5);
-      let list = byName;
+      const list = lyrics.songs.filter(s => s.key.includes(f)).slice(0, 5).map(s => ({ song: s, src: -1 }));
+      const seen = new Set(list.map(x => x.song.id));
       if (list.length < 5 && f.length >= 3) {
-        const seen = new Set(list.map(s => s.id));
-        for (const s of lyrics.songs) { if (list.length >= 5) break; if (!seen.has(s.id) && lyText(s).includes(f)) list = list.concat([s]); }
+        for (const s of lyrics.songs) { if (list.length >= 5) break; if (!seen.has(s.id) && lyText(s).includes(f)) { list.push({ song: s, src: exactSlide(s, f) }); seen.add(s.id); } }
+        for (const x of list.length < 5 ? songSearch(q, 10) : []) { if (list.length >= 5) break; if (!seen.has(x.song.id)) { list.push(x); seen.add(x.song.id); } }
       }
       if (list.length) {
         gsSection(left, 'SONG LYRICS', '#5fb3a1', 'Enter shows the words');
-        for (const s of list) {
-          const first = ((s.verses[0] && s.verses[0][1][0]) || []).slice(0, 2).map(noRep).join(' · ');
-          gsRow(left, { main: s.title, sub: first, subAr: true, strong: true }, 'Show the words', () => { selectView('lyrics'); chooseSong(s); showSlide(lySel, 0, 'search'); });
+        for (const { song: s, src } of list) {
+          const slides = songSlides(s), at = src >= 0 ? Math.max(0, slides.findIndex(sl => sl.src === src)) : 0;
+          const lines = ((src >= 0 && slideBySrc(s, src)) || (s.verses[0] && s.verses[0][1][0]) || []).slice(0, 2).map(noRep).join(' · ');
+          // (opened from here, no slide is marked as found: the user, 9 Dec 2026, «I don't want this»)
+          const open = i => { selectView('lyrics'); chooseSong(s); showSlide(lySel, i, 'search'); };
+          gsRow(left, { main: s.title, sub: lines, subAr: true, strong: true, note: at > 0 ? slideName(slides[at], at, slides.length) : '',
+            extra: at > 0 ? { label: 'This slide', act: () => open(at) } : null }, 'Show the words', () => open(0));
         }
         counts.push(list.length + (list.length === 1 ? ' song' : ' songs'));
       }
@@ -2368,7 +2537,7 @@
         gsSection(left, 'BIBLE', 'var(--gold)');
         for (const r of vs) {
           const txt = r.lang === 'en' && bibleEn ? bibleEn.verse(r.book, r.chapter, r.verse) : plain(bible.verse(r.book, r.chapter, r.verse));
-          gsRow(left, { main: txt, verse: true, sub: VE.refLabel(r) + ' · ' + VE.refLabel(r, { lang: 'en' }) }, 'Show', () => {
+          gsRow(left, { main: txt, verse: true, sub: VE.refLabel(r) + ' · ' + VE.refLabel(r, { lang: 'en' }) + (r.fuzzy ? ' ≈' : '') }, 'Show', () => {
             const c = Object.assign({}, r, { verseEnd: null, source: 'manual', time: Date.now(), label: VE.refLabel(r), labelEn: VE.refLabel(r, { lang: 'en' }) });
             addCard(c);
             show(c, 'search');
@@ -2381,6 +2550,7 @@
     // our videos: the playlists, then the video database (thousands of titles saved from YouTube)
     const mine = f.length >= 2 ? [...videosById.values()].filter(v => VE.normalize(v.title).includes(f)) : [];
     const ids = new Set(mine.map(v => v.id));
+    if (mine.length < 4 && f.length >= 3) for (const v of mineSearch(q)) if (!ids.has(v.id)) { mine.push(v); ids.add(v.id); }   // (spelt otherwise)
     const more = f.length >= 2 && songIndex ? songIndex.search(q, 8).filter(v => !ids.has(v.id) && ids.add(v.id)) : [];
     const ours = mine.concat(more).slice(0, 4);
     if (ours.length) {
@@ -2603,8 +2773,9 @@
     $('#lbUrl').onclick = e => e.target.select();
     lb();
 
-    const fit = () => { const w = $('.preview-wrap').clientWidth; $('#preview').style.transform = `scale(${w / 1920})`; };
+    const fit = () => { const w = $('.preview-wrap').clientWidth; $('#preview').style.transform = `scale(${w / 1920})`; fitNext(); };
     window.addEventListener('resize', fit); fit();
+    $('#nextPreview').addEventListener('load', () => { toNext({ vfSettings: settings }); if (nextState) toNext({ vfScreen: nextState }); });
     $('#preview').addEventListener('load', () => {
       toPreview({ vfSettings: settings });
       if (lastScreenState) toPreview({ vfScreen: lastScreenState });
@@ -2614,7 +2785,8 @@
     wireLyrics();
     wireSearch();
     wireMenus();
-    $('#pickerFilter').oninput = renderPicker;
+    // (typing while a book is open goes back to the books: a reference or another book is being looked for)
+    $('#pickerFilter').oninput = () => { if (picker.book && $('#pickerFilter').value.trim()) { picker.book = null; picker.chapter = null; picker.anchor = null; } renderPicker(); };
     if (desktop) {
       desktop.onDisplayState(onDisplayState);
       desktop.displayState().then(onDisplayState).catch(() => {});
@@ -2672,7 +2844,7 @@
       else if (a === 'plan-next') $('#planNext').click();
       else if (a === 'show-song' && lyrics && lyrics.byId.has(d.id)) {                    // PowerPoint on a song in the phone's Found list
         const s = lyrics.byId.get(d.id), slides = songSlides(s);
-        showSlide(Object.assign({}, s, { slides }), Math.max(0, slides.findIndex(sl => sl.src === d.src)), 'phone');
+        showSlide(Object.assign({}, s, { slides }), 0, 'phone');           // (from its first slide, as on the console's cards)
       }
       else if (a === 'slide' && lyOnScreen && lyrics && lyrics.byId.has(lyOnScreen.id)) {   // a slide tapped in the phone's strip under the song
         const s = lyrics.byId.get(lyOnScreen.id), slides = lySel && lySel.id === s.id ? lySel.slides : songSlides(s);

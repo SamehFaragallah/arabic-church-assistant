@@ -858,6 +858,27 @@ This PC is not on a network right now.	الكمبيوتر ده مش متوصّل
 The viewer’s QR code is showing	كود صفحة المتابعة معروض على الشاشة
 There is no such link.	مفيش لينك بالاسم ده.
 This PC is not on a network, so no phone can open the viewer. Connect it to the church Wi-Fi, or turn on "From any network" in Settings → Phone remote.	الكمبيوتر ده مش متوصّل بشبكة، فمفيش موبايل يقدر يفتح صفحة المتابعة. وصّله بواي فاي الكنيسة، أو شغّل «من أي شبكة» في الإعدادات ← ريموت الموبايل.
+A book or a verse… يوحنا ٣: ١٦ · John 3:16	دوّر على سفر أو آية… يوحنا ٣: ١٦
+Enter opens it, the verse ready to show	Enter بيفتحها، والآية جاهزة تتعرض
+Enter opens the chapter	Enter بيفتح الأصحاح
+This slide	الشريحة دي
+Heard in the chorus	اتسمعت في القرار
+Play this video	شغّل الفيديو ده
+Next (→)	اللي بعده (→)
+Next in the plan (N)	اللي بعده في الترتيب (N)
+What comes next	اللي جاي بعد كده
+Cast to a TV or another device	اعرض على تليفزيون أو جهاز تاني
+A Chromecast, a smart TV, or a TV that takes a screen without a cable.	Chromecast، أو تليفزيون سمارت، أو تليفزيون بياخد الشاشة من غير سلك.
+Cast…	اعرض على التليفزيون…
+Cast the display to a TV or another device	اعرض الشاشة على تليفزيون أو جهاز تاني
+Chromecast, smart TV, wireless display	Chromecast، تليفزيون سمارت، شاشة من غير سلك
+The display on a TV or another device	الشاشة على تليفزيون أو جهاز تاني
+Anyone in church can follow on a phone	أي حد في الكنيسة يقدر يتابع من الموبايل
+Its QR code on the screen	الكود بتاعها على الشاشة
+The newest first, each once. Click one to put it back on the screen.	الأحدث الأول، وكل حاجة مرة واحدة. دوس على أي واحدة ترجّعها على الشاشة.
+Put it back on the screen	رجّعها على الشاشة
+Put it back on the screen, from its first slide	رجّعها على الشاشة من أول شريحة
+Put it back on the screen, whole	رجّعها على الشاشة كاملة
 `;
   // strings with a number or a name in them
   const RX = [
@@ -930,6 +951,21 @@ This PC is not on a network, so no phone can open the viewer. Connect it to the 
     [/^Microphone not allowed: (.+)$/, 'المايك مش مسموح: $1'],
     [/^Could not send: (.+)$/, 'مقدرش يبعت: $1'],
     [/^The microphone needs the secure address: (.+)$/, 'المايك محتاج العنوان الآمن: $1'],
+    // 8 Dec 2026: the search's slide, the next-up preview, the History tab's once-each list
+    [/^Slide (\d+) of (\d+)$/, 'شريحة $1 من $2'],
+    // (under a song on the screen: lyWhereText)
+    [/^Slide (\d+) of (\d+)\. ← → move between slides(\.|; the slide being sung is followed when it is heard\.)$/, (m, a, b, end) =>
+      `شريحة ${a} من ${b}. ← → عشان تتنقل بين الشرائح` + (end === '.' ? '.' : '، والشريحة اللي بتترنم بتتتبع لوحدها لما تتسمع.')],
+    [/^The chorus, slide (\d+) of (\d+)$/, 'القرار، شريحة $1 من $2'],
+    [/^Heard in slide (\d+)$/, 'اتسمعت في شريحة $1'],
+    [/^Next in the plan \(N\): (.+)$/, (m, x) => 'اللي بعده في الترتيب (N): ' + x],
+    [/^Went on the screen \((\d+)\)$/, 'اللي اتعرض على الشاشة ($1)'],
+    [/^In the order it went up \((\d+)\)$/, 'بالترتيب اللي اتعرض بيه ($1)'],
+    [/^slides (\d+) to (\d+)$/, 'الشرائح من $1 لـ $2'],
+    [/^slide (\d+)$/, 'شريحة $1'],
+    [/^(\d+) times$/, (m, n) => (n === '2' ? 'مرتين' : +n <= 10 ? n + ' مرات' : n + ' مرة')],
+    [/^Transcript \((\d+) sentences?\)$/, 'الكلام اللي اتقال ($1 جملة)'],
+    [/^(\d+) shown$/, 'اتعرض $1'],
   ];
   const AR = new Map();
   for (const line of PAIRS.split('\n')) {

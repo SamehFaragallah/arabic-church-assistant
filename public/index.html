@@ -43,6 +43,9 @@
   <symbol id="i-video" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M10 12l5 3-5 3z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+  <symbol id="i-cast" viewBox="0 0 24 24"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4M2 20h.01"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
 </svg>
 
 <header class="top">
@@ -194,7 +197,7 @@
         <div class="panel-head"><h2>Bible</h2></div>
         <div class="picker-head">
           <nav class="picker-crumbs" id="pickerCrumbs"></nav>
-          <input id="pickerFilter" dir="auto" placeholder="Find a book… سفر · John" aria-label="Find a book">
+          <input id="pickerFilter" dir="auto" placeholder="A book or a verse… يوحنا ٣: ١٦ · John 3:16" aria-label="Find a book or a verse">
         </div>
         <div id="pickerBody" class="picker-body"></div>
       </section>
@@ -280,8 +283,13 @@
           <button type="button" class="btn btn-small" id="imgUpload"><svg class="ic sm" aria-hidden="true"><use href="#i-upload"/></svg>Upload</button>
         </div>
         <div class="images-scroll">
-          <!-- Display links (8 Dec 2026): a QR code on the screen that anyone in church can scan -->
-          <div class="img-group"><h3>Display links</h3><span class="dim">A QR code on the screen that anyone can scan</span></div>
+          <!-- Display links (8 Dec 2026): the display on a TV (casting); then the viewer, right below it: a QR code on the
+               screen that anyone in church can scan -->
+          <div class="img-group"><h3>Display links</h3><span class="dim">The display on a TV or another device</span></div>
+          <div class="img-grid">
+            <div class="img-tile link cast"><button type="button" class="pick" id="castTile" title="Cast the display to a TV or another device"><span class="th"><svg class="ic" aria-hidden="true"><use href="#i-cast"/></svg></span><span class="nm">Cast to a TV or another device</span><span class="st">Chromecast, smart TV, wireless display</span></button></div>
+          </div>
+          <div class="img-group"><h3>Viewer: follow along on a phone</h3><span class="dim">A QR code on the screen that anyone can scan</span></div>
           <div id="linkList" class="img-grid"></div>
           <div class="img-group"><h3>Pictures</h3></div>
           <label class="drop" id="imgDrop">
@@ -406,6 +414,18 @@
         <button class="btn btn-danger" id="clearBtn" title="Clear the screen (Esc)"><svg class="ic sm" aria-hidden="true"><use href="#i-x"/></svg>Clear</button>
       </div>
 
+      <!-- what comes next (8 Dec 2026): the next verse or slide (→), and the next in the plan (N), drawn as the display would -->
+      <!-- (its title above it, the picture the whole width of the panel: the user, 9 Dec 2026, «too small to see anything») -->
+      <div class="screen-block next-block" id="nextBlock" hidden>
+        <div class="next-head">
+          <span class="next-k" id="nextKey">Next</span>
+          <b class="next-what" id="nextWhat" dir="auto"></b>
+          <button type="button" class="btn btn-small" id="nextGo">Show it</button>
+        </div>
+        <div class="preview-wrap next-wrap" id="nextWrap"><iframe id="nextPreview" src="/display?obs=1&amp;embed=1" title="What comes next" tabindex="-1"></iframe><div class="next-card" id="nextCard" hidden><img alt=""><span dir="auto"></span></div></div>
+        <small class="next-plan" id="nextPlan" dir="auto" hidden></small>
+      </div>
+
       <details class="sect" id="messageBox">
         <summary><svg class="ic" aria-hidden="true"><use href="#i-message"/></svg><span>Put a message on screen</span><svg class="ic sm chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
         <div class="sect-body">
@@ -425,11 +445,22 @@
             <input id="lbUrl" readonly aria-label="The link" title="Click to select, then copy">
           </div>
           <p class="note" id="lanNote"></p>
-          <!-- the viewer's QR code on the screen (8 Dec 2026): also in Images → Display links -->
+          <!-- casting (8 Dec 2026, the user: «Inside "Display links" it should have an option to cast to a device or tv») -->
+          <div class="cast-row">
+            <svg class="ic" aria-hidden="true"><use href="#i-cast"/></svg>
+            <div class="cr-text"><b>Cast to a TV or another device</b><small>A Chromecast, a smart TV, or a TV that takes a screen without a cable.</small></div>
+            <button type="button" class="btn btn-small" id="castBtn">Cast…</button>
+          </div>
+        </div>
+      </details>
+      <!-- the viewer's QR code on the screen: its own part, right below Display links (the user, 8 Dec 2026); also in Images -->
+      <details class="sect" id="viewerBox">
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg><span>Viewer: follow along on a phone</span><svg class="ic sm chev" aria-hidden="true"><use href="#i-down"/></svg></summary>
+        <div class="sect-body">
           <div class="viewer-link">
             <span class="vl-qr" id="vlQr"></span>
             <div class="vl-text">
-              <b>Viewer: follow along on a phone</b>
+              <b>Anyone in church can follow on a phone</b>
               <small id="vlWhere"></small>
               <button type="button" class="btn btn-small" id="vlShow"><svg class="ic sm" aria-hidden="true"><use href="#i-monitor"/></svg>Show its QR code on the screen</button>
             </div>
