@@ -26,14 +26,24 @@ const decls = o => {
   return Object.keys(o).sort().map(k => k + ':' + o[k]).join(';');
 };
 let secret = [];
-const save = (name, r) => {
-  const css = {}, names = r.styles.map(s => {
+// a part's looks into css, and its HTML with their names
+const looks = (r, css) => {
+  const names = r.styles.map(s => {
     const main = decls(s.o), before = s.pseudo.before ? decls(s.pseudo.before) : '', after = s.pseudo.after ? decls(s.pseudo.after) : '';
     const cls = 'x' + crypto.createHash('sha1').update(main + '|' + before + '|' + after).digest('hex').slice(0, 7);
     css[cls] = { main, before, after };
     return cls;
   });
-  const html = r.html.replace(/class="k(\d+)"/g, (m, i) => `class="${names[+i]}"`);
+  return r.html.replace(/class="k(\d+)"/g, (m, i) => `class="${names[+i]}"`);
+};
+const save = (name, r) => {
+  const css = {};
+  // (the frames inside it, the console's previews: each its own copy, made small as the app makes it)
+  const subs = (r.frames || []).map(f => ({ html: looks(f, css), w: f.w, h: f.h, bg: f.bg }));
+  const html = looks(r, css).replace(/<span class="([^"]+)" data-mk-frame="(\d+)x(\d+)" data-mk-sub="(\d+)"><\/span>/g, (m, cls, w, h, i) => {
+    const s = subs[+i];
+    return `<div class="${cls}"><div class="mk" style="width:${s.w}px;height:${s.h}px;background:${s.bg};zoom:${(+w / s.w).toFixed(4)}">${s.html}</div></div>`;
+  });
   for (const s of secret) if (s && html.includes(s)) throw new Error(name + ' holds something private');
   if (/\b(?:10|172|192)\.\d+\.\d+\.\d+/.test(html.replace(/192\.168\.1\.20/g, ''))) console.log('  ! ' + name + ': an address is in it');
   if (/trycloudflare|samehf\.com/.test(html)) throw new Error(name + ' holds the tunnel address');

@@ -25,7 +25,7 @@ window.__grab = function (opts) {
     h4: 'div', h5: 'div', h6: 'div', body: 'div', form: 'div', fieldset: 'div', legend: 'div', dialog: 'div', details: 'div', summary: 'div', label: 'span' };
   const DROP = new Set(['script', 'style', 'template', 'noscript', 'link', 'meta', 'video', 'audio', 'object', 'embed', 'datalist', 'option']);
   const TEXTISH = el => /^(input|textarea|select)$/i.test(el.tagName) && !/^(checkbox|radio|range|hidden)$/.test(el.type || '');
-  const warnings = [], urls = new Set();
+  const warnings = [], urls = new Set(), frames = [];
 
   // ---- the elements that show, in order
   const els = [], idx = new Map(), blank = new Set();
@@ -202,7 +202,21 @@ window.__grab = function (opts) {
     }
     if (TEXTISH(n)) { tag = 'span'; inner = esc(tag0 === 'select' ? (n.selectedOptions[0] ? n.selectedOptions[0].text : '') : (n.value || n.placeholder || '')); }
     if (tag0 === 'canvas') { tag = 'span'; inner = ''; }
-    if (tag0 === 'iframe') { const r = getComputedStyle(n); return `<span${attrs} data-mk-frame="${Math.round(parseFloat(r.width))}x${Math.round(parseFloat(r.height))}" data-src="${q(n.getAttribute('src') || '')}"></span>`; }
+    // a frame of this app's own (the console's previews): what is inside it, taken the same way (9 Dec 2026: the next-up
+    // preview showed the main preview's verse on the website)
+    if (tag0 === 'iframe') {
+      const r = getComputedStyle(n);
+      let sub = '';
+      try {
+        const w = n.contentWindow;
+        if (w && w.document && w.document.body) {
+          if (!w.__grab) w.eval('window.__grab = ' + window.__grab.toString());
+          frames.push(w.__grab({ root: 'body', page: true, box: { x: 0, y: 0, w: w.innerWidth, h: w.innerHeight } }));
+          sub = ` data-mk-sub="${frames.length - 1}"`;
+        }
+      } catch (e) { warnings.push('frame not taken: ' + e.message); }
+      return `<span${attrs} data-mk-frame="${Math.round(parseFloat(r.width))}x${Math.round(parseFloat(r.height))}"${sub}></span>`;
+    }
     if (tag0 === 'hr') return `<hr${attrs}>`;
     if (inner === null) inner = blank.has(n) ? '' : [...n.childNodes].map(render).join('');
     return `<${tag}${attrs}>${inner}</${tag}>`;
@@ -212,6 +226,6 @@ window.__grab = function (opts) {
   let bg = 'transparent';
   for (let a = opts.page ? document.documentElement : root.parentElement; a; a = a.parentElement) { const c = getComputedStyle(a).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { bg = c; break; } }
   if (opts.page) { const c = getComputedStyle(document.body).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)') bg = c; }
-  return { html, styles, bg, w: Math.round(opts.box.w), h: Math.round(opts.box.h), urls: [...urls], warnings, count: els.length };
+  return { html, styles, bg, w: Math.round(opts.box.w), h: Math.round(opts.box.h), urls: [...urls], warnings, count: els.length, frames };
 };
 true;
