@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.24';
+const VERSION = '3.4.25';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -233,9 +233,15 @@ const DEFAULT_SETTINGS = {
   sensitivity: 0.5,           // voice detection: higher hears quieter speech, lower ignores more noise
   autoGain: true,             // a quiet microphone made louder for the speech service and the recording (engine AutoGain)
   speechDevice: 'auto',       // 'auto' (graphics card if there is one) | 'cuda' | 'cpu'
-  speechProvider: 'google',   // 'google' (through Chrome, free; the default) | 'local' (the model on this PC, free; downloaded
-                              // when it is chosen) | 'auto' (the model when it is installed and the graphics card is good,
-                              // otherwise Google) | 'soniox' (paid)
+  speechProvider: IS_MAC ? 'google' : 'auto',   // 'auto' (the default since 10 Dec 2026, Google before: Cohere Transcribe 2
+                              // Nano on this PC where it can run it, downloaded by itself, otherwise Google; Transcribe 2 only
+                              // with a good NVIDIA card) | 'google' (through Chrome, free) | 'local' (the model on this PC,
+                              // free; downloaded when it is chosen) | 'soniox' (paid)
+  localModel: 'nano',         // the model "On this PC" uses: 'nano' (Cohere Transcribe 2 Nano, 0.9 GB, runs on most PCs' processor:
+                              // the default) | 't2' (Cohere Transcribe 2, 4.3 GB: needs an NVIDIA card; downloaded only when
+                              // chosen). (Before 10 Dec 2026: Cohere Transcribe Arabic, which no longer runs: such a PC gets Nano.)
+  nanoAsked: false,           // a PC listening with Google, the default until 10 Dec 2026, was moved to Automatic once (nanoCheck)
+  nanoSlow: 0,                // the 3-second test of Nano on this PC's processor, in seconds, when it was too slow (0: not)
   speechHints: true,          // the cloud services that take hints are told the Bible book names and hymn titles to expect
   // detection
   autoShow: true,             // a reference said goes on screen without clicking Show
@@ -291,6 +297,7 @@ const ALLOWED = {
   speechDevice: ['auto', 'cuda', 'cpu'],
   uiLang: ['', 'en', 'ar'],
   speechProvider: ['auto', 'local', 'google', 'soniox'],
+  localModel: ['t2', 'nano'],
   englishVersion: ['kjv', 'bsb', 'web', 'asv', 'esv', 'apibible'],
   font: ['naskh', 'cairo', 'tajawal', 'kufi', 'readex', 'amiri', 'scheherazade'],
   layout: ['full', 'lower'],
@@ -362,7 +369,10 @@ function loadSettings() {
   try { txt = fs.readFileSync(SETTINGS_FILE, 'utf8'); } catch {
     // a new install. The offline download carries the speech model, and without internet Google can't listen: listen on this PC
     const fresh = { remotePin: newPin() };
-    if (fs.existsSync(path.join(ROOT, 'engine', 'models', 'cohere-transcribe-arabic-07-2026', 'model.safetensors'))) fresh.speechProvider = 'local';
+    if (['cohere-transcribe-2.0', 'cohere-transcribe-2.0-nano'].some(m => fs.existsSync(path.join(ROOT, 'engine', 'models', m, 'model.safetensors')))) {
+      fresh.speechProvider = 'local';
+      if (!fs.existsSync(path.join(ROOT, 'engine', 'models', 'cohere-transcribe-2.0', 'model.safetensors'))) fresh.localModel = 'nano';
+    }
     return Object.assign({}, DEFAULT_SETTINGS, fresh);
   }
   let raw = null;
@@ -418,10 +428,16 @@ let reporter = null;          // reports to the developer (made with the speech 
 let updater = null;           // updates from GitHub (made when the server starts)
 function settingsChanged(before) {
   broadcast('settings', publicSettings());
+  const modelSwitched = before.localModel !== settings.localModel;
+  if (modelSwitched) { refreshHardware(); modelChanged(); }      // (whether the other model is here)
   applySpeechSettings(before);
   if (reporter) reporter.settingChanged(before, settings);
-  // "On this PC" chosen: its model is downloaded now (Google listens until it is ready)
-  if (settings.speechProvider === 'local' && before.speechProvider !== 'local' && !hardware.localReady) installModel('On this PC was chosen');
+  // "On this PC" chosen, or its other model: that model is downloaded now (Google listens until it is ready)
+  if (settings.speechProvider === 'local' && (before.speechProvider !== 'local' || modelSwitched) && !hardware.localReady)
+    installModel(modelSwitched ? localModel().label + ' was chosen' : 'On this PC was chosen');
+  else if (settings.speechProvider === 'auto' && (before.speechProvider !== 'auto' || modelSwitched) && nanoAuto() && !hardware.localReady)
+    installModel('Automatic was chosen, and this PC can run Cohere Transcribe 2 Nano', { auto: true });
+  if (before.speechProvider !== settings.speechProvider || modelSwitched) modelChanged();
   if (before.font !== settings.font) cacheFont(settings.font);
   hub.emit('settings', settings, before);
 }
@@ -605,7 +621,7 @@ let plan = (() => { try { const p = JSON.parse(fs.readFileSync(PLAN_FILE, 'utf8'
 function savePlan() { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(PLAN_FILE, JSON.stringify(plan, null, 1)); } catch { /* ignore */ } }
 
 // =====================================================================================
-// Speech engine: the model on this PC (Cohere Transcribe Arabic), Google through Chrome, or a paid cloud service
+// Speech engine: the model on this PC (Cohere Transcribe 2, or its Nano), Google through Chrome, or a paid cloud service
 // =====================================================================================
 const speech = new Speech(ROOT);
 const liveInput = () => (settings.inputKind === 'loopback' ? { kind: 'loopback', name: settings.speakerName || '' } : { kind: 'mic', name: settings.micName || '' });
@@ -616,8 +632,8 @@ const PAID = ['soniox'];
 // What this PC has for listening. Google speech through Chrome (free, needs internet) is the default. "On this PC" uses
 // the model on this PC; it is downloaded when that is chosen (installModel), and Google listens until it is ready.
 // "Automatic" uses the model when it is installed and the graphics card is good enough for it, otherwise Google.
-const hardware = { gpu: null, gpuGood: false, gpuChecked: false, chrome: '', localReady: false, torchGpu: true };
-const modelJob = { state: 'idle', step: '', error: '', startedAt: 0, proc: null, switchWhenIdle: false, timer: null };
+const hardware = { gpu: null, gpuGood: false, gpuChecked: false, chrome: '', localReady: false, torchGpu: true, nano: null };
+const modelJob = { state: 'idle', step: '', error: '', startedAt: 0, proc: null, switchWhenIdle: false, timer: null, auto: false };
 function findChrome() {
   const env = process.env;
   if (IS_MAC) {
@@ -642,18 +658,29 @@ function findChrome() {
   }
   return '';
 }
+// The models "On this PC" can use (Settings -> Listening), Cohere's of December 2026. They need a newer transformers, which
+// Setup and their download put in. Transcribe 2 replaced Cohere Transcribe Arabic on 10 Dec 2026 (two church services,
+// against Soniox's text: 12.8 / 18.8 % different words instead of 17.3 / 24.1). Nano: a quarter of the size and about 3
+// times as fast without a graphics card (16.1 / 21.5 %), weaker on mixed Arabic and English.
+const LOCAL_MODELS = {
+  t2: { name: 'cohere-transcribe-2.0', label: 'Cohere Transcribe 2', mb: 4100 },
+  nano: { name: 'cohere-transcribe-2.0-nano', label: 'Cohere Transcribe 2 Nano', mb: 870 },
+};
+const localModel = () => LOCAL_MODELS[settings.localModel] || LOCAL_MODELS.t2;
+const modelDir = () => path.join(ROOT, 'engine', 'models', localModel().name);
 function localModelReady() {
   if (IS_MAC) return false;
-  const eng = path.join(ROOT, 'engine');
-  if (!fs.existsSync(path.join(enginePython(eng).packages, 'torch', '__init__.py'))) return false;   // the light install
+  const pkgs = enginePython(path.join(ROOT, 'engine')).packages;
+  if (!fs.existsSync(path.join(pkgs, 'torch', '__init__.py'))) return false;   // the light install
+  if (!fs.existsSync(path.join(pkgs, 'transformers', 'models', 'cohere_asr_v2'))) return false;   // (set up before 10 Dec 2026)
   return modelFilesHere();
 }
 // the model's files: in engine\models, or in the Hugging Face cache of this Windows user
 function modelFilesHere() {
-  if (fs.existsSync(path.join(ROOT, 'engine', 'models', 'cohere-transcribe-arabic-07-2026', 'model.safetensors'))) return true;
+  if (fs.existsSync(path.join(modelDir(), 'model.safetensors'))) return true;
   try {
     const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(os.homedir(), '.cache', 'huggingface'), 'hub');
-    const snaps = path.join(hub, 'models--CohereLabs--cohere-transcribe-arabic-07-2026', 'snapshots');
+    const snaps = path.join(hub, 'models--CohereLabs--' + localModel().name, 'snapshots');
     return fs.readdirSync(snaps).some(d => fs.existsSync(path.join(snaps, d, 'model.safetensors')));
   } catch { return false; }
 }
@@ -691,20 +718,69 @@ function checkGpu() {
   // drivers from before 2022 don't know compute_cap: then the card's name decides
   return query('name,memory.total,compute_cap').then(out => out || query('name,memory.total')).then(parse);
 }
+// Can this PC listen with Cohere Transcribe 2 Nano? (10 Dec 2026, the user: «I want nano 2 to be the default voice model if
+// the user has a system that can handle it… do research and simulate what systems truly can handle it».) Cohere gives no
+// processor figures, so it was measured on a Ryzen 9 9950X3D held back to look like smaller PCs: AVX2 instructions only,
+// 2 or 4 cores each shared with other work, and memory slowed to a laptop's 21 GB/s. Like a 4-core 15 W laptop, a sentence
+// of 12 s took 1.3 s and the words still being said about 1 s; like a 2-core one, 1.6 s and 1.3 s; it needs about 2.5 GB
+// of memory beside the app. Processors without AVX2 (Celeron, Pentium Silver, Atom) do a quarter of the sums a core and
+// mostly have 4 GB. Transcribe 2 on a processor took 2.5 times as long and 9.6 GB. So: an NVIDIA card of the GeForce 16 /
+// RTX 20 series or newer with 4 GB, or Intel Arc graphics; or a processor with AVX2 and FMA and 4 threads or more; with 8 GB
+// of memory. Once it is set up, its own 3-second test on this PC has the last word (NANO_SLOW).
+const NANO_SLOW = 0.8;        // (seconds for the engine's 3-second test: sentences then take about a third of their length)
+async function nanoCheck() {
+  const g = hardware.gpu, ramGB = os.totalmem() / 1073741824, threads = os.cpus().length, cpuName = ((os.cpus()[0] || {}).model || '').trim();
+  let feat = null;                        // the processor's instructions, as numpy in the speech engine sees them
+  const py = enginePython(path.join(ROOT, 'engine')).exe;
+  if (!IS_MAC && fs.existsSync(py)) {
+    feat = await new Promise(resolve => execFile(py, ['-I', '-s', '-c', 'from numpy._core._multiarray_umath import __cpu_features__ as f; import json; print(json.dumps({k: bool(f.get(k)) for k in ("AVX2", "FMA3")}))'],
+      { timeout: 15000, windowsHide: true }, (err, out) => { try { resolve(err ? null : JSON.parse(String(out).trim().split(/\r?\n/).pop())); } catch { resolve(null); } }));
+  }
+  // (no answer from the engine: the processor's name; these lines have no AVX2, or too little speed for it)
+  const weakName = /\b(Celeron|Pentium|Atom|Athlon|Sempron)\b|\bA\d{1,2}-\d{4}|\bE\d?-\d{3,4}\b|Core\(TM\) ?m\d|\bCore m\d/i.test(cpuName);
+  const avx2 = feat ? feat.AVX2 && feat.FMA3 : !weakName;
+  const card = !!g && (g.intel || ((g.cc != null ? g.cc >= 7 : gpuGood(g)) && g.memMB >= 3500));
+  const cpu = avx2 && threads >= 4;
+  const why = ramGB < 7 ? `${Math.round(ramGB)} GB of memory (8 GB needed)`
+    : !card && !avx2 ? 'a processor without AVX2 instructions (a Celeron, Pentium or Atom, or an older one)'
+      : !card && !cpu ? `${threads} processor threads (4 needed)` : '';
+  hardware.nano = { fits: !IS_MAC && !why, cpu: !IS_MAC && !why && cpu, card: !IS_MAC && !why && card, why, ramGB: Math.round(ramGB * 10) / 10, threads, cpuName, avx2 };
+  return hardware.nano;
+}
+// Automatic with Nano: it runs here, and it was not found too slow here
+const nanoAuto = () => !IS_MAC && settings.localModel === 'nano' && !!hardware.nano && hardware.nano.fits && !(settings.nanoSlow > 0);
 // (while the model is being downloaded it is not ready, even when PyTorch and the model's file are already there)
 function refreshHardware() { hardware.chrome = findChrome(); hardware.localReady = modelJob.state !== 'running' && localModelReady(); hardware.torchGpu = torchUsesGpu(); }
-const autoProvider = () => (IS_MAC ? 'google' : hardware.gpuGood && hardware.localReady && hardware.torchGpu ? 'local' : hardware.chrome ? 'google' : 'local');
+// Automatic: Nano on this PC where it runs, or Transcribe 2 where it is chosen and the NVIDIA card is good enough for it,
+// once its model is here; otherwise Google
+const autoProvider = () => (IS_MAC ? 'google' : hardware.localReady && (settings.localModel === 'nano' ? nanoAuto() : hardware.gpuGood && hardware.torchGpu)
+  ? 'local' : hardware.chrome ? 'google' : 'local');
 // "On this PC" before its model is ready: Google listens meanwhile (when Chrome is there). On a Mac: Google.
 const speechProvider = () => {
   const p = settings.speechProvider === 'auto' ? autoProvider() : settings.speechProvider;
   return p === 'local' && (IS_MAC || (!hardware.localReady && hardware.chrome)) ? 'google' : p;
 };
+// Nano's own 3-second test on this PC's processor, each time it is loaded there: over NANO_SLOW, sentences would take more
+// than a third of their length (and the words still being said longer), so Automatic listens with Google from then on and the
+// console says why; On this PC, chosen, still uses it. A later test that is fast enough (the PC plugged in, say) undoes it.
+function nanoTested(secs) {
+  const slow = secs > NANO_SLOW ? Math.round(secs * 100) / 100 : 0;
+  if (slow === (settings.nanoSlow || 0) || (!slow && !settings.nanoSlow)) return;
+  settings = Object.assign({}, settings, { nanoSlow: slow });
+  try { saveSettings(settings); } catch { /* kept for this time */ }
+  logLine('speech', slow ? `Cohere Transcribe 2 Nano: its 3-second test took ${slow} s on this PC's processor: too slow for Automatic` : 'Cohere Transcribe 2 Nano: fast enough on this PC now');
+  if (slow && settings.speechProvider === 'auto') {
+    notice('nanoSlow', `This PC turned out too slow for the speech model (3 seconds of sound took ${slow} s), so Google listens. Settings → Speech recognition → On this PC uses it anyway.`, null, 30000);
+    if (!speech.listening) applySpeechSettings(); else modelJob.switchWhenIdle = true;
+  }
+  modelChanged();
+}
 function hardwareInfo() {
   refreshHardware();
   // Chrome installed or the model set up since: an automatic choice follows (not in the middle of listening)
   if (hardware.gpuChecked && settings.speechProvider === 'auto' && autoProvider() !== speech.config.provider && !speech.listening) applySpeechSettings();
   return { gpu: hardware.gpu, gpuGood: hardware.gpuGood, gpuChecked: hardware.gpuChecked, chrome: !!hardware.chrome,
-    localReady: hardware.localReady, torchGpu: hardware.torchGpu, auto: autoProvider(), provider: speechProvider(), platform: process.platform };
+    localReady: hardware.localReady, torchGpu: hardware.torchGpu, auto: autoProvider(), provider: speechProvider(), platform: process.platform, nano: hardware.nano };
 }
 const cloudKey = () => (PAID.includes(speechProvider()) ? secrets[speechProvider() + 'Key'] || '' : '');
 // words to listen out for (cloud services that take a hint list): the words that name a hymn, the books of the Bible and
@@ -718,13 +794,15 @@ function keyterms() {
 }
 function applySpeechSettings(before) {
   const provider = speechProvider(), was = speech.config.provider;
+  const wasModel = speech.config.localModel;
   const cfg = { language: settings.listenLang, pause: settings.pause, sensitivity: settings.sensitivity, device: settings.speechDevice,
-    provider, keyterms: PAID.includes(provider) && settings.speechHints !== false ? keyterms() : [], record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false };
+    provider, localModel: settings.localModel, keyterms: PAID.includes(provider) && settings.speechHints !== false ? keyterms() : [], record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false };
   const key = cloudKey(), keyChanged = key !== speech.cloudKey;      // (a key pasted into settings.json in Notepad, too)
   speech.cloudKey = key;
   speech.chrome = hardware.chrome;
   speech.setConfig(cfg);
-  if (speech.child && (was !== provider || keyChanged || (before && before.speechDevice !== settings.speechDevice))) speech.restart();
+  if (speech.child && (was !== provider || keyChanged || (before && before.speechDevice !== settings.speechDevice)
+    || (provider === 'local' && wasModel !== settings.localModel))) speech.restart();
   if (speech.input.kind !== 'file') {
     const want = liveInput();
     if (want.kind !== speech.input.kind || want.name !== speech.input.name) speech.setInput(want);
@@ -733,28 +811,48 @@ function applySpeechSettings(before) {
 refreshHardware();
 speech.input = liveInput();
 speech.config = { language: settings.listenLang, pause: settings.pause, maxLen: 15, sensitivity: settings.sensitivity, device: settings.speechDevice,
-  provider: speechProvider(), record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false };
+  provider: speechProvider(), localModel: settings.localModel, record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false };
 speech.chrome = hardware.chrome;
 speech.cloudKey = '';
 setImmediate(() => { speech.cloudKey = cloudKey(); });
 // the engine starts once the graphics card has been looked at (for "Automatic"); it takes a moment
-speech.gate = checkGpu().catch(() => null).then(g => {
+speech.gate = checkGpu().catch(() => null).then(async g => {
   hardware.gpu = g; hardware.gpuGood = gpuGood(g); hardware.gpuChecked = true;
   refreshHardware();
-  const card = g && g.intel ? `${g.name} (${hardware.torchGpu ? 'the speech model on this PC can use it' : 'the speech engine was installed without its support: run Setup again to let the speech model use it'})`
-    : g ? `${g.name}, ${Math.round(g.memMB / 1024)} GB${!hardware.gpuGood ? ' (not suited to the speech model)'
-      : !hardware.torchGpu ? ' (the speech engine was installed without graphics-card support: run Setup again)' : ''}` : 'no NVIDIA graphics card';
+  await nanoCheck().catch(() => null);
+  const nano = hardware.nano || {};
+  // (a graphics card the speech engine was installed without matters to Transcribe 2; Nano runs on the processor too)
+  const noCard = settings.localModel === 't2' && settings.speechProvider !== 'google';
+  const card = g && g.intel ? `${g.name} (${hardware.torchGpu ? 'the speech model on this PC can use it' : 'the speech engine was installed without its support' + (noCard ? ': run Setup again to let the speech model use it' : '')})`
+    : g ? `${g.name}, ${Math.round(g.memMB / 1024)} GB${!hardware.gpuGood ? ' (not suited to Transcribe 2)'
+      : !hardware.torchGpu && noCard ? ' (the speech engine was installed without graphics-card support: run Setup again)' : ''}` : 'no NVIDIA graphics card';
   if (IS_MAC) speech.addLog(`This Mac: Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
-  else speech.addLog(`This PC: ${card}; speech model ${hardware.localReady ? 'installed' : 'not installed'}; Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
-  if (settings.speechProvider === 'auto') speech.addLog('Speech recognition: Automatic → ' + (autoProvider() === 'local' ? 'the model on this PC.' : 'Google, through Chrome.'));
+  else {
+    speech.addLog(`This PC: ${card}; ${nano.cpuName || 'a processor'}, ${nano.threads} threads${nano.avx2 ? '' : ', no AVX2'}, ${nano.ramGB} GB of memory; ` +
+      `${localModel().label} ${hardware.localReady ? 'installed' : 'not installed'}; Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
+    speech.addLog(nano.fits ? `Cohere Transcribe 2 Nano can run here (on the ${nano.card && !nano.cpu ? 'graphics card' : nano.card ? 'graphics card or the processor' : 'processor'})` +
+      (settings.nanoSlow > 0 ? `, but its 3-second test took ${settings.nanoSlow} s here: too slow, so Automatic uses Google.` : '.')
+      : `Cohere Transcribe 2 Nano is not for this PC: ${nano.why}. Automatic uses Google.`);
+  }
+  // Nano the default where it runs (10 Dec 2026): a PC listening with Google, the default until then, goes to Automatic once
+  // (its corner card says so, with a button back to Google). A new one starts on Automatic.
+  if (!settings.nanoAsked) {
+    const move = settings.speechProvider === 'google' && nanoAuto();
+    settings = Object.assign({}, settings, { nanoAsked: true }, move ? { speechProvider: 'auto' } : {});
+    try { saveSettings(settings); } catch { /* asked again next time */ }
+    if (move) { speech.addLog('Speech recognition: Google → Automatic, which listens with Cohere Transcribe 2 Nano on this PC' + (hardware.localReady ? '.' : ' once it is downloaded.')); broadcast('settings', publicSettings()); }
+  }
+  modelChanged();                              // (the console: whether Nano runs here, for the tutorial and the corner card)
+  if (settings.speechProvider === 'auto') speech.addLog('Speech recognition: Automatic → ' + (autoProvider() === 'local' ? `${localModel().label} on this PC.` : 'Google, through Chrome' + (nanoAuto() ? ' until Nano is here.' : '.')));
   applySpeechSettings();
-  if (settings.speechProvider === 'local' && !hardware.localReady) installModel('On this PC is chosen and its model is not here yet');
+  // the model downloaded by itself: Nano, for Automatic where it runs, or for On this PC (a PC that had Cohere Transcribe
+  // Arabic gets it in its place). Transcribe 2 only when it is chosen in Settings.
+  if (!hardware.localReady && settings.localModel === 'nano' && (settings.speechProvider === 'local' || (settings.speechProvider === 'auto' && nanoAuto())))
+    installModel(settings.speechProvider === 'local' ? 'On this PC is chosen and its model is not here yet' : 'this PC can run Cohere Transcribe 2 Nano', { auto: true });
 });
 
 // ---- the speech model for this PC: downloaded only when "On this PC" is chosen (Settings -> Listening). engine\setup.ps1
 // adds PyTorch (about 3 GB with an NVIDIA card, 0.2 GB without) and the model (4 GB, straight into engine\models).
-const MODEL_REPO = 'CohereLabs/cohere-transcribe-arabic-07-2026';
-const MODEL_DIR = path.join(ROOT, 'engine', 'models', 'cohere-transcribe-arabic-07-2026');
 // The Hugging Face key for the model's download. The download zip carries a read-only one (engine\hf-token.json, never
 // part of the code on GitHub), so the model downloads without signing in; a token saved in Settings is used first.
 // It is kept reversed and in base64, so leak checkers that look for "hf_..." don't switch it off. It can only download.
@@ -775,24 +873,28 @@ function folderMB(dir) {
 }
 function modelInfo() {
   return { state: modelJob.state, step: modelJob.step, error: modelJob.error, startedAt: modelJob.startedAt, ready: hardware.localReady,
-    modelMB: modelJob.state === 'running' ? folderMB(MODEL_DIR) : 0, hfTokenSet: !!secrets.hfToken };
+    modelMB: modelJob.state === 'running' ? folderMB(modelJob.dir || modelDir()) : 0, hfTokenSet: !!secrets.hfToken,
+    which: settings.localModel === 'nano' ? 'nano' : 't2', label: localModel().label, expectMB: localModel().mb, auto: !!modelJob.auto,
+    nano: hardware.nano ? { fits: hardware.nano.fits, why: hardware.nano.why, slow: settings.nanoSlow || 0, auto: nanoAuto() } : null,
+    provider: settings.speechProvider };
 }
 const modelChanged = () => broadcast('model', modelInfo());
 // The model's page on Hugging Face lets anyone download it once they have signed in and accepted its terms (accepted
 // straight away). This is asked before PyTorch is downloaded, so a refusal costs nothing.
 async function modelAccess() {
   try {
-    const r = await fetchWithTimeout(`https://huggingface.co/${MODEL_REPO}/resolve/main/config.json`, 15000,
+    const r = await fetchWithTimeout(`https://huggingface.co/CohereLabs/${localModel().name}/resolve/main/config.json`, 15000,
       { method: 'HEAD', redirect: 'manual', headers: hfToken() ? { Authorization: 'Bearer ' + hfToken() } : {} });
     if (r.status === 401 || r.status === 403) return 'token';
     return r.status < 400 ? 'ok' : 'Hugging Face answered with error ' + r.status + '.';
   } catch { return 'No internet connection.'; }
 }
-async function installModel(why) {
+// o.auto: started by itself (Nano where it runs), not from Settings: the console's corner card says so
+async function installModel(why, o) {
   if (modelJob.state === 'running' || IS_MAC) return;
   refreshHardware();
   if (hardware.localReady) { modelChanged(); return; }
-  Object.assign(modelJob, { state: 'running', step: 'Checking that the model can be downloaded…', error: '', startedAt: Date.now() });
+  Object.assign(modelJob, { state: 'running', step: 'Checking that the model can be downloaded…', error: '', startedAt: Date.now(), dir: modelDir(), auto: !!(o && o.auto) });
   modelChanged();
   const access = modelFilesHere() ? 'ok' : await modelAccess();
   if (access !== 'ok') {
@@ -803,14 +905,17 @@ async function installModel(why) {
     modelChanged();
     return;
   }
-  speech.addLog(`Speech model for this PC: downloading it (${why}). Google listens until it is ready.`);
+  speech.addLog(`Speech model for this PC: downloading ${localModel().label} (${why}). Google listens until it is ready.`);
   logLine('model', 'download started: ' + why);
   const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' });
   if (hfToken()) env.HF_TOKEN = hfToken();
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   let proc;
   try {
-    proc = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'engine', 'setup.ps1'), '-App'],
+    // (Nano where the processor runs it: PyTorch's processor version, 0.2 GB, not the graphics card's 3 GB; a graphics-card
+    //  version already here stays. Transcribe 2: the graphics card's.)
+    const nanoCpu = settings.localModel === 'nano' && hardware.nano && hardware.nano.cpu;
+    proc = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'engine', 'setup.ps1'), '-App'].concat(settings.localModel === 'nano' ? ['-Nano'] : [], nanoCpu ? ['-Cpu'] : []),
       { cwd: path.join(ROOT, 'engine'), env, windowsHide: true });
   } catch (e) {
     Object.assign(modelJob, { state: 'failed', step: '', error: 'Could not start the download: ' + e.message });
@@ -914,6 +1019,7 @@ speech.on('status', st => {
     wasListening = listening;
   }
   broadcast('speech', st); hub.emit('speech', st);
+  if (st && st.test != null && st.device === 'cpu' && /Nano/.test(st.model || '')) nanoTested(st.test);
   const line = `${st.state}${st.message ? ': ' + st.message : ''}${st.inputState && st.inputState.name ? `  [${st.inputState.kind}: ${st.inputState.name}${st.inputState.ok === false ? ' NOT OPEN' : ''}]` : ''}`;
   if (line !== lastSpeechLine) { lastSpeechLine = line; logLine('speech', line); }
 });
@@ -959,7 +1065,20 @@ function inputThere(d) {
 }
 speech.on('devices', d => { inputThere(d); broadcast('devices', d); });
 speech.on('level', l => broadcast('level', l));
-speech.on('music', m => broadcast('music', m));
+// the music meter in the log as well, when it says music for 3 s and when it stops for 5 s (since 3.4.25: the 10 Dec review
+// could not tell whether the band was heard, and the console looks for songs in more ways while it is)
+const musicLog = { on: false, since: 0, off: 0 };
+speech.on('music', m => {
+  broadcast('music', m);
+  const now = Date.now(), M = musicLog;
+  if (m && m.music >= 0.5) {
+    M.off = 0; M.since = M.since || now;
+    if (!M.on && now - M.since >= 3000) { M.on = true; logLine('music', 'heard: songs are looked for in more ways (the music meter)'); }
+  } else {
+    M.since = 0;
+    if (M.on) { M.off = M.off || now; if (now - M.off >= 5000) { M.on = false; logLine('music', 'stopped'); } }
+  }
+});
 speech.on('file', f => {
   broadcast('file', f);
   // a test recording is over: back to the input in the settings (they may have changed while it played)
@@ -1758,10 +1877,12 @@ const routes = {
     const b = await readBody(req);
     const held = b.held ? String(b.held).slice(0, 100) : undefined;      // why it stayed a card although the settings would put it up
     history('card', { label: String(b.label || '').slice(0, 100), labelEn: String(b.labelEn || '').slice(0, 100), ref: b.ref, source: String(b.source || '').slice(0, 20),
-      auto: !!b.auto, partial: !!b.partial, probable: !!b.probable, held, match: b.match });
+      auto: !!b.auto, partial: !!b.partial, probable: !!b.probable, held, match: b.match, again: b.again ? true : undefined });
     const m = b.match && typeof b.match === 'object' ? b.match : null;
     const how = m ? `; ${+m.hits || 0} words${m.fuzzy ? ', some heard differently' : ''}${m.block ? `, ${+m.block} in a row` : ''}` : '';
-    logLine('card', `${String(b.labelEn || b.label || '').slice(0, 100)}  (${String(b.source || '').slice(0, 20)}${b.probable ? ', not sure' : ''}${b.partial ? ', from words still being said' : ''}${how}; ${b.auto ? 'went up' : 'card only' + (held ? ': ' + held : '')})`);
+    // via: how the song was found, when not the usual way; again: a song heard again, its card brought back to the top
+    const via = b.via ? ', ' + String(b.via).slice(0, 80) : '';
+    logLine('card', `${String(b.labelEn || b.label || '').slice(0, 100)}  (${String(b.source || '').slice(0, 20)}${b.probable ? ', not sure' : ''}${b.partial ? ', from words still being said' : ''}${via}${how}; ${b.again ? 'heard again: its card back at the top' : b.auto ? 'went up' : 'card only' + (held ? ': ' + held : '')})`);
     const r = b.ref || {}, num = x => (Number.isInteger(x) && x > 0 ? x : null);
     if (num(r.book) && num(r.chapter)) {
       const ref = { book: num(r.book), chapter: num(r.chapter), verse: num(r.verse), verseEnd: num(r.verseEnd) };

@@ -654,6 +654,30 @@ pendingTests.push((async () => {
   eq('hymn named «محلى الإخوة متجمعين» (8 Dec): «ما أحلى الإخوة»', named('محلى الإخوة متجمعين'), 4);
   eq('hymn named «يا أبانا حمدًا ليك», a line inside the song (8 Dec)', named('يا أبانا حمدًا ليك'), 1);
 })());
+// ---- a song's short sentences put together and looked for as the search boxes do (10 Dec 2026: «يا مكفيني بخيرك. وحدك
+// ما ليش غيرك.», sung with music)
+pendingTests.push((async () => {
+  const slides = [
+    [0, 'أشكرك على ظروفي دي وعودك بتنسيني خوفي بتطمني ع اللي قدامي يا رب ضامن فيك حياتي'],
+    [0, 'ومسلم ليك أمري إنت حافظ عمري يا سندي ويا ستري ربي وسيبي يا مكفيني بخيرك وحدك ما ليش غيرك وبحكمتك تدبيرك تفاصيل مواعيدي'],
+    [1, 'ها نخاف من إيه وهو معانا وساكن فينا كل يوم بيقول يكون فيكون'],
+    [2, 'يا ملكنا يا إلهنا ما لك زي لما عينينا تشوف مجدك'],
+    [3, 'يا رب انت حياتي وانت خيري وانت غناي'],
+  ];
+  const fi = new VE.FuzzyQuoteIndex();
+  await fi.buildFrom(slides.map(([s, t], i) => [s, i, 0, t]), 100);
+  const sung = (...said) => {
+    const sl = new VE.SongLines(fi, ['أشكرك على ظروفي', 'ها نخاف من إيه', 'يا ملك الملوك', 'انت حياتي']);
+    let t = 1e6, r = null;
+    for (const [s, gap] of said) { t += gap * 1000; sl.heard(s, t, false); r = sl.searched(t); }
+    return r ? r.song : -1;
+  };
+  eq('sentences together: «ربي وسيب» then «يا مكفيني بخيرك وحدك ما ليش غيرك» (10 Dec)', sung(['ربي وسيب', 0], ['يا مكفيني بخيرك. وحدك ما ليش غيرك.', 5]), 0);
+  eq('sentences together: letters heard differently («ق» for «ك»)', sung(['يا مكفيني بخيرق', 0], ['وحدق ما ليش غيرق وبحكمتك', 4]), 0);
+  eq('sentences together: one sentence alone is not enough', sung(['يا مكفيني بخيرك وحدك ما ليش غيرك', 0]), -1);
+  eq('sentences together: more than 15 s apart', sung(['يا مكفيني بخيرك', 0], ['وحدك ما ليش', 16]), -1);
+  eq('sentences together: talk', sung(['النهارده هنتكلم عن الصلاه', 0], ['وازاي نصلي كل يوم في البيت', 5]), -1);
+})());
 
 function done() {
   if (pendingTests.length) { const p = pendingTests.splice(0); return Promise.all(p).then(done); }

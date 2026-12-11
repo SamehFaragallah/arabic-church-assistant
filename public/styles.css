@@ -246,6 +246,25 @@ body.console { height: 100vh; overflow: hidden; }
 .peek.went-up { border-left-color: var(--green); }
 .peek.not-up { border-left-color: #e8953a; }
 /* a card found while another view is open: a copy of it at the bottom right, sliding in from the right */
+/* the speech model downloading: its card at the bottom right, the pop-up cards above it while it is there */
+.model-dl { position: fixed; right: 18px; bottom: 18px; z-index: 61; width: 340px; max-width: calc(100vw - 36px); display: flex; flex-direction: column; gap: 7px;
+  padding: 12px 14px 12px; background: var(--raised); border: 1px solid var(--gold-line); border-left: 4px solid var(--gold); border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+.model-dl.done { border-color: rgba(63, 178, 127, .5); border-left-color: var(--green); }
+.model-dl.bad { border-color: var(--red-line); border-left-color: var(--red); }
+.model-dl .md-top { display: flex; align-items: center; gap: 8px; }
+.model-dl .md-title { flex: 1; font-size: 14px; font-weight: 600; color: var(--text); }
+.model-dl .md-x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 4px; line-height: 1; }
+.model-dl .md-x:hover { color: var(--text); }
+.model-dl .md-sub { font-size: 12.5px; line-height: 1.45; color: var(--soft); }
+.model-dl .md-bar { position: relative; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.model-dl .md-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--gold); border-radius: inherit; transition: width .8s ease; }
+.model-dl.done .md-bar i { background: var(--green); }
+.model-dl .md-bar.busy i { width: 28%; animation: md-busy 1.5s ease-in-out infinite; }
+@keyframes md-busy { from { transform: translateX(-100%); } to { transform: translateX(360%); } }
+.model-dl .md-line { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); }
+.model-dl .md-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.model-dl .md-acts:not(:has(button:not([hidden]))) { display: none; }
 .peeks { position: fixed; right: 18px; bottom: 18px; z-index: 60; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
 .peek { pointer-events: auto; width: 340px; max-width: calc(100vw - 36px); background: var(--raised); border: 1px solid var(--gold-line); border-left: 4px solid var(--gold);
   border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0,0,0,.35); padding: 10px 12px 12px; animation: peek-in .42s cubic-bezier(.2,.9,.25,1) both; }

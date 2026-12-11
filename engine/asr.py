@@ -1,4 +1,5 @@
-"""Voice detection (Silero VAD), sentence cutting, and speech-to-text (Cohere Transcribe Arabic)."""
+"""Voice detection (Silero VAD), sentence cutting, and speech-to-text (Cohere Transcribe 2, or its Nano)."""
+import gc
 import os
 import re
 import time
@@ -222,25 +223,38 @@ def clean_text(text):
 
 
 # --------------------------------------------------------------------------------------------- speech-to-text
-MODEL_NAME = "cohere-transcribe-arabic-07-2026"
-MODEL_REPO = "CohereLabs/" + MODEL_NAME
+# The models "On this PC" can use (Settings -> Listening -> Which model), both Cohere's, Apache-2.0, December 2026; they
+# need a transformers with cohere_asr_v2 (requirements.txt). They replaced Cohere Transcribe Arabic (July 2026) on 10 Dec
+# 2026: on two church services, against Soniox's text, 12.8 / 18.8 % different words (Nano 16.1 / 21.5, the Arabic model
+# 17.3 / 24.1), the same verses found. "t2": Cohere Transcribe 2 (2B, 4.3 GB, about 4.3 GB of the graphics card's memory).
+# "nano": Cohere Transcribe 2 Nano (450M, 0.9 GB, 1 GB of the card's memory, about 3 times as fast on a processor;
+# weaker on mixed Arabic and English and on film dialect).
+MODELS = {"t2": ("cohere-transcribe-2.0", "Cohere Transcribe 2"),
+          "nano": ("cohere-transcribe-2.0-nano", "Cohere Transcribe 2 Nano")}
 
 
-def find_model(explicit=None):
+def find_model(explicit=None, which="t2"):
     """The model folder: given on the command line, inside engine\\models, or in the Hugging Face cache."""
+    name = MODELS.get(which, MODELS["t2"])[0]
     cands = [explicit] if explicit else []
-    cands.append(os.path.join(HERE, "models", MODEL_NAME))
+    cands.append(os.path.join(HERE, "models", name))
     for c in cands:
         if c and os.path.isfile(os.path.join(c, "config.json")) and os.path.isfile(os.path.join(c, "model.safetensors")):
             return c
     try:
         from huggingface_hub import snapshot_download
-        p = snapshot_download(MODEL_REPO, local_files_only=True)
+        p = snapshot_download("CohereLabs/" + name, local_files_only=True)
         if os.path.isfile(os.path.join(p, "model.safetensors")):
             return p
     except Exception:
         pass
     return None
+
+
+# letters of a script that is neither Arabic nor Latin (Japanese, Chinese, Korean, Greek, Cyrillic…), and the accented
+# Latin letters of the other languages Transcribe 2 knows: an answer in a language nobody in church speaks
+OTHER_SCRIPT = re.compile(r"[Ͱ-ϿЀ-ӿ぀-ヿ㐀-鿿가-힯"
+                          r"àâçéèêëîïôûùüÿñãõąćęłńóśźżđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹäöß]", re.I)
 
 
 def gpu_device(torch):
@@ -271,14 +285,23 @@ def free_gpu(torch, device):
 
 
 class Transcriber:
-    """Cohere Transcribe Arabic: Arabic (MSA, Egyptian and other dialects) and English, also mixed."""
+    """Cohere Transcribe 2 (or its Nano): Arabic (MSA, Egyptian and other dialects) and English, also mixed."""
     beams = 1          # (answers weighed for a finished sentence: set when the model is loaded)
+    nano = False
+    v2 = False         # it finds the language itself on longer sounds (True once loaded; the drills also try it off)
+    label = "Cohere Transcribe 2"
 
     def __init__(self, model_dir, device="auto", log=print):
         import torch
-        from transformers import AutoProcessor, CohereAsrForConditionalGeneration
         self.torch = torch
         self.log = log
+        try:
+            from transformers import AutoModelForSpeechSeq2Seq as ModelClass, AutoProcessor, CohereAsrV2Processor  # noqa: F401
+        except ImportError:
+            raise RuntimeError("the speech model needs a newer transformers (run Setup again, or choose the model again in Settings)")
+        self.v2 = True
+        self.nano = "nano" in model_dir.replace("\\", "/").lower()     # (the Hugging Face cache: …--cohere-transcribe-2.0-nano/snapshots/<hash>)
+        self.label = "Cohere Transcribe 2 Nano" if self.nano else "Cohere Transcribe 2"
         gpu = gpu_device(torch) if device != "cpu" else None
         self.device = gpu or "cpu"
         self.gpu_name = torch.cuda.get_device_name(0) if gpu == "cuda" else torch.xpu.get_device_name(0) if gpu == "xpu" else ""
@@ -286,11 +309,25 @@ class Transcriber:
             torch.set_num_threads(max(2, min(16, (os.cpu_count() or 4) // 2)))
         self.processor = AutoProcessor.from_pretrained(model_dir)
         self.tok = self.processor.tokenizer
-        dtypes = [torch.float16] if gpu else [torch.bfloat16, torch.float32]
+        if not gpu:
+            # bfloat16 first only on a processor with instructions for it (AVX-512 BF16 or AMX: Ryzen 7000 and newer, recent
+            # Xeons); elsewhere float32 straight away. Trying bfloat16 on the others loaded the model twice before the test
+            # threw it away (10 Dec 2026, Nano on AVX2: 3.2 GB of memory instead of 2).
+            ok = [getattr(torch.cpu, n, None) for n in ("_is_avx512_bf16_supported", "_is_amx_tile_supported")]
+            bf16 = not all(ok) or any(f() for f in ok)
+            dtypes = [torch.bfloat16, torch.float32] if bf16 else [torch.float32]
+        else:
+            # (Transcribe 2 was made in bfloat16: on a card that has it, that; else half precision)
+            bf16 = False
+            try:
+                bf16 = torch.cuda.is_bf16_supported() if gpu == "cuda" else bool(torch.xpu.is_bf16_supported())
+            except Exception:
+                pass
+            dtypes = [torch.bfloat16] if bf16 else [torch.float16]
         self.model = None
         for dt in dtypes:
             self.dtype = dt
-            model = CohereAsrForConditionalGeneration.from_pretrained(model_dir, dtype=dt)
+            model = ModelClass.from_pretrained(model_dir, dtype=dt)
             self.model = model.to(self.device).eval()
             took = self._warm_up()
             # bfloat16 is fast only on processors made for it; otherwise float32 is quicker
@@ -298,9 +335,13 @@ class Transcriber:
                 break
             log(f"bfloat16 is slow on this processor ({took:.2f}s for the test); trying float32")
             del model, self.model
-        # a finished sentence is decoded weighing 4 answers (beam search) where the card is fast enough for it: an NVIDIA
-        # card always (an RTX 4070 takes about 0.1 s for the test), an Intel one when the 3-second test took under 0.4 s
-        self.beams = 4 if gpu == "cuda" or (gpu and took < 0.4) else 1
+            gc.collect()
+        # Nano: a finished sentence is decoded weighing 4 answers (beam search) where the card is fast enough for it: an
+        # NVIDIA card always, an Intel one when the 3-second test took under 0.4 s (10 Dec: 17.5 % word errors on mixed
+        # Arabic and English instead of 18.4). Transcribe 2: one answer (4 gave 12.9 % instead of 13.2, for more of the
+        # card's time; it already keeps an RTX 4070 busy a third of the time while someone speaks).
+        self.beams = 4 if self.nano and (gpu == "cuda" or (gpu and took < 0.4)) else 1
+        self.test_s = round(took, 3)     # (the app's check: Nano on a processor too slow for Automatic, server.js NANO_SLOW)
         log(f"Speech model on the {self.describe}: 3 seconds of sound took {took:.2f}s"
             + (f"; {self.beams} answers weighed for each sentence" if gpu else ""))
         self.speed = 0.0
@@ -319,21 +360,24 @@ class Transcriber:
         return "processor (CPU, " + ("bfloat16" if self.dtype == self.torch.bfloat16 else "float32") + ")"
 
     def _decode(self, audio, lang, beams=1):
+        """lang: 'ar', 'en', or None (it finds the language itself)."""
         torch = self.torch
-        inputs = self.processor(audio, sampling_rate=RATE, return_tensors="pt", language=lang, punctuation=True)
-        inputs = inputs.to(self.device)
-        inputs["input_features"] = inputs["input_features"].to(self.dtype)
+        inputs = self.processor.apply_transcription_request(audio, language=lang)
+        inputs = inputs.to(self.device, dtype=self.dtype)
+        chunks = inputs.pop("audio_chunk_index", None)
         max_new = int(min(440, len(audio) / RATE * 12 + 16))
         with torch.inference_mode():
             o = self.model.generate(**inputs, max_new_tokens=max_new, num_beams=beams,
                                     output_scores=True, return_dict_in_generate=True)
-        seq = o.sequences[0]
         if beams > 1 and getattr(o, "sequences_scores", None) is not None:
             score = float(o.sequences_scores[0])
         else:
             sc = self.model.compute_transition_scores(o.sequences, o.scores, normalize_logits=True)
             score = float(sc[0].float().mean()) if sc.numel() else -9.0
-        return self.processor.decode(seq, skip_special_tokens=True).strip(), score
+        kw = {"audio_chunk_index": chunks} if chunks is not None else {}
+        text = self.processor.decode(o.sequences, skip_special_tokens=True, **kw)
+        text = " ".join(text) if isinstance(text, list) else text
+        return text.strip(), score
 
     def transcribe(self, audio, mode="auto", final=True, both=False):
         """mode: 'ar' (Arabic, English quotes still come out in English), 'en', or 'auto'.
@@ -353,7 +397,16 @@ class Transcriber:
         t0 = time.time()
         beams = self.beams if final else 1
         lang = "en" if mode == "en" else "ar"
-        text, score = self._decode(audio, lang, beams)
+        if self.v2 and mode == "auto" and not both and len(audio) >= RATE * 4:
+            # Transcribe 2 on 4 s or more: it finds the language itself (Cohere's advice; the same or better on mixed and
+            # dialect speech). An answer in a language nobody in church speaks is asked again in Arabic. (Shorter sounds go
+            # the Arabic model's way below: left to itself, it wrote «حاضر يا فندم» as Japanese.)
+            text, score = self._decode(audio, None, beams)
+            if OTHER_SCRIPT.search(text):
+                text, score = self._decode(audio, "ar", beams)
+            mode = "done"
+        else:
+            text, score = self._decode(audio, lang, beams)
         if mode == "auto" and lang == "ar" and len(audio) > RATE * 0.6 and (both or latin_share(text) > 0.5 or score < UNSURE):
             t2, s2 = self._decode(audio, "en", beams)
             a_en, e_en = latin_share(text) > 0.5, latin_share(t2) > 0.5

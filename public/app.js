@@ -286,7 +286,7 @@
       textEl.textContent = rangeText(c).map(v => plain(v.text)).join(' ');
       showBtn.onclick = () => show(c, 'card');
     } else {
-      textEl.textContent = 'اختار العدد · pick the verse';
+      textEl.textContent = 'اختر العدد · pick the verse';
       const grid = el.querySelector('.verse-grid');
       grid.hidden = false;
       const n = bible.verseCount(c.book, c.chapter);
@@ -551,6 +551,7 @@
     card.song = s;
     card.src = src;
     lyCarded.set(s.id, Date.now());              // (its words sung next make no second card)
+    lyCardEl.set(s.id, card.el);
     const opt = card.el.querySelector('.sc-song');
     opt.hidden = false;
     fillSongOpt(opt, s, src, () => card.el.classList.add('shown'));
@@ -2057,6 +2058,7 @@
     if (r) { const s = lyrics.byId.get(lyOnScreen.id); clockShow(s, songSlides(s), r.to, r.why); }
   }, 250);
   const lyCarded = new Map();                 // song id -> when it last got a card (one card in ten minutes)
+  const lyCardEl = new Map();                 // song id -> its card (a song card, or a hymn card with that song)
   const arDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   const noRep = l => l.replace(/ ×\d+$/, '');
   async function loadLyrics() {
@@ -2296,11 +2298,13 @@
         return;
       }
     }
-    let hit = songLines.heard(text, Date.now(), verse && !lyOnScreen);
+    const now = Date.now();
+    let hit = songLines.heard(text, now, verse && !lyOnScreen);
     // The band playing and no song up: also a title sung, or a song heard a few words at a time over the last minute
     // (Google gets few words of a sung line right; 6 Dec, 22 YouTube songs: the card a median 8 s after the first words,
-    // not 20 s). Not in talk: a sermon says a title, or a few words of a song, now and then.
-    if (!lyOnScreen && !verse && musicOn()) { const ev = songLines.evidence(text, Date.now()); hit = hit || songLines.title(text) || ev; }
+    // not 20 s). Not in talk: a sermon says a title, or a few words of a song, now and then. Last, the sentences of the
+    // last 15 s together, looked for as the search boxes do (since 3.4.25; VE.SongLines.searched).
+    if (!lyOnScreen && !verse && musicOn()) { const ev = songLines.evidence(text, now); hit = hit || songLines.title(text) || ev || songLines.searched(now); }
     const s = hit && lyrics.songs[hit.song];
     if (!s) return;
     if (lyOnScreen && lyOnScreen.id === s.id) {          // (heard over the sentences before: the song, not which slide)
@@ -2308,13 +2312,13 @@
       return;
     }
     if (verse) return;
-    if (Date.now() - (lyCarded.get(s.id) || 0) < 10 * 60 * 1000) return;
+    if (songCardAgain(s, hit.slide, text) || Date.now() - (lyCarded.get(s.id) || 0) < 10 * 60 * 1000) return;
     lyCarded.set(s.id, Date.now());
     // a hymn announced a moment ago whose card has no song yet: this is it (its name went on in this sentence, or it is
     // being sung now)
     const p = hymnPending;
     if (p && !p.song && Date.now() - p.t < 20000 && p.el.isConnected) { songToHymnCard(p, s, hit.slide); return; }
-    addSongCard(s, hit.slide, text);
+    addSongCard(s, hit.slide, text, hit.searched ? 'the sentences heard together, as the search finds them' : undefined);
   }
   // Words still being sung, the band playing and no song up: the song's card as soon as a line of it is plain, before the
   // sentence ends (VE.SongLines.partial; 6 Dec, 20 YouTube songs: 5 s sooner through Google and Soniox alike, no wrong
@@ -2325,7 +2329,7 @@
     if (seg != null && verseSegs.includes(Math.floor(seg))) return;      // (a verse was found in these words: the Bible)
     const hit = songLines.partial(text, Date.now());
     const s = hit && lyrics.songs[hit.song];
-    if (!s || Date.now() - (lyCarded.get(s.id) || 0) < 10 * 60 * 1000) return;
+    if (!s || songCardAgain(s, hit.slide, text) || Date.now() - (lyCarded.get(s.id) || 0) < 10 * 60 * 1000) return;
     lyCarded.set(s.id, Date.now());
     const p = hymnPending;
     if (p && !p.song && Date.now() - p.t < 20000 && p.el.isConnected) { songToHymnCard(p, s, hit.slide); return; }
@@ -2345,9 +2349,33 @@
     opt.querySelector('.so-show').onclick = () => { showSlide(Object.assign({}, s, { slides }), 0, 'card'); if (shown) shown(); };
     return sl;
   }
-  function addSongCard(s, src, heard) {
+  // A song heard again that has its card still: that card back at the top, with the slide and words heard now, on the
+  // phone too (since 3.4.25: on 10 Dec a song with a card at 2:49 was sung again from 2:55 and found 13 times, and no card
+  // came, one card a song in ten minutes; its card was under five newer ones). At most every 30 s; its card closed, a new
+  // one after ten minutes as before. -> whether the song has its card
+  function songCardAgain(s, src, heard) {
+    const el = lyCardEl.get(s.id);
+    if (!el || !el.isConnected) return false;
+    if (cardsEl.firstElementChild === el || Date.now() - (el._again || 0) < 30000) return true;
+    el._again = Date.now();
+    el.querySelector('.time').textContent = timeStr();
+    const opt = el.querySelector('.so-opt') || el.querySelector('.sc-song');
+    const sl = opt ? fillSongOpt(opt, s, src, () => el.classList.add('shown')) : {};
+    if (el._card) el._card.src = src;
+    const h = el.querySelector('.so-heard');
+    if (h) h.textContent = `Heard again: “${heard.length > 90 ? heard.slice(0, 90) + '…' : heard}”` + (sl.chorus ? ', the chorus' : '');
+    el._peeked = false;                         // (its pop-up again, on another view)
+    cardsEl.prepend(el);
+    el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh');
+    clearTimeout(el._fresh); el._fresh = setTimeout(() => el.classList.remove('fresh'), 6000);
+    if (el._toPhone) el._toPhone(src, heard); else if (el._card) hymnToPhone(el._card);
+    api.post('/api/card', { label: s.title, labelEn: 'Song: ' + s.title, source: 'lyrics', again: true }).catch(() => {});
+    return true;
+  }
+  function addSongCard(s, src, heard, via) {
     cardsEl.querySelectorAll('.empty').forEach(x => x.remove());
     const el = $('#songCardTpl').content.firstElementChild.cloneNode(true);
+    lyCardEl.set(s.id, el);
     el.querySelector('.time').textContent = timeStr();
     el.querySelector('.so-title').textContent = s.title;
     el.querySelector('.so-meta').textContent = [s.author, 'Song lyrics'].filter(Boolean).join(' · ');
@@ -2358,14 +2386,21 @@
     el.querySelector('.x').onclick = () => el.remove();
     cardsEl.prepend(el);
     el.classList.add('fresh');
-    setTimeout(() => el.classList.remove('fresh'), 6000);
-    api.post('/api/card', { label: s.title, labelEn: 'Song: ' + s.title, source: 'lyrics' }).catch(() => {});   // (the log: for checking afterwards)
-    const toPhone = v => api.post('/api/found/song', { key: 'l:' + s.id, heard, how: 'sung', lyric: { id: s.id, title: s.title, src },
-      songs: v ? [{ id: v.id, title: v.title }] : [] }).catch(() => {});     // (the phone's Found list: PowerPoint, and Video once found)
-    toPhone(null);
+    el._fresh = setTimeout(() => el.classList.remove('fresh'), 6000);
+    api.post('/api/card', { label: s.title, labelEn: 'Song: ' + s.title, source: 'lyrics', via }).catch(() => {});   // (the log: for checking afterwards)
+    // (the phone's Found list: PowerPoint, and Video once found; sent again with the slide heard when its card comes back up)
+    let video = null, at = src, said = heard;
+    const toPhone = (a, h) => {
+      if (a != null) { at = a; said = h; }
+      api.post('/api/found/song', { key: 'l:' + s.id, heard: said, how: 'sung', lyric: { id: s.id, title: s.title, src: at },
+        songs: video ? [{ id: video.id, title: video.title }] : [] }).catch(() => {});
+    };
+    el._toPhone = toPhone;
+    toPhone();
     songVideo(s.title).then(v => {
       if (!v) { el.querySelector('.so-vt').textContent = 'No video with the words and music found'; return; }
-      toPhone(v);
+      video = v;
+      toPhone();
       el.querySelector('.so-thumb img').src = ytThumb(v.id);
       el.querySelector('.so-vt').textContent = v.title;
       const play = el.querySelector('.so-play');
@@ -2820,6 +2855,7 @@
     es.addEventListener('file', e => onFile(JSON.parse(e.data)));
     es.addEventListener('speech-warn', e => banner(esc(JSON.parse(e.data).message), 'info', 'warn', 10000));
     // (listening stopped when the PC went to sleep: said until it is turned on again)
+    es.addEventListener('model', e => renderDl(JSON.parse(e.data)));
     es.addEventListener('notice', e => {                // (a notice may carry a button: open a page, or ask the server for something)
       const n = JSON.parse(e.data), a = n.action;
       if (n.clear) return clearBanner(n.key);
@@ -2926,18 +2962,71 @@
 
   // the tutorial again, from Settings (7 Dec 2026): with a ✕ and no waits; its Soniox steps' Write to the developer opens
   // Settings at the form
+  // ---- the speech model downloading: Cohere Transcribe 2 Nano by itself where this PC runs it (since 3.4.25), or a model
+  // chosen in Settings. Its progress in a card at the bottom right (the user, 10 Dec 2026: «Show a progress bar in the
+  // bottom right for this, not just in the settings»): the speech engine's parts first (no sizes known), then the model's
+  // megabytes. ✕ hides it (the download goes on, and Settings shows it); its next state brings it back.
+  const dl = { m: null, hidden: false, was: '', doneAt: 0 };
+  function renderDl(m) {
+    const box = $('#modelDl');
+    if (!box || !m) return;
+    if (m.state !== dl.was) {
+      if (m.state === 'done' && dl.was === 'running') { dl.doneAt = Date.now(); setTimeout(() => renderDl(dl.m), 20500); }
+      dl.hidden = false; dl.was = m.state;
+    }
+    dl.m = m;
+    const st = m.state, q = s => box.querySelector(s);
+    const show = !dl.hidden && (st === 'running' || (st === 'done' && Date.now() - dl.doneAt < 20000) || ((st === 'failed' || st === 'needs-token') && m.auto));
+    box.hidden = !show;
+    $('#peeks').style.bottom = show ? box.offsetHeight + 28 + 'px' : '';
+    if (!show) return;
+    box.classList.toggle('done', st === 'done');
+    box.classList.toggle('bad', st === 'failed' || st === 'needs-token');
+    const running = st === 'running', mb = running ? m.modelMB || 0 : 0;
+    q('.md-title').textContent = st === 'done' ? 'The speech model is ready' : st === 'failed' ? 'The speech model did not download'
+      : st === 'needs-token' ? 'The speech model needs a sign-in' : m.auto ? 'This PC can listen by itself' : 'Downloading the speech model';
+    q('.md-sub').textContent = st === 'done' ? `${m.label} ${listening ? 'takes over when listening stops.' : 'listens from now on.'}`
+      : st === 'failed' ? `${m.error || 'The download stopped.'} Google keeps listening.`
+        : st === 'needs-token' ? 'Hugging Face asks for a sign-in first: Settings → Speech recognition.'
+          : `${m.label}: free, and no internet needed while listening. Google listens until it is ready.`;
+    const bar = q('.md-bar');
+    bar.hidden = !running && st !== 'done';
+    bar.classList.toggle('busy', running && !mb);
+    bar.querySelector('i').style.width = st === 'done' ? '100%' : mb ? Math.min(99, Math.round(mb / (m.expectMB || 1) * 100)) + '%' : '';
+    q('.md-line').hidden = !running;
+    q('.md-step').textContent = mb ? 'Downloading the model' : 'Getting the speech engine ready';
+    q('.md-mb').textContent = mb ? `${mb.toLocaleString('en')} of ${(m.expectMB || 0).toLocaleString('en')} MB` : '';
+    q('.md-retry').hidden = st !== 'failed';
+    q('.md-google').hidden = !(m.auto && m.provider === 'auto' && st !== 'done');
+    $('#peeks').style.bottom = box.offsetHeight + 28 + 'px';
+  }
+  function wireDl() {
+    const box = $('#modelDl');
+    if (!box) return;
+    box.querySelector('.md-x').onclick = () => { dl.hidden = true; renderDl(dl.m); };
+    box.querySelector('.md-set').onclick = () => window.open('/settings#engine', 'vf-settings');
+    box.querySelector('.md-retry').onclick = () => api.post('/api/model/install').then(renderDl).catch(e => banner(esc(e.message), 'error', 'model', 8000));
+    // (Automatic back to Google: the download stops, and nothing is downloaded by itself again)
+    box.querySelector('.md-google').onclick = async () => {
+      await api.post('/api/model/cancel').catch(() => {});
+      await saveSettings({ speechProvider: 'google' });
+    };
+  }
   function writeToDev() { window.open('/settings#feedback', 'vf-settings'); }
   function replayWelcome() {
-    if (window.ACAWelcome && !window.ACAWelcome.open) window.ACAWelcome.show({ replay: true, save: saveSettings, write: writeToDev });
+    if (window.ACAWelcome && !window.ACAWelcome.open) window.ACAWelcome.show({ replay: true, save: saveSettings, write: writeToDev, speech: () => dl.m });
   }
 
   // ================================================================ start
   (async function boot() {
     wire();
+    wireDl();
+    api.get('/api/model').then(renderDl).catch(() => {});
     if (desktop && desktop.onAskQuit) desktop.onAskQuit(askQuit);       // (the console's own "Quit?")
     try { settings = Object.assign({}, settings, await api.get('/api/settings')); } catch { /* the event stream brings them */ }
     // the first start: the welcome (language, what the app does, where to ask for help), until it is read to the end
-    if (settings.welcomeSeen === false && window.ACAWelcome) window.ACAWelcome.show({ save: saveSettings, write: writeToDev });
+    // (speech: what the speech model is doing, for the line about Nano: this PC can listen by itself, and it is downloading)
+    if (settings.welcomeSeen === false && window.ACAWelcome) window.ACAWelcome.show({ save: saveSettings, write: writeToDev, speech: () => dl.m });
     // Settings → Show the tutorial again (7 Dec 2026): Settings closes and it plays here, over the app. The desktop app
     // asks through its preload; a browser's Settings tab through a message to this tab, or by opening /#tutorial
     else if (location.hash === '#tutorial') { history.replaceState(null, '', location.pathname + location.search); replayWelcome(); }

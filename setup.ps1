@@ -84,9 +84,14 @@ if (-not $NoEngine) {
   if ($Cpu) { $args2 += '-Cpu' }
   if ($Repair) { $args2 += '-Repair' }
   # (a PC that has the model already keeps it, with what it needs)
-  $hasModel = Test-Path (Join-Path $root 'engine\models\cohere-transcribe-arabic-07-2026\model.safetensors')
+  # (the model is Cohere Transcribe 2 Nano, since 10 Dec 2026; Transcribe 2 stays where it is already. A PC with
+  #  Cohere Transcribe Arabic, the model before, gets Nano: that one no longer runs)
+  $m = Join-Path $root 'engine\models'
+  $hasT2 = Test-Path (Join-Path $m 'cohere-transcribe-2.0\model.safetensors')
+  $hasModel = $hasT2 -or (Test-Path (Join-Path $m 'cohere-transcribe-2.0-nano\model.safetensors')) -or (Test-Path (Join-Path $m 'cohere-transcribe-arabic-07-2026\model.safetensors'))
+  if (-not $hasT2) { $args2 += '-Nano' }
   if ($Model -or $hasModel) {
-    Say "Setting up the speech engine with the model for this PC (the first time takes about 10 minutes and downloads 3 to 7 GB)..." Cyan
+    Say "Setting up the speech engine with the model for this PC (the first time takes a few minutes and downloads about 1 GB, 4 GB with an NVIDIA card)..." Cyan
   } else {
     $args2 += '-Light'
     Say "Setting up the speech engine for Google speech (about 80 MB). The model for this PC is downloaded only if it is chosen in Settings." Cyan

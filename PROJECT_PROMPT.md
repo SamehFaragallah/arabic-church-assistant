@@ -11,7 +11,8 @@ the projector and the livestream.
 SPEECH
 - Turn speech into text on this PC, with no Google and no internet while listening, and keep listening for a whole
   1–2 hour service: never stop after a sentence or two, recover by itself from an unplugged microphone or a crash.
-- Use the most accurate Arabic model that runs here (Cohere Transcribe Arabic on the NVIDIA graphics card, or the
+- Use the most accurate Arabic model that runs here (since 10 Dec 2026 Cohere Transcribe 2 Nano by default, on most PCs' processor,
+  and Cohere Transcribe 2 when chosen, with an NVIDIA card; Cohere Transcribe Arabic before), on the NVIDIA graphics card, or the
   processor without one). Measure it against Google and Whisper on real Egyptian Arabic.
 - Voice detection (not loudness) to cut sentences; live text while the pastor speaks; Arabic and English mixed
   without switching anything.

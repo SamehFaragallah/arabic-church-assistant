@@ -1,4 +1,4 @@
-// Runs the speech engine (engine\engine.py: Cohere Transcribe Arabic on this PC, Google through a hidden Chrome, or a cloud
+// Runs the speech engine (engine\engine.py: Cohere Transcribe 2 on this PC, Google through a hidden Chrome, or a cloud
 // service) and keeps it running.
 // The engine reads JSON commands on stdin and writes JSON events on stdout (see engine.py).
 'use strict';
@@ -104,7 +104,7 @@ class Speech extends EventEmitter {
     try {
       // (-s and PYTHONNOUSERSITE: only the packages Setup installed, never ones from a Python the user has of their own)
       child = spawn(this.python, ['-u', '-s', 'engine.py', '--managed', '--device', this.config.device || 'auto', '--language', this.config.language || 'auto',
-        '--provider', this.config.provider || 'local'], {
+        '--provider', this.config.provider || 'local', '--local-model', this.config.localModel === 'nano' ? 'nano' : 't2'], {
         cwd: this.dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
         // (PYTHONDONTWRITEBYTECODE on a Mac: nothing may be written inside the app; its Python files come compiled)
         env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1', PYTHONNOUSERSITE: '1', HF_HUB_OFFLINE: '1',
@@ -206,7 +206,7 @@ class Speech extends EventEmitter {
     this.lastEvent = Date.now();
     switch (ev.ev) {
       case 'status': {
-        this.info = { device: ev.device, where: ev.where, gpu: ev.gpu, model: ev.model };
+        this.info = { device: ev.device, where: ev.where, gpu: ev.gpu, model: ev.model, test: ev.test };   // (test: the model's 3-second test, s)
         let st = ev.state;
         if (st === 'ready' && this.listening) st = 'listening';
         this.setState(st, ev.message);

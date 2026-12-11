@@ -358,7 +358,7 @@
           <div class="grp"><div class="card">
             <div class="row">
               <div class="k"><div class="l">Menus and help</div><div class="d">The app’s menus, buttons and help.</div></div>
-              <div class="seg" id="uiLang" data-no-i18n><button type="button" data-v="en" lang="en">English</button><button type="button" data-v="ar" lang="ar">عربي</button></div>
+              <div class="seg" id="uiLang" data-no-i18n><button type="button" data-v="en" lang="en">English</button><button type="button" data-v="ar" lang="ar">العربية</button></div>
             </div>
             <!-- with the language, at the top (user, 7 Dec 2026) -->
             <div class="row" id="tutorialRow">
@@ -386,8 +386,8 @@
             <h3>Speech recognition</h3>
             <div class="engines" id="speechProvider">
               <button type="button" class="eng" data-v="google"><span class="tile"><i data-ic="globe"></i></span><span class="eb"><span class="en"><b>Google</b></span><span class="ed">Google’s speech recognition. Needs Google Chrome.</span><span class="et"><span>Free</span><span>Online</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
-              <button type="button" class="eng" data-v="local"><span class="tile"><i data-ic="chip"></i></span><span class="eb"><span class="en"><b>On this PC</b></span><span class="ed">Needs an NVIDIA card (6 GB), Intel Arc or a fast processor. A 7 GB download.</span><span class="et"><span>Free</span><span>Offline</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
-              <button type="button" class="eng" data-v="auto"><span class="tile"><i data-ic="auto"></i></span><span class="eb"><span class="en"><b>Automatic</b></span><span class="ed" id="autoNote">This PC's model when it is installed and the graphics are good enough, otherwise Google</span><span class="et"><span>Free</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
+              <button type="button" class="eng" data-v="local"><span class="tile"><i data-ic="chip"></i></span><span class="eb"><span class="en"><b>On this PC</b></span><span class="ed">Cohere Transcribe 2 Nano runs on most PCs of the last 8 years (8 GB of memory). About a 1 GB download.</span><span class="et"><span>Free</span><span>Offline</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
+              <button type="button" class="eng" data-v="auto"><span class="tile"><i data-ic="auto"></i></span><span class="eb"><span class="en"><b>Automatic</b></span><span class="ed" id="autoNote">Cohere Transcribe 2 Nano on this PC where it runs (it downloads by itself), otherwise Google</span><span class="et"><span>Free</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
               <button type="button" class="eng" data-v="soniox"><span class="tile"><i data-ic="wave"></i></span><span class="eb"><span class="en"><b>Soniox</b><span class="badge">Hears best</span></span><span class="ed">Arabic and English, also mixed.</span><span class="et"><span>About $0.12 an hour</span><span>Online</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
             </div>
             <!-- the welcome's Soniox note, here too (7 Dec 2026), with the button to its steps (the user: "offer this soniox setup in the settings page too") -->
@@ -429,11 +429,15 @@
                 <div id="modelTokenForm" class="k" hidden>
                   <div class="d">The model is free, but Hugging Face asks for a sign-in: 1. make an account at
                     <a href="https://huggingface.co/join" target="_blank" rel="noopener">huggingface.co</a>;
-                    2. accept the terms on <a href="https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026" target="_blank" rel="noopener">the model's page</a>;
+                    2. accept the terms on <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" target="_blank" rel="noopener" id="hfModelLink">the model's page</a>;
                     3. make a <i>Read</i> token at <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> and paste it here.</div>
                   <span class="keyform"><input id="hfToken" type="password" autocomplete="off" placeholder="Hugging Face token"><button class="btn btn-primary" id="hfSave" type="button">Save and download</button></span>
                 </div>
                 <div class="bts"><button class="btn" id="modelGo" type="button" hidden>Download it now</button><button class="btn btn-ghost" id="modelStop" type="button" hidden>Stop the download</button></div>
+              </div>
+              <div class="row stack" id="localModelRow">
+                <div class="k"><div class="l">Which model</div><div class="d">Nano runs on most PCs, on the processor alone, and is the one Automatic downloads by itself. Transcribe 2 hears services a little better but needs an NVIDIA graphics card (6 GB): a 4.3 GB download, only when it is chosen here.</div></div>
+                <div class="seg" id="localModel"><button type="button" data-v="nano">Transcribe 2 Nano (0.9 GB)</button><button type="button" data-v="t2">Transcribe 2 (4.3 GB)</button></div>
               </div>
               <div class="row stack" id="deviceRow">
                 <div class="k"><div class="l">Run the speech model on</div><div class="d">Automatic: the graphics card when it can, else the processor. Changing it restarts the engine.</div></div>
@@ -696,7 +700,7 @@
 
   <aside class="side" id="sideCol" data-scroll="s" aria-label="Preview, ideas and phones">
     <div class="swrap">
-      <section class="ss" id="previewSec" data-sec="preview" data-find="preview display screen look live معاينة العرض الشاشة الشكل الداتا">
+      <section class="ss" id="previewSec" data-sec="preview" data-find="preview display screen look live معاينة العرض الشاشة الشكل الداتا جهاز العرض شاشة العرض التنسيق">
         <div class="ss-head"><span class="tile"><i data-ic="eye"></i></span><h2>Preview</h2><span class="live"><i></i>Live</span></div>
         <div class="pcard" id="previewCard">
           <div class="preview" id="previewBox"><iframe id="preview" src="/display?sample=1&amp;embed=1" title="Display preview" tabindex="-1"></iframe></div>
@@ -704,7 +708,7 @@
         </div>
       </section>
       <!-- (right below the preview: user, 7 Dec 2026) -->
-      <section class="ss fb" id="feedback" data-sec="feedback" data-find="ideas problems developer write email bug help feedback أفكار مشاكل المطور المطوّر اكتب ابعت مساعدة مشكلة فكرة إيميل">
+      <section class="ss fb" id="feedback" data-sec="feedback" data-find="ideas problems developer write email bug help feedback أفكار مشاكل مشكلات المطور المطوّر المبرمج اكتب ابعت أرسل راسل مساعدة مشكلة فكرة إيميل البريد الإلكتروني">
         <div class="ss-head"><span class="tile"><i data-ic="bulb"></i></span><h2>Ideas and problems</h2></div>
         <div class="scard spad">
           <p class="sd" style="margin:0">Something not working, or an idea that would help? It goes straight to the developer.</p>
@@ -718,7 +722,7 @@
           <div class="sd" id="fbStatus"></div>
         </div>
       </section>
-      <section class="ss" id="remote" data-sec="remote" data-find="phone remote pin wifi network internet anywhere link qr code الموبايل الريموت الرقم السري كود الشبكة النت الإنترنت لينك رابط واي فاي">
+      <section class="ss" id="remote" data-sec="remote" data-find="phone remote pin wifi network internet anywhere link qr code الموبايل الريموت الرقم السري كود الرمز الشبكة النت الإنترنت لينك رابط واي فاي">
         <div class="ss-head"><span class="tile"><i data-ic="phone"></i></span><h2>Phone remote</h2><span class="tag">with a PIN</span></div>
         <div class="scard">
           <div class="spad">
@@ -739,7 +743,7 @@
           </div>
         </div>
       </section>
-      <section class="ss" id="viewer" data-sec="viewer" data-find="viewer follow along qr code link translation languages show screen english المتابعة تابع كود لينك رابط ترجمة اللغات الشاشة الإنجليزي">
+      <section class="ss" id="viewer" data-sec="viewer" data-find="viewer follow along qr code link translation languages show screen english المتابعة تابع كود الرمز لينك رابط ترجمة اللغات الشاشة الإنجليزي الإنجليزية">
         <div class="ss-head"><span class="tile"><i data-ic="lang"></i></span><h2>Viewer</h2><span class="tag good">no PIN</span></div>
         <div class="scard">
           <div class="qrrow">
@@ -859,6 +863,7 @@
     set('uiLang', b.dataset.v); clearTimeout(saveTimer); await save(); location.reload();
   });
   wireChoices('speechDevice', 'speechDevice');
+  wireChoices('localModel', 'localModel');
   wireChoices('speechProvider', 'speechProvider');
   const STT = { soniox: { key: 'sonioxKey', help: 'Make an account at <a href="https://console.soniox.com/" target="_blank" rel="noopener">console.soniox.com</a>, add funds, then API Keys → create one and paste it here.' } };
   let sttEditing = false;
@@ -988,6 +993,7 @@
     mark('listenLang', s.listenLang || 'ar');
     mark('uiLang', s.uiLang || 'en');
     mark('speechDevice', s.speechDevice || 'auto');
+    mark('localModel', s.localModel || 'nano');
     mark('speechProvider', s.speechProvider || 'google');
     renderModel();
     const stt = STT[s.speechProvider];
@@ -1352,7 +1358,7 @@
   const setHint = (id, t) => { const el = document.querySelector(`.tab[data-go="${id}"] small`); if (el && el.textContent !== t) el.textContent = t; };
   function hints() {
     const on = ['autoShow', 'readAlong', 'navFollow', 'catchQuotes', 'autoShowQuotes', 'songFollow'].filter(k => $('#' + k).checked).length;
-    setHint('language', s.uiLang === 'ar' ? 'عربي' : 'English');
+    setHint('language', s.uiLang === 'ar' ? 'العربية' : 'English');
     setHint('engine', { google: 'Google', local: 'On this PC', auto: 'Automatic', soniox: 'Soniox' }[s.speechProvider || 'google'] || '');
     setHint('english', enAbbr);
     setHint('detection', on + ' on');
@@ -1561,30 +1567,41 @@
       placeModel();
       return;
     }
-    const g = h.gpu;
-    let s = 'This PC: ' + (g && g.intel ? g.name : g ? `${g.name} (${Math.round(g.memMB / 1024)} GB)` : 'no NVIDIA graphics card');
-    if (g && g.intel) s += h.torchGpu === false ? ', but the speech engine was installed without its support (run Setup again)' : ', which "On this PC" runs the model on';
-    else if (g && !h.gpuGood) s += ', not suited to the model (it needs 6 GB)';
-    else if (g && !h.localReady) s += ', but the model isn\'t installed';
-    else if (g && h.torchGpu === false) s += ', but the speech engine was installed without graphics-card support (run Setup again)';
-    s += h.auto === 'local' ? ' → the model on this PC' : ' → Google';
-    if (h.auto === 'local' && !(h.gpuGood && h.localReady && h.torchGpu !== false)) s += ' (Google needs Chrome, which isn\'t installed)';
-    $('#autoNote').textContent = s;
+    const g = h.gpu, n = h.nano;
+    if (n && ((s && s.localModel) || 'nano') === 'nano') {
+      const slow = model && model.nano && model.nano.slow;
+      $('#autoNote').textContent = 'This PC: ' + (slow ? `Cohere Transcribe 2 Nano was too slow on it (3 seconds of sound took ${slow} s)`
+        : !n.fits ? 'Cohere Transcribe 2 Nano is not for it: ' + n.why : h.localReady ? 'Cohere Transcribe 2 Nano runs here' : 'Cohere Transcribe 2 Nano can run here, and downloads by itself')
+        + ' → ' + (h.auto === 'local' ? 'the model on this PC' : n.fits && !slow ? 'Google until it is downloaded' : 'Google');
+      return;
+    }
+    let line = 'This PC: ' + (g && g.intel ? g.name : g ? `${g.name} (${Math.round(g.memMB / 1024)} GB)` : 'no NVIDIA graphics card');
+    if (g && g.intel) line += h.torchGpu === false ? ', but the speech engine was installed without its support (run Setup again)' : ', which "On this PC" runs the model on';
+    else if (g && !h.gpuGood) line += ', not suited to the model (it needs 6 GB)';
+    else if (g && !h.localReady) line += ', but the model isn\'t installed';
+    else if (g && h.torchGpu === false) line += ', but the speech engine was installed without graphics-card support (run Setup again)';
+    line += h.auto === 'local' ? ' → the model on this PC' : ' → Google';
+    if (h.auto === 'local' && !(h.gpuGood && h.localReady && h.torchGpu !== false)) line += ' (Google needs Chrome, which isn\'t installed)';
+    $('#autoNote').textContent = line;
   }
   // the speech model for this PC: downloaded when "On this PC" is chosen; how far it is, or what it needs
   let model = null;
   function renderModelBox() {
     if (!model || !s) return;
-    const st = model.state, chosen = s.speechProvider === 'local';
-    const show = st === 'running' || st === 'needs-token' || ((chosen || st === 'done') && (!model.ready || st !== 'idle')) || (st === 'failed' && chosen);
+    const auto = s.speechProvider === 'auto' && model.nano && model.nano.auto, slow = model.nano && model.nano.slow;
+    const st = model.state, chosen = s.speechProvider === 'local' || auto;
+    const show = st === 'running' || st === 'needs-token' || ((chosen || st === 'done') && (!model.ready || st !== 'idle')) || (st === 'failed' && chosen)
+      || (s.speechProvider === 'auto' && slow && st === 'idle');
     $('#modelBox').hidden = !show;
     if (!show) return;
-    const mb = model.modelMB ? ` (the model: ${model.modelMB.toLocaleString()} of about 3,940 MB)` : '';
+    const mb = model.modelMB ? ` (the model: ${model.modelMB.toLocaleString()} of about ${(model.expectMB || 3940).toLocaleString()} MB)` : '';
     $('#modelText').innerHTML =
-      st === 'running' ? `<b>Downloading the speech model…</b> ${esc(model.step || '')}${mb}. 10 to 30 minutes; Google listens meanwhile.`
+      st === 'running' ? `<b>Downloading ${model.which === 'nano' ? 'Transcribe 2 Nano' : 'the speech model'}…</b> ${esc(model.step || '')}${mb}. ${model.which === 'nano' ? 'A few minutes' : '10 to 30 minutes'}; Google listens meanwhile.`
       : st === 'needs-token' ? '<b>The download needs a Hugging Face sign-in.</b> Google listens meanwhile.'
       : st === 'failed' ? `<b>The download stopped.</b> ${esc(model.error || '')} Google listens meanwhile.`
       : st === 'done' ? '<b>The speech model is ready.</b> It is used the next time listening starts.'
+      : slow && s.speechProvider === 'auto' ? `<b>Cohere Transcribe 2 Nano was too slow on this PC</b> (3 seconds of sound took ${slow} s), so Automatic listens with Google. Choosing On this PC uses it anyway.`
+      : model.which === 'nano' ? '<b>Transcribe 2 Nano is not on this PC yet.</b> About 0.9 GB. Google listens meanwhile.'
       : '<b>The speech model is not on this PC yet.</b> About 4 GB, plus 0.2 to 3 GB for the graphics card. Google listens meanwhile.';
     $('#modelTokenForm').hidden = st !== 'needs-token';
     $('#modelGo').hidden = st === 'running' || st === 'needs-token' || st === 'done';
@@ -1595,6 +1612,7 @@
   function placeModel() {
     const dev = !isMac && ['local', 'auto'].includes(s.speechProvider || 'google');
     $('#deviceRow').hidden = !dev;
+    $('#localModelRow').hidden = !dev;
     $('#modelGroup').hidden = !dev && $('#modelBox').hidden;
   }
   function renderModel() { renderModelBox(); placeModel(); }

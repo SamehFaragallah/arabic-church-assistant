@@ -38,7 +38,7 @@ import audio_io  # noqa: E402
 from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 from music import MusicMeter  # noqa: E402
 
-VERSION = "3.4.24"
+VERSION = "3.4.25"
 START = time.time()
 LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
 
@@ -149,8 +149,10 @@ class Engine:
         ev = {"ev": "status", "state": self.state, "message": self.message, "listening": self.listening}
         asr = self.asr
         if asr:
-            model = getattr(asr, "label", "") or (asr.p.label if hasattr(asr, "p") else "Cohere Transcribe Arabic")
+            model = getattr(asr, "label", "") or (asr.p.label if hasattr(asr, "p") else "Cohere Transcribe 2")
             ev.update(device=asr.device, where=asr.describe, gpu=asr.gpu_name, model=model)
+            if getattr(asr, "test_s", None) is not None:
+                ev.update(test=asr.test_s)      # (3 seconds of sound, timed when the model was loaded)
         ev.update(kw)
         self.out(ev)
 
@@ -158,7 +160,7 @@ class Engine:
     def load_model(self):
         if self.cfg["provider"] in LIVE_NAMES:
             return self.load_live()
-        path = find_model(self.args.model)
+        path = find_model(self.args.model, which=getattr(self.args, "local_model", None) or "t2")
         if not path:
             self.status("no-model", "The speech model isn't on this PC yet. Settings → Listening → On this PC "
                                     "downloads it (or copy the engine\\models folder from another PC).")
@@ -170,7 +172,7 @@ class Engine:
             self.seg.configure(partial_every={"cuda": 0.7, "xpu": 1.0}.get(self.asr.device, 1.5))
             self.load_tries = 0
             self.status("listening" if self.listening else "ready",
-                        f"Ready — speech model running on the {self.asr.describe}.")
+                        f"Ready — {getattr(self.asr, 'label', 'speech model')} running on the {self.asr.describe}.")
         except Exception as e:
             log(traceback.format_exc())
             if self.cfg["device"] != "cpu" and gpu_there():
@@ -263,7 +265,7 @@ class Engine:
         why = str(why).strip()
         if why[-1:] not in ".?!":
             why += "."
-        have = bool(find_model(self.args.model))
+        have = bool(find_model(self.args.model, which=getattr(self.args, "local_model", None) or "t2"))
         if have:
             try:
                 import torch  # noqa: F401  (the light install has no local model)
@@ -931,6 +933,8 @@ def main():
     ap.add_argument("--quiet", action="store_true", help="with --file: in real time, without playing it on the speakers")
     ap.add_argument("--list-devices", action="store_true")
     ap.add_argument("--model", help="folder of the speech model")
+    ap.add_argument("--local-model", default="t2", choices=["t2", "nano"],
+                    help="the model on this PC: t2 (Cohere Transcribe 2) or nano (Cohere Transcribe 2 Nano)")
     ap.add_argument("--device", choices=["auto", "cuda", "xpu", "cpu"])
     ap.add_argument("--language", default="auto", choices=["auto", "ar", "en"])
     ap.add_argument("--provider", default="local", help="local; google (through Chrome, free); or soniox (paid, key in VF_STT_KEY)")

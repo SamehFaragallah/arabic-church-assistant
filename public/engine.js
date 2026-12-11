@@ -1189,15 +1189,24 @@
       if (!q.length) return [];
       if (!this.vocab) this.vocab = [...this.post.keys()];
       const n = q.length, found = new Map();
+      // (each word's items kept for the next searches: typing adds a letter at a time, and the songs' sentences heard
+      //  together, SongLines.searched, move on by a sentence)
+      const kept = this.sims || (this.sims = new Map());
       q.forEach((t, ti) => {
-        const last = ti === n - 1 && o.typing !== false, max = t.length >= 7 ? 2 : t.length >= 3 ? 1 : 0, best = new Map();
-        for (const w of this.vocab) {
-          let sim = 0;
-          if (w === t) sim = 1;
-          else if (max && Math.abs(w.length - t.length) <= max) { const d = levMax(t, w, max); if (d > 0) sim = 1 - d / Math.max(t.length, w.length); }
-          if (!sim && last && t.length >= 3 && w.length > t.length && w.startsWith(t)) sim = 0.8;
-          if (sim < 0.6) continue;
-          for (const id of this.post.get(w)) if (!(best.get(id) >= sim)) best.set(id, sim);
+        const last = ti === n - 1 && o.typing !== false, max = t.length >= 7 ? 2 : t.length >= 3 ? 1 : 0, key = last ? t + '…' : t;
+        let best = kept.get(key);
+        if (!best) {
+          best = new Map();
+          for (const w of this.vocab) {
+            let sim = 0;
+            if (w === t) sim = 1;
+            else if (max && Math.abs(w.length - t.length) <= max) { const d = levMax(t, w, max); if (d > 0) sim = 1 - d / Math.max(t.length, w.length); }
+            if (!sim && last && t.length >= 3 && w.length > t.length && w.startsWith(t)) sim = 0.8;
+            if (sim < 0.6) continue;
+            for (const id of this.post.get(w)) if (!(best.get(id) >= sim)) best.set(id, sim);
+          }
+          kept.set(key, best);
+          if (kept.size > 24) kept.delete(kept.keys().next().value);
         }
         for (const [id, sim] of best) {
           let f = found.get(id);
@@ -2467,6 +2476,23 @@
       if (w.length < 2) return null;
       for (const [si, t] of this.titles.get(w[0]) || []) if (t.length === w.length && t.every((x, i) => x === w[i])) return { song: si, slide: 0, title: true };
       return null;
+    }
+    // A finished sentence while the band plays, when the rest found no song: the sentences of the last 15 seconds put
+    // together and looked for as the search boxes do (FuzzyQuoteIndex.search: letters heard differently, words in another
+    // order). The user, 10 Dec 2026: «if there is music playing, it should string together the short sentences to find
+    // the song being sung». A card when one slide has 7 in 10 of the words or more, mostly in their order and spelt
+    // closely, and no other song's slide comes near. Two sentences or more: one alone, a verse said a little differently
+    // («توبه للرجل الذي لا يثق في مشوره الاشرار») looks like a song's line. (8 days of logs, 900 sentences: every song the
+    // rest found, this found too, and two more, «هو اللي بيدعي الغير موجود» and «أقوياء في المسيح» sung over and over;
+    // no wrong song.) now: the time heard() was given for the sentence. -> { song, slide, window, searched } or null
+    searched(now) {
+      const w = this.win.filter(x => now - x.t <= (this.opts.searchMs || 15000));
+      const words = w.flatMap(x => x.words).slice(-14);
+      if (w.length < 2 || w[w.length - 1].t !== now || words.length < 5 || !this.index.search) return null;
+      const r = this.index.search(words.join(' '), { limit: 12, typing: false, allUpTo: 4, needRatio: 0.7 }), top = r[0];
+      const good = x => x.of >= 4 && x.matched / x.of >= 0.7 && x.order >= 0.7 && x.sim >= 0.8;
+      if (!top || !good(top) || r.some(x => x.id[0] !== top.id[0] && x.matched >= top.matched - 1 && good(x))) return null;
+      return { song: top.id[0], slide: top.id[1], window: true, searched: true };
     }
     static _strong(a) { return (a.hits >= 5 && a.block >= 4 && a.blockW >= 12) || (a.block >= 4 && a.blockW >= 15); }
     static _hit(q, window) { return { song: q.book, slide: q.chapter, hits: q.hits, block: q.block, blockW: q.blockW, window }; }
@@ -3931,6 +3957,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens, spoken, levMax,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.24',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.25',
   };
 });

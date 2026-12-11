@@ -169,7 +169,7 @@
         </div>
         <form id="simForm" class="inline-form">
           <svg class="ic" aria-hidden="true"><use href="#i-keyboard"/></svg>
-          <input id="simInput" dir="rtl" lang="ar" placeholder="اكتب جملة تجرّب بيها · type a sentence to test" aria-label="Type a sentence to test">
+          <input id="simInput" dir="rtl" lang="ar" placeholder="اكتب جملة للتجربة · type a sentence to test" aria-label="Type a sentence to test">
           <button class="btn btn-small" type="submit">Send</button>
         </form>
       </section>
@@ -478,6 +478,14 @@
 <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.aac,.ogg,.webm,.mkv,.mov,.wma" hidden>
 
 <div id="peeks" class="peeks" aria-live="polite"></div>
+<!-- the speech model downloading (Nano by itself where it runs, or one chosen in Settings): its progress, bottom right -->
+<div id="modelDl" class="model-dl" role="status" aria-live="polite" hidden>
+  <div class="md-top"><b class="md-title"></b><button type="button" class="md-x" title="Hide" aria-label="Hide">✕</button></div>
+  <div class="md-sub"></div>
+  <div class="md-bar"><i></i></div>
+  <div class="md-line"><span class="md-step"></span><span class="md-mb" dir="ltr"></span></div>
+  <div class="md-acts"><button type="button" class="btn btn-small md-retry">Try again</button><button type="button" class="btn btn-small btn-ghost md-google">Keep using Google</button><button type="button" class="btn btn-small btn-ghost md-set">Settings</button></div>
+</div>
 <template id="songCardTpl">
   <article class="card song-card">
     <div class="card-top">

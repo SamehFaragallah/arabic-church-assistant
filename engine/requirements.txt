@@ -1,6 +1,8 @@
 # Speech engine (installed by Setup.bat into engine\python). torch is installed first, separately,
 # with the graphics-card (CUDA) build when there is an NVIDIA card.
-transformers==5.23.0
+# (Cohere Transcribe 2 Nano needs transformers' code from GitHub until it is in a release: this commit, 10 Dec 2026,
+#  runs both models; setup.ps1 names the same one)
+transformers @ https://github.com/huggingface/transformers/archive/4d70fa3c77a95414f62995c0a463c9da6444b54a.zip
 huggingface_hub
 sentencepiece
 protobuf

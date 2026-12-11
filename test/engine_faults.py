@@ -244,7 +244,7 @@ def t_service():
     """A paid service that refuses (no key / key refused / out of credit): the model on this PC takes over, if it is installed."""
     os.environ["VF_STT_KEY"] = ""
     real_find, real_T = engine.find_model, engine.Transcriber
-    engine.find_model = lambda m=None: "fake-model-folder"
+    engine.find_model = lambda m=None, which="t2": "fake-model-folder"
     engine.Transcriber = lambda path, device=None, log=None: FakeModel()
     try:
         for provider in ("soniox",):
@@ -273,7 +273,7 @@ def t_service():
 
             def feed(self, frame, prob, now):
                 pass
-        engine.find_model = lambda m=None: None
+        engine.find_model = lambda m=None, which="t2": None
         live.find_chrome, live.LIVE["google"] = (lambda: "chrome.exe"), FakeGoogle
         try:
             for provider in ("soniox",):
@@ -301,7 +301,7 @@ def t_service():
 def t_retry():
     """A model that fails to load is tried again (30 s, 2 min, 5 min)."""
     real_find, real_T, real_gpu, real_timer = engine.find_model, engine.Transcriber, engine.gpu_there, threading.Timer
-    engine.find_model = lambda m=None: "fake-model-folder"
+    engine.find_model = lambda m=None, which="t2": "fake-model-folder"
     engine.gpu_there = lambda: False
     tries = {"n": 0}
 
@@ -450,6 +450,35 @@ def t_pick():
           asr.clean_text("I don't know what I'm talking about. " * 6) == "I don't know what I'm talking about." and asr.clean_text("يا رب ارحم يا رب ارحم يا رب ارحم") == "يا رب ارحم يا رب ارحم يا رب ارحم")
     check("the model's marks for speech it could not make out are left out", asr.clean_text("###حطله جوج... غير_واضح...") == "حطله جوج... ...", asr.clean_text("###حطله جوج... غير_واضح..."))
 
+
+
+def t_nano():
+    """Cohere Transcribe 2 Nano: it finds the language itself on 4 s or more, but not on shorter sounds (10 Dec 2026)."""
+    import asr
+
+    def run(answers, seconds, mode="auto"):
+        m = asr.Transcriber.__new__(asr.Transcriber)
+        m.device, m.speed, m.v2 = "cuda", 0.0, True
+        asked = []
+
+        def dec(audio, lang, beams=1):
+            asked.append(lang)
+            return answers[lang]
+        m._decode = dec
+        text = m.transcribe(np.zeros(int(seconds * audio_io.RATE), dtype=np.float32), mode, True)[0]
+        return text, asked
+
+    ar = ("وانا في وسط السجن القاسي فين مواعيد الله", -0.10)
+    text, asked = run({None: ar, "ar": ("خطأ", -0.5), "en": ("wrong", -0.5)}, 6.0)
+    check("6 s: Nano finds the language itself, asked once", text == ar[0] and asked == [None], str(asked))
+    text, asked = run({None: ("ハードルが。", -0.3), "ar": ("حاضر يا فندم", -0.2), "en": ("wrong", -0.9)}, 5.0)
+    check("its answer in Japanese: asked again in Arabic", text == "حاضر يا فندم" and asked == [None, "ar"], f"{text} {asked}")
+    text, asked = run({None: ("ハードルが。", -0.3), "ar": ("حاضر يا فندم", -0.05), "en": ("wrong", -0.9)}, 1.2)
+    check("a short sound: asked for Arabic, never left to itself", text == "حاضر يا فندم" and None not in asked, str(asked))
+    text, asked = run({None: ("Next verse.", -0.05), "ar": ("التالي", -0.6), "en": ("Next verse.", -0.05)}, 1.5)
+    check("a short English command: tried in English too, written the English way", text == "Next verse." and asked == ["ar", "en"], f"{text} {asked}")
+    text, asked = run({None: ("x", -1), "ar": ("x", -1), "en": ("In the beginning God created the heavens", -0.05)}, 6.0, mode="en")
+    check("English chosen in Settings: asked for English", text.startswith("In the beginning") and asked == ["en"], str(asked))
 
 class FakeSoniox:
     """A stand-in for Soniox's real-time WebSocket API on this PC. Every half second of sound it "hears" one word: sent
@@ -856,7 +885,7 @@ def t_chosen():
         audio_io.refresh_portaudio, audio_io.LiveInput = real
 
 
-TESTS = {"chosen": t_chosen, "devices": t_devices, "google": t_google, "soniox": t_soniox, "pick": t_pick, "interp": t_interp, "loading": t_loading, "worker": t_worker, "race": t_race, "silent": t_silent, "service": t_service, "retry": t_retry, "record": t_record}
+TESTS = {"chosen": t_chosen, "devices": t_devices, "google": t_google, "soniox": t_soniox, "pick": t_pick, "nano": t_nano, "interp": t_interp, "loading": t_loading, "worker": t_worker, "race": t_race, "silent": t_silent, "service": t_service, "retry": t_retry, "record": t_record}
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
     for n in names:

@@ -7,7 +7,8 @@
 #   -Cpu     install the processor-only version even when there is an NVIDIA card or Intel Arc graphics
 #   -Repair  install the Python and its packages again
 #   -App     run by the app: no questions; exits with 3 when the model needs a Hugging Face token (HF_TOKEN)
-param([switch]$Cpu, [switch]$Repair, [switch]$Light, [switch]$App)
+#   -Nano    the smaller model, Cohere Transcribe 2 Nano (0.9 GB), instead of Cohere Transcribe 2 (4.3 GB)
+param([switch]$Cpu, [switch]$Repair, [switch]$Light, [switch]$App, [switch]$Nano)
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -21,6 +22,9 @@ $PySha256 = '46A4DA5529A92D18FF894911F6E6033A8253198D705B8161BF28C9123C87D46B'
 $TorchVersion = '2.11.0'
 $VcVersion = '14.51.36231'                         # the msvc-runtime package on pypi.org (its file for Python 3.14)
 $VcSha256 = '55A017355394FA78F87DBAB6967CF2131398671CA0A77F8C97DADFC6C6F3DE38'
+# Cohere Transcribe 2 (Nano) is in transformers' code on GitHub but not yet in a release on pypi.org: this commit of it
+# (10 Dec 2026), which runs both models (requirements.txt names the same one)
+$TransformersV2 = 'https://github.com/huggingface/transformers/archive/4d70fa3c77a95414f62995c0a463c9da6444b54a.zip'
 
 # only the packages installed here count, never ones from a Python the user happens to have
 $env:PYTHONNOUSERSITE = '1'
@@ -190,25 +194,38 @@ if (-not $haveTorch -or $Repair) {
 Say "Installing the speech engine's other parts..." Cyan
 & $py -m pip install @up -r requirements.txt
 if ($LASTEXITCODE -ne 0) { Fail "Could not install the speech engine's packages. Check the internet connection and run Setup again." }
+# (an engine set up before 10 Dec 2026 has transformers 5.23.0 from pypi.org, which pip may leave: Nano needs the newer one)
+$null = & $py -c "import transformers.models.cohere_asr_v2" 2>&1
+if ($LASTEXITCODE -ne 0) {
+  Say "Installing the newer transformers (for Cohere Transcribe 2 Nano)..." Cyan
+  & $py -m pip install --force-reinstall --no-deps "transformers @ $TransformersV2"
+  if ($LASTEXITCODE -ne 0) { Fail "Could not install the speech engine's packages. Check the internet connection and run Setup again." }
+}
 
 # ---- 4. the speech model (4 GB): already in engine\models, in the Hugging Face cache, or downloaded now (straight
 # into engine\models: no second copy in the Hugging Face cache)
-$modelDir = Join-Path $here 'models\cohere-transcribe-arabic-07-2026'
+$modelName = if ($Nano) { 'cohere-transcribe-2.0-nano' } else { 'cohere-transcribe-2.0' }
+$modelDir = Join-Path $here "models\$modelName"
 if (-not (Test-Path (Join-Path $modelDir 'model.safetensors'))) {
-  Say "Getting the speech model (Cohere Transcribe Arabic, about 4 GB)..." Cyan
+  if ($Nano) { Say "Getting the speech model (Cohere Transcribe 2 Nano, about 0.9 GB)..." Cyan }
+  else { Say "Getting the speech model (Cohere Transcribe 2, about 4.3 GB)..." Cyan }
   $script = @'
 import os, shutil, sys
 from huggingface_hub import snapshot_download
-REPO = "CohereLabs/cohere-transcribe-arabic-07-2026"
+REPO = "CohereLabs/" + sys.argv[2]
 dest = sys.argv[1]
 os.makedirs(dest, exist_ok=True)
 try:
     p = snapshot_download(REPO, local_files_only=True)
     for f in os.listdir(p):
-        shutil.copy(os.path.join(p, f), os.path.join(dest, f))
+        if os.path.isfile(os.path.join(p, f)):
+            shutil.copy(os.path.join(p, f), os.path.join(dest, f))
+        elif f not in ("assets", "tests"):            # (Transcribe 2's alignment_tokenizer folder)
+            shutil.copytree(os.path.join(p, f), os.path.join(dest, f), dirs_exist_ok=True)
 except Exception:
     try:
-        snapshot_download(REPO, local_dir=dest, token=os.environ.get("HF_TOKEN") or None)
+        # (Transcribe 2's page also holds pictures and tests the engine does not need)
+        snapshot_download(REPO, local_dir=dest, token=os.environ.get("HF_TOKEN") or None, ignore_patterns=["assets/*", "tests/*", "*.md"])
     except Exception as e:
         name = type(e).__name__
         print("Model download failed:", name, str(e).splitlines()[0][:300] if str(e) else "")
@@ -227,19 +244,25 @@ print("ok")
       elseif ($k.key) { $c = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($k.key)).ToCharArray(); [array]::Reverse($c); $env:HF_TOKEN = -join $c }
     } catch {}
   }
-  & $py $tmp $modelDir
+  & $py $tmp $modelDir $modelName
   $got = $LASTEXITCODE
   if ($got -ne 0 -and $App) { Remove-Item $tmp -ErrorAction SilentlyContinue; exit $(if ($got -eq 3) { 3 } else { 1 }) }
   if ($got -ne 0) {
     Say "The model download needs a free Hugging Face account:" Yellow
-    Say "  1. Sign in at https://huggingface.co and open https://huggingface.co/CohereLabs/cohere-transcribe-arabic-07-2026" Yellow
+    Say "  1. Sign in at https://huggingface.co and open https://huggingface.co/CohereLabs/$modelName" Yellow
     Say "  2. Accept the terms on that page (approved straight away)." Yellow
     Say "  3. Create a 'Read' token at https://huggingface.co/settings/tokens and paste it below." Yellow
     $tok = Read-Host "  Hugging Face token (or press Enter to skip)"
-    if ($tok) { $env:HF_TOKEN = $tok.Trim(); & $py $tmp $modelDir }
+    if ($tok) { $env:HF_TOKEN = $tok.Trim(); & $py $tmp $modelDir $modelName }
     if ($LASTEXITCODE -ne 0) { Say "No speech model yet. You can also copy the engine\models folder from another PC with Arabic Church Assistant." Yellow }
   }
   Remove-Item $tmp -ErrorAction SilentlyContinue
+}
+# (Cohere Transcribe Arabic, the model until 10 Dec 2026, no longer runs: its 4 GB go once the new model is here)
+$oldModel = Join-Path $here 'models\cohere-transcribe-arabic-07-2026'
+if ((Test-Path (Join-Path $modelDir 'model.safetensors')) -and (Test-Path $oldModel)) {
+  Remove-Item -Recurse -Force $oldModel -ErrorAction SilentlyContinue
+  if (-not (Test-Path $oldModel)) { Say "Removed the old speech model (Cohere Transcribe Arabic, 4 GB): it no longer runs." Green }
 }
 
 # ---- 5. check
