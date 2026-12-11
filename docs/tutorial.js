@@ -54,6 +54,8 @@
       ],
       like: 'Like', langWord: 'Language', seg: ['Arabic + English', 'Arabic', 'English'], segNote: 'It starts in Arabic.',
       read: 'Take a moment to read this.', next: 'Continue',
+      nanoGet: '<b>This PC can listen by itself</b>, free and without internet, with Cohere Transcribe 2 Nano. It is downloading now (about 1 GB): the bar at the bottom right shows how far it has got. Google listens until it is ready.',
+      nanoHave: '<b>This PC listens by itself</b>, free and without internet, with Cohere Transcribe 2 Nano.',
       searchTitle: 'Search from the top bar',
       searchSub: 'One search for song lyrics, the Bible and YouTube. It works while the app listens.',
       searchSteps: [
@@ -106,74 +108,76 @@
         ],
         set: {
           title: 'Speech recognition', save: 'Save key', then: 'Then press Listen at the top of the app.',
-          choices: [['Google', 'Free · online · needs Google Chrome'], ['On this PC', 'Free · offline · needs a strong PC'], ['Automatic', 'This PC’s model, otherwise Google'], ['Soniox', 'Paid, about $0.12 an hour · Arabic and English']],
+          choices: [['Google', 'Free · online · needs Google Chrome'], ['On this PC', 'Free · offline · most PCs of the last 8 years'], ['Automatic', 'This PC’s model where it runs, otherwise Google'], ['Soniox', 'Paid, about $0.12 an hour · Arabic and English']],
         },
       },
     },
     ar: {
-      whatTitle: 'البرنامج بيعمل إيه',
-      whatSub: 'بيسمع الخدمة ويطلّع الحاجة الصح على الشاشة.',
+      whatTitle: 'ماذا يفعل البرنامج',
+      whatSub: 'يستمع إلى الخدمة ويعرض ما يناسبها على الشاشة.',
       items: [
-        { icon: 'book', text: 'بيعرض الآية لوحده لما حد يقراها، سواء قال الشاهد أو لأ.', ex: [['يوحنا ٣: ١٦', 'ar'], [GENESIS, 'naskh']] },
-        { icon: 'music', text: 'قول «ترنيمة» واسم الترنيمة، وهو يلاقيها.', ex: [['ترنيمة ياللي مت بدالي', 'ar']] },
-        { icon: 'quote', text: 'قول سطر من ترنيمة، وهيلاقيها برضه.', ex: [['يا إلهي أنا قلبي يُسجد لِيك', 'ar']] },
-        { icon: 'mic', text: 'بيسمع عربي، ويقدر يفهم العربي والإنجليزي مع بعض، حتى في نفس الجملة. اختار ده من زرار المايك اللي فوق.', seg: true },
+        { icon: 'book', text: 'يعرض الآية تلقائيًا عندما يقرؤها أحد، سواء ذكر الشاهد أم لا.', ex: [['يوحنا ٣: ١٦', 'ar'], [GENESIS, 'naskh']] },
+        { icon: 'music', text: 'قل «ترنيمة» ثم اسمها، وسيعثر عليها البرنامج.', ex: [['ترنيمة ياللي مت بدالي', 'ar']] },
+        { icon: 'quote', text: 'قل سطرًا من ترنيمة، وسيعثر عليها أيضًا.', ex: [['يا إلهي أنا قلبي يُسجد لِيك', 'ar']] },
+        { icon: 'mic', text: 'يستمع إلى العربية، ويمكنه فهم العربية والإنجليزية معًا، حتى في الجملة نفسها. اختر ذلك من زر الميكروفون في الأعلى.', seg: true },
       ],
-      like: 'زي', langWord: 'اللغة', seg: ['عربي + إنجليزي', 'عربي', 'إنجليزي'], segNote: 'بيبدأ بالعربي.',
-      read: 'خد دقيقة واقرا ده.', next: 'التالي',
-      searchTitle: 'البحث من الشريط اللي فوق',
-      searchSub: 'بحث واحد في كلام الترانيم والكتاب المقدس ويوتيوب. وبيشتغل والبرنامج بيسمع.',
+      like: 'مثل', langWord: 'اللغة', seg: ['العربية + الإنجليزية', 'العربية', 'الإنجليزية'], segNote: 'يبدأ بالعربية.',
+      read: 'خذ دقيقة لقراءة هذا.', next: 'التالي',
+      nanoGet: '<b>يستطيع هذا الكمبيوتر الاستماع بنفسه</b>، مجانًا ودون إنترنت، بنموذج Cohere Transcribe 2 Nano. يُنزَّل الآن (نحو ١ جيجابايت)، ويوضح الشريط في أسفل اليمين مدى تقدّمه. وإلى أن يكتمل، يتولى Google الاستماع.',
+      nanoHave: '<b>يستمع هذا الكمبيوتر بنفسه</b>، مجانًا ودون إنترنت، بنموذج Cohere Transcribe 2 Nano.',
+      searchTitle: 'البحث من الشريط العلوي',
+      searchSub: 'بحث واحد في كلمات الترانيم والكتاب المقدس ويوتيوب، ويعمل أثناء استماع البرنامج.',
       searchSteps: [
-        'دوس على شريط البحث، أو دوس <b>/</b>. اكتب ترنيمة أو آية أو حتة من كلامها.',
-        '<b>اعرض الكلمات</b> بيطلّع كلام الترنيمة على الشاشة، شريحة شريحة.',
-        '<b>شغّل</b> بيعرض فيديو من يوتيوب بالكلمات والموسيقى.',
+        'انقر على شريط البحث، أو اضغط <b>/</b>. اكتب ترنيمة أو آية أو جزءًا من كلماتها.',
+        '<b>اعرض الكلمات</b> يعرض كلمات الترنيمة على الشاشة، شريحةً تلو الأخرى.',
+        '<b>شغّل</b> يعرض فيديو من يوتيوب بالكلمات والموسيقى.',
       ],
       imagesTitle: 'الصور',
-      imagesSub: 'اعرض صورة على الشاشة: إعلان أو بوستر أو أي صورة.',
+      imagesSub: 'اعرض صورة على الشاشة: إعلانًا أو ملصقًا أو أي صورة.',
       imagesSteps: [
-        'افتح <b>الصور</b> من الشريط اللي على الشمال.',
-        'اسحب الصور وسيبها، أو الصق صورة، أو دوس <b>ارفع</b>. بتفضل محفوظة على الكمبيوتر ده.',
-        'دوس على صورة وهتطلع على الشاشة. <b>جزء منها</b> بيعرض حتة بس، و<b>قص</b> بيحفظها.',
+        'افتح <b>الصور</b> من الشريط الأيسر.',
+        'اسحب الصور وأفلتها، أو الصق صورة، أو اضغط <b>رفع</b>. تبقى محفوظة على هذا الكمبيوتر.',
+        'اضغط على صورة لتظهر على الشاشة. <b>جزء منها</b> يعرض جزءًا فقط، و<b>قص</b> يحفظه.',
       ],
       pic: {
-        projector: 'الداتا شو', resultsFor: 'نتائج', counts: 'ترنيمتين · آية · يوتيوب', lyrics: 'كلمات الترانيم', bible: 'الكتاب المقدس',
-        youtube: 'يوتيوب', searchedAs: 'دوّرنا على «الرب راعي كلمه ولحن»', showWords: 'اعرض الكلمات', show: 'اعرض', play: 'شغّل', open: 'افتح',
-        more: 'أكتر على يوتيوب', moreSub: 'كل النتايج، في صفحة الفيديوهات',
-        live: 'مباشر', bible2: 'الكتاب المقدس', lyrics2: 'الكلمات', videos: 'الفيديوهات', images: 'الصور', plan: 'الترتيب', upload: 'ارفع',
-        drop: 'اسحب الصور وسيبها هنا، أو اختار ملفات', whole: 'الصورة كلها', part: 'جزء منها', onScreen: 'على الشاشة', crop: 'قص', showOn: 'اعرض على الشاشة',
-        screen: 'الشاشة', translateInto: 'ترجم لـ',
+        projector: 'جهاز العرض', resultsFor: 'نتائج', counts: 'ترنيمتان · آية · يوتيوب', lyrics: 'كلمات الترانيم', bible: 'الكتاب المقدس',
+        youtube: 'يوتيوب', searchedAs: 'بُحث عنها بـ«الرب راعي كلمه ولحن»', showWords: 'اعرض الكلمات', show: 'اعرض', play: 'شغّل', open: 'افتح',
+        more: 'المزيد على يوتيوب', moreSub: 'كل النتائج، في صفحة الفيديوهات',
+        live: 'مباشر', bible2: 'الكتاب المقدس', lyrics2: 'الكلمات', videos: 'الفيديوهات', images: 'الصور', plan: 'الترتيب', upload: 'رفع',
+        drop: 'اسحب الصور وأفلتها هنا، أو اختر ملفات', whole: 'الصورة كاملة', part: 'جزء منها', onScreen: 'على الشاشة', crop: 'قص', showOn: 'اعرض على الشاشة',
+        screen: 'الشاشة', translateInto: 'الترجمة إلى',
       },
       remoteTitle: 'ريموت الموبايل والترجمة المباشرة',
-      remoteSub: 'تحكّم في الشاشة من موبايلك. وأي حد في الكنيسة يقدر يتابع على موبايله، بلغته.',
+      remoteSub: 'تحكّم في الشاشة من موبايلك. ويمكن لأي شخص في الكنيسة المتابعة على موبايله، بلغته.',
       cards: [
-        { icon: 'phone', title: 'الريموت', tag: 'برقم سري', text: 'للي ماسك الشاشة: الآيات والترانيم والشريحة اللي بعدها والفيديوهات والرسائل.' },
-        { icon: 'translate', title: 'صفحة المتابعة', tag: 'من غير رقم سري', text: 'لأي حد في الكنيسة: اللي على الشاشة واللي بيتقال، مترجم وهو بيتقال. ومبتغيّرش أي حاجة.' },
+        { icon: 'phone', title: 'الريموت', tag: 'برقم سري', text: 'للمسؤول عن الشاشة: الآيات والترانيم والشريحة التالية والفيديوهات والرسائل.' },
+        { icon: 'translate', title: 'صفحة المتابعة', tag: 'دون رقم سري', text: 'لأي شخص في الكنيسة: ما على الشاشة وما يُقال، مترجمًا أثناء قوله. ولا تغيّر شيئًا.' },
       ],
-      langsTitle: 'ترجمة مباشرة لـ ٢١ لغة', langsMore: 'و١٢ لغة تانية', langsNote: 'كل موبايل بيختار لغته من «ترجم لـ».',
-      how: 'الإعدادات ← ريموت الموبايل (شغّل «من أي شبكة») أو الإعدادات ← صفحة المتابعة، وبعدين امسح الكود بالموبايل.',
+      langsTitle: 'ترجمة مباشرة إلى ٢١ لغة', langsMore: 'و١٢ لغة أخرى', langsNote: 'يختار كل موبايل لغته من «الترجمة إلى».',
+      how: 'الإعدادات ← ريموت الموبايل (فعّل «من أي شبكة») أو الإعدادات ← صفحة المتابعة، ثم امسح الرمز بالموبايل.',
       helpTitle: 'المساعدة والأفكار',
-      helpSub: 'في حاجة مش شغالة، ولا عندك فكرة؟ قول للمطوّر من الإعدادات.',
-      one: 'افتح الإعدادات، فوق على اليمين', two: 'دوس «ابعت للمطوّر»', projector: 'الداتا شو',
-      section: 'أفكار ومشاكل', sectionNote: 'في حاجة مش شغالة، ولا عندك فكرة تفيد؟', write: 'ابعت للمطوّر',
-      caption: 'الإعدادات بتفتح في نافذة لوحدها، والاستماع مكمّل.',
-      soniox: '<b>Soniox بيسمع أحسن بكتير من Google</b>، وبيفهم العربي والإنجليزي مع بعض، بس بيكلّف ١٢ سنت في الساعة.',
-      sonioxBtn: 'محتاج مساعدة في تجهيز Soniox؟ دوس هنا',
-      start: 'يلا نبدأ', close: 'اقفل',
+      helpSub: 'هل هناك ما لا يعمل، أو لديك فكرة؟ أخبر المبرمج من الإعدادات.',
+      one: 'افتح الإعدادات، في أعلى اليمين', two: 'اضغط «راسل المبرمج»', projector: 'جهاز العرض',
+      section: 'أفكار ومشكلات', sectionNote: 'هل هناك ما لا يعمل، أو لديك فكرة مفيدة؟', write: 'راسل المبرمج',
+      caption: 'تُفتح الإعدادات في نافذة مستقلة، ويستمر الاستماع.',
+      soniox: '<b>يسمع Soniox أفضل بكثير من Google</b>، ويفهم العربية والإنجليزية معًا، لكنه يكلّف ١٢ سنتًا في الساعة.',
+      sonioxBtn: 'تحتاج إلى مساعدة في إعداد Soniox؟ اضغط هنا',
+      start: 'لنبدأ', close: 'إغلاق',
       guide: {
-        kicker: 'تجهيز Soniox', count: 'الخطوة {n} من ٦', backTour: 'ارجع للشرح', stuck: 'محتاج مساعدة أكتر؟', write: 'ابعت للمطوّر',
-        site: 'افتح soniox.com', back: 'السابق', next: 'التالي', done: 'تمام',
-        labels: ['الموقع', 'التسجيل', 'شحن رصيد', 'مفاتيح API', 'نسخ المفتاح', 'لصق المفتاح'],
+        kicker: 'إعداد Soniox', count: 'الخطوة {n} من ٦', backTour: 'ارجع إلى الشرح', stuck: 'تحتاج إلى مساعدة أكثر؟', write: 'راسل المبرمج',
+        site: 'افتح soniox.com', back: 'السابق', next: 'التالي', done: 'تم',
+        labels: ['الموقع', 'التسجيل', 'شحن الرصيد', 'مفاتيح API', 'نسخ المفتاح', 'لصق المفتاح'],
         steps: [
-          { title: 'افتح soniox.com ودوس Build with API', text: 'هتلاقيه فوق على يمين صفحة Soniox، وبيفتح صفحة التسجيل.', alt: 'صفحة Soniox، وزرار Build with API فوق على اليمين' },
-          { title: 'سجّل: دوس Continue with Google', text: 'وبعدين اختار حساب Google بتاعك. وتقدر كمان تسجّل بإيميل وباسورد.', alt: 'مربع عمل الحساب في Soniox، وزرار Continue with Google' },
-          { title: 'اشحن رصيد: دوس Add funds', text: 'لوحة Soniox بتفتح على صفحة Dashboard. اشحن رصيد بكارت. الاستماع بيكلّف حوالي ١٢ سنت في الساعة، يعني ١٠ دولار يكفوا حوالي ٨٠ ساعة.', tip: 'Limits في القائمة اللي على الشمال بتحدد أقصى مبلغ يتصرف في الشهر.', alt: 'صفحة Dashboard في Soniox، وزرار Add funds' },
-          { title: 'افتح API keys وبعدين دوس Create API key', text: 'هتلاقي API keys في القائمة اللي على الشمال، تحت المشروع بتاعك.', alt: 'صفحة API keys في Soniox، وزرار Create API key' },
-          { title: 'سمّي المفتاح واعمله وانسخه', text: 'اكتب اسم زي Church laptop ودوس Create API key. انسخ المفتاح اللي هيظهر واحفظه في مكان أمان.', alt: 'مربع Create API key في Soniox: اسم، وبعدين Create API key' },
-          { title: 'الصق المفتاح في البرنامج', text: 'الإعدادات ← التعرف على الكلام ← Soniox. الصق المفتاح ودوس «احفظ المفتاح»، وبعدين دوس «ابدأ الاستماع».' },
+          { title: 'افتح soniox.com واضغط Build with API', text: 'تجده في أعلى يمين صفحة Soniox، ويفتح صفحة التسجيل.', alt: 'صفحة Soniox، وزر Build with API في أعلى اليمين' },
+          { title: 'سجّل: اضغط Continue with Google', text: 'ثم اختر حسابك في Google. ويمكنك أيضًا التسجيل ببريد إلكتروني وكلمة مرور.', alt: 'مربع إنشاء الحساب في Soniox، وزر Continue with Google' },
+          { title: 'اشحن الرصيد: اضغط Add funds', text: 'تُفتح لوحة Soniox على صفحة Dashboard. اشحن الرصيد ببطاقة. يكلّف الاستماع نحو ١٢ سنتًا في الساعة، أي إن ١٠ دولارات تكفي نحو ٨٠ ساعة.', tip: 'يحدد خيار Limits في القائمة اليسرى أقصى مبلغ يُصرف في الشهر.', alt: 'صفحة Dashboard في Soniox، وزر Add funds' },
+          { title: 'افتح API keys ثم اضغط Create API key', text: 'تجد API keys في القائمة اليسرى، تحت مشروعك.', alt: 'صفحة API keys في Soniox، وزر Create API key' },
+          { title: 'سمِّ المفتاح وأنشئه وانسخه', text: 'اكتب اسمًا مثل Church laptop واضغط Create API key. انسخ المفتاح الذي يظهر واحفظه في مكان آمن.', alt: 'مربع Create API key في Soniox: اسم، ثم Create API key' },
+          { title: 'الصق المفتاح في البرنامج', text: 'الإعدادات ← التعرف على الكلام ← Soniox. الصق المفتاح واضغط «احفظ المفتاح»، ثم اضغط «ابدأ الاستماع».' },
         ],
         set: {
-          title: 'التعرف على الكلام', save: 'احفظ المفتاح', then: 'وبعدين دوس «ابدأ الاستماع» فوق في البرنامج.',
-          choices: [['Google', 'مجاني · أونلاين · محتاج Google Chrome'], ['على الكمبيوتر ده', 'مجاني · من غير نت · محتاج كمبيوتر قوي'], ['تلقائي', 'نموذج الكمبيوتر ده، غير كده Google'], ['Soniox', 'بفلوس، حوالي ١٢ سنت في الساعة · عربي وإنجليزي']],
+          title: 'التعرف على الكلام', save: 'احفظ المفتاح', then: 'ثم اضغط «ابدأ الاستماع» في أعلى البرنامج.',
+          choices: [['Google', 'مجاني · عبر الإنترنت · يحتاج إلى Google Chrome'], ['على هذا الكمبيوتر', 'مجاني · دون إنترنت · أغلب أجهزة السنوات الثماني الأخيرة'], ['تلقائي', 'نموذج هذا الكمبيوتر إن كان يعمل عليه، وإلا Google'], ['Soniox', 'مدفوع، نحو ١٢ سنتًا في الساعة · العربية والإنجليزية']],
         },
       },
     },
@@ -224,7 +228,7 @@
     const badge = n => `<span class="wm-n">${digits(n)}</span>`;
     const xBtn = () => {
       if (!closable) return '';
-      const x = lang ? TEXT[lang].close : 'Close · اقفل';
+      const x = lang ? TEXT[lang].close : 'Close · إغلاق';
       return `<button type="button" class="wc-x" aria-label="${x}" title="${x}">✕</button>`;
     };
     // the page's place in the six (and, opened again from Settings, the ✕ that closes it)
@@ -266,12 +270,12 @@
     function stepLanguage() {
       box.removeAttribute('dir');
       box.className = 'wc-box';
-      box.innerHTML = `${top(1)}<div class="wc-langhead"><h1 id="wcTitle">Choose a language</h1><div lang="ar" dir="rtl" class="wc-ar">اختار اللغة</div></div>
+      box.innerHTML = `${top(1)}<div class="wc-langhead"><h1 id="wcTitle">Choose a language</h1><div lang="ar" dir="rtl" class="wc-ar">اختر اللغة</div></div>
         <div class="wc-langs">
           <button type="button" data-l="en" lang="en"><b>English</b><span>Titles and help in English</span></button>
-          <button type="button" data-l="ar" lang="ar" dir="rtl"><b>عربي</b><span>العناوين والشرح بالعربي</span></button>
+          <button type="button" data-l="ar" lang="ar" dir="rtl"><b>عربي</b><span>العناوين والشرح بالعربية</span></button>
         </div>
-        <div class="wc-langfoot"><span>You can change it later in Settings.</span><span lang="ar" dir="rtl">تقدر تغيّرها بعدين من الإعدادات.</span></div>`;
+        <div class="wc-langfoot"><span>You can change it later in Settings.</span><span lang="ar" dir="rtl">يمكنك تغييرها لاحقًا من الإعدادات.</span></div>`;
       box.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => pick(b.dataset.l); });
       box.querySelector('[data-l]').focus();
     }
@@ -281,6 +285,14 @@
       if (l === 'ar' && window.I18N) window.I18N.use('ar');           // the console behind it changes at once
       stepWhat();
     }
+    // This PC can listen by itself with Nano (since 3.4.25): said while it downloads, or once it is here, where Automatic
+    // (or On this PC) uses it. opts.speech: the app's latest word on the speech model (/api/model); none on the website.
+    function nanoNote(T) {
+      const m = opts.speech && opts.speech();
+      if (!m || !m.nano || !m.nano.auto || m.which !== 'nano' || (m.provider !== 'auto' && m.provider !== 'local')) return '';
+      const text = m.ready || m.state === 'done' ? T.nanoHave : m.state === 'running' || m.state === 'idle' ? T.nanoGet : '';
+      return text ? `<div class="callout wc-nano"><span class="wc-tile">${svg('mic')}</span><div class="callout-body"><p>${text}</p></div></div>` : '';
+    }
     function stepWhat() {
       const T = TEXT[lang];
       // (the last: it listens for Arabic, and Arabic + English is one press away; the user, 7 Dec 2026)
@@ -289,7 +301,7 @@
         : `<div class="wc-ex"><small>${T.like}</small>${it.ex.map(([s, k]) => `<span class="wc-chip ${k}" ${k === 'ltr' ? 'dir="ltr"' : 'lang="ar" dir="rtl"'}>${s}</span>`).join('')}</div>`;
       page(`${top(2)}${head(T.whatTitle, T.whatSub)}
         <ul class="wc-list">${T.items.map(it => `<li><span class="wc-tile">${svg(it.icon)}</span><div><span class="wc-text">${it.text}</span>${ex(it)}</div></li>`).join('')}</ul>
-        ${foot(T)}`);
+        ${nanoNote(T)}${foot(T)}`);
       wait(box.querySelector('.wc-go'), T.next, stepSearch);
     }
     // the search in the top bar (the user, 7 Dec 2026: "how it shows youtube videos as well as lyrics"), as it looks

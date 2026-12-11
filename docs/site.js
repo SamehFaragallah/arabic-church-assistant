@@ -3,7 +3,7 @@
 // offline release can be newer or older than the Windows one, so each kind is looked for in the recent releases.)
 (function () {
   var ar = document.documentElement.lang === 'ar';
-  function mb(bytes) { var n = Math.round(bytes / 1e6); return ar ? n.toLocaleString('ar-EG') + ' ميجا' : n + ' MB'; }
+  function mb(bytes) { var n = Math.round(bytes / 1e6); return ar ? n.toLocaleString('ar-EG') + ' ميجابايت' : n + ' MB'; }
 
   // On a Mac (9 Dec 2026, the user: "The website says "Download for windows" as the main middle button even on mac. Make
   // it say download for Mac"): the main download button ([data-main]) and the line under it ([data-main-fine]) are the
@@ -43,7 +43,7 @@
     var otherName = intel ? (ar ? 'Mac بمعالج Apple؟' : 'A Mac with an Apple chip?') : (ar ? 'Mac بمعالج Intel؟' : 'A Mac with an Intel chip?');
     document.querySelectorAll('[data-main-fine]').forEach(function (p) {
       p.innerHTML = '<span data-ver="' + kind + '" data-prefix="' + (ar ? 'الإصدار ' : 'Version ') + '">' + (ar ? 'آخر إصدار' : 'Latest version') + '</span>' + sep +
-        '<span data-size="' + kind + '">' + (ar ? (intel ? 'حوالي ٢٦٠ ميجا' : 'حوالي ٢٢٠ ميجا') : (intel ? 'about 260 MB' : 'about 220 MB')) + '</span>' + sep +
+        '<span data-size="' + kind + '">' + (ar ? (intel ? 'نحو ٢٦٠ ميجابايت' : 'نحو ٢٢٠ ميجابايت') : (intel ? 'about 260 MB' : 'about 220 MB')) + '</span>' + sep +
         needs + sep + (ar ? 'مجاني' : 'free') + ' · <a data-dl="' + other + '" href="' + page + '">' + otherName + '</a>';
     });
     document.querySelectorAll('.downloads .btn.primary[data-dl="win"]').forEach(function (a) { a.classList.remove('primary'); });
