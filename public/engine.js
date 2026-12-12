@@ -4029,6 +4029,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens, spoken, levMax,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.26',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.27',
   };
 });

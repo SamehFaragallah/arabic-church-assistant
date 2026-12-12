@@ -151,6 +151,21 @@ class CrispTranscriber(Transcriber):
                 raise RuntimeError("CrispASR did not get ready in 2 minutes")
             time.sleep(0.1)
 
+    def _warm_up(self):
+        """The 3-second test: one run to warm up, then the faster of two timed ones. (Since 3.4.27. On 12 Dec 2026 an
+        i5-5300U laptop's first test, just after the model had downloaded, took 0.83 s, just over the 0.8 s Automatic
+        allows, and at its next start 0.55 s: the PC was still busy with the new files, and Automatic had gone back to
+        Google, where the model is not loaded again to be tested.)"""
+        a = (np.random.default_rng(1).standard_normal(RATE * 3) * 0.01).astype(np.float32)
+        self._decode(a, "ar", beams=1)
+        best = None
+        for _ in range(2):
+            t0 = time.time()
+            self._decode(a, "ar", beams=1)
+            took = time.time() - t0
+            best = took if best is None else min(best, took)
+        return best
+
     @property
     def describe(self):
         return f"processor (CPU, CrispASR {self.bits}-bit)"

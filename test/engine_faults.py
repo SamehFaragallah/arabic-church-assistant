@@ -885,7 +885,52 @@ def t_chosen():
         audio_io.refresh_portaudio, audio_io.LiveInput = real
 
 
-TESTS = {"chosen": t_chosen, "devices": t_devices, "google": t_google, "soniox": t_soniox, "pick": t_pick, "nano": t_nano, "interp": t_interp, "loading": t_loading, "worker": t_worker, "race": t_race, "silent": t_silent, "service": t_service, "retry": t_retry, "record": t_record}
+def t_gain():
+    """The loudness correction (audio_io.AutoGain): a laptop whose driver silences the sound between words is left alone; a quiet microphone is still lifted, with no burst"""
+    import numpy as np
+    rng = np.random.default_rng(7)
+    F = audio_io.FRAME
+
+    def speech(seconds, dbfs):                    # noise shaped like syllables (5 a second), at about this level
+        n = int(seconds * 16000)
+        env = 0.55 + 0.45 * np.sin(np.arange(n) / 16000 * 2 * np.pi * 5) ** 2
+        x = rng.standard_normal(n).astype(np.float32) * env
+        return (x / np.sqrt(np.mean(x * x)) * 10 ** (dbfs / 20)).astype(np.float32)
+
+    def gated(seconds):                           # the driver's near-silence, with a click now and then
+        x = rng.standard_normal(int(seconds * 16000)).astype(np.float32) * 10 ** (-95 / 20)
+        for k in range(0, len(x) - 200, 8000):
+            x[k:k + 120] += rng.standard_normal(120).astype(np.float32) * 10 ** (-55 / 20)
+        return x
+
+    def run(parts):
+        g, outs, gains = audio_io.AutoGain(), [], []
+        x = np.concatenate(parts)
+        for i in range(len(x) // F):
+            outs.append(g.process(x[i * F:(i + 1) * F].copy()))
+            gains.append(g.gain)
+        return np.concatenate(outs), np.array(gains)
+
+    # 12 Dec 2026: short phrases at -25 dBFS with 6 to 9 s of gated silence between them (the old rule rose to +18 dB)
+    parts = []
+    for gap in (2, 8, 6, 9, 7, 8):
+        parts += [gated(gap), speech(1.5, -25)]
+    out, gains = run(parts)
+    peak = float(np.max(np.abs(out)))
+    check("a laptop that silences the gaps between words: no gain added (it needs none)", gains.max() < 1.12, f"max {20 * np.log10(gains.max()):+.1f} dB")
+    check("… and no burst: nothing near full scale", peak < 0.5, f"peak {20 * np.log10(peak):.1f} dBFS")
+    # a quiet microphone: phrases at -55 dBFS, the same gaps: lifted toward -24, never over -18 a frame
+    parts = []
+    for gap in (2, 4, 3, 6, 3, 5, 4, 3, 6, 2):
+        parts += [gated(gap), speech(2.5, -55)]
+    out, gains = run(parts)
+    frames = out[: len(out) // F * F].reshape(-1, F)
+    loudest = float(20 * np.log10(np.sqrt((frames ** 2).mean(1)).max()))
+    check("a quiet microphone is still lifted (+12 dB or more once it has been heard)", 20 * np.log10(gains[-60:].min()) >= 12, f"{20 * np.log10(gains[-60:].min()):+.1f} dB")
+    check("… without a frame over -17 dBFS", loudest < -17, f"{loudest:.1f} dBFS")
+
+
+TESTS = {"chosen": t_chosen, "devices": t_devices, "google": t_google, "soniox": t_soniox, "pick": t_pick, "nano": t_nano, "interp": t_interp, "loading": t_loading, "worker": t_worker, "race": t_race, "silent": t_silent, "service": t_service, "retry": t_retry, "record": t_record, "gain": t_gain}
 if __name__ == "__main__":
     names = sys.argv[1:] or list(TESTS)
     for n in names:

@@ -30,18 +30,33 @@ else:
 
 class AutoGain:
     """Evens out a quiet microphone (Settings -> Listening, on by default). Some laptops' microphones come in so low
-    that the speech service hears little and the recording can hardly be heard (6 Dec). Every half second it looks at
-    the last 8 s: the loud end (the 90th percentile of the frames' levels) is the voice, singing or music, the quiet end
-    (20th) the room. When something stands 10 dB or more above the room, the gain is set to bring the loud end to about
-    -24 dBFS, between 1x and 8x (+18 dB): only raised, never lowered, so a good microphone is left as it is. It moves
-    3 dB a second at most up and 12 down, changes smoothly across each frame, and a limiter keeps peaks below full scale.
-    The silence checks still go by the sound as it came in (the paid stream's pause in silence, 3.4.8)."""
+    that the speech service hears little and the recording can hardly be heard (6 Dec). The voice's level is the loud
+    end (90th percentile) of the frames that are voice: 10 dB or more above the room (the quiet end, 20th percentile, of
+    the last 8 s) and above -70 dBFS, for 3 frames in a row (about 100 ms: a click is not a voice), the last 250 of them
+    (8 s of voice, however long the pauses between). The gain brings it to about -24 dBFS, between 1x and 8x (+18 dB):
+    only raised, never lowered, so a good microphone is left as it is. It goes up 6 dB a second at most, and only while
+    someone is speaking (held through pauses); it comes down 12 dB a second, and at once for a frame that would come out
+    more than 6 dB over the target. It changes smoothly across each frame, and a limiter keeps peaks below full scale.
+    The silence checks still go by the sound as it came in (the paid stream's pause in silence, 3.4.8).
+    (Since 3.4.27. On a weak laptop on 12 Dec 2026, the user: «the mic is sometimes very loud and keeps cutting out»:
+    its microphone's driver silences the sound between words (noise suppression), and the rule before took the loudest
+    tenth of the last 8 s as the voice. After a pause of a few seconds that tenth was the clicks between words, so the
+    gain rose to +18 dB during the pause; the next phrase came out at -8 to -12 dBFS, hit the limiter, and fell back 12 dB
+    a second in the middle of the phrase. The gain was over +6 dB for 36 s of the 118 s, on a microphone that needed
+    none: its speech came in at -20 to -30 dBFS. Replayed on what that microphone sent: no gain now, phrases at their own
+    -24 dBFS, the limiter on 12 frames instead of 130; and made 30 or 40 dB quieter, lifted as much as before, within
+    1 to 3 dB, with no burst: -70 dBFS and 6 dB a second came closest of -60/-66/-70 and 3/6.)"""
 
     TARGET = 0.063                          # -24 dBFS: speech at a level the speech services and the ear like
     MAX = 8.0
+    VOICE_MIN = 0.000316                    # -70 dBFS: quieter than this is not taken for a voice
+    UP = 1.0223                             # per 32 ms frame of voice: +6 dB a second
 
     def __init__(self):
-        self.levels = []                    # the frames' RMS, the last 8 s
+        self.levels = []                    # the frames' RMS, the last 8 s (the room's level)
+        self.voice = []                     # the RMS of the last 250 frames that were voice
+        self.room = 0.0
+        self.run = 0                        # frames in a row loud enough to be voice
         self.gain = 1.0
         self.want = 1.0
         self.n = 0
@@ -53,12 +68,22 @@ class AutoGain:
             del self.levels[:len(self.levels) - 250]
         self.n += 1
         if self.n % 16 == 0 and len(self.levels) >= 60:
-            hi = float(np.percentile(self.levels, 90))
-            lo = float(np.percentile(self.levels, 20))
-            if hi > 1e-5 and hi > lo * 3.16:            # something 10 dB above the room
-                self.want = min(self.MAX, max(1.0, self.TARGET / hi))
-        g0 = self.gain                                   # per 32 ms frame: +3 dB/s up (x1.0111), -12 dB/s down (x0.9568)
-        g1 = min(self.want, g0 * 1.0111) if self.want > g0 else max(self.want, g0 * 0.9568)
+            self.room = float(np.percentile(self.levels, 20))
+        self.run = self.run + 1 if rms >= self.VOICE_MIN and rms > self.room * 3.16 else 0
+        voiced = self.run >= 3
+        if voiced:
+            self.voice.append(rms)
+            if len(self.voice) > 250:
+                del self.voice[:len(self.voice) - 250]
+            if len(self.voice) >= 30 and len(self.voice) % 8 == 0:
+                self.want = min(self.MAX, max(1.0, self.TARGET / float(np.percentile(self.voice, 90))))
+        g0 = self.gain                                   # per 32 ms frame: up UP while speaking, -12 dB/s down (x0.9568)
+        if self.want > g0:
+            g1 = min(self.want, g0 * self.UP) if voiced else g0
+        else:
+            g1 = max(self.want, g0 * 0.9568)
+        if g1 > 1.0 and rms * g1 > self.TARGET * 2:      # would come out over -18 dBFS: down at once, the whole frame
+            g1 = g0 = max(1.0, self.TARGET * 2 / rms)
         self.gain = g1
         if g0 == 1.0 and g1 == 1.0:
             return frame
