@@ -386,8 +386,8 @@
             <h3>Speech recognition</h3>
             <div class="engines" id="speechProvider">
               <button type="button" class="eng" data-v="google"><span class="tile"><i data-ic="globe"></i></span><span class="eb"><span class="en"><b>Google</b></span><span class="ed">Google’s speech recognition. Needs Google Chrome.</span><span class="et"><span>Free</span><span>Online</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
-              <button type="button" class="eng" data-v="local"><span class="tile"><i data-ic="chip"></i></span><span class="eb"><span class="en"><b>On this PC</b></span><span class="ed">Cohere Transcribe 2 Nano runs on most PCs of the last 8 years (8 GB of memory). About a 1 GB download.</span><span class="et"><span>Free</span><span>Offline</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
-              <button type="button" class="eng" data-v="auto"><span class="tile"><i data-ic="auto"></i></span><span class="eb"><span class="en"><b>Automatic</b></span><span class="ed" id="autoNote">Cohere Transcribe 2 Nano on this PC where it runs (it downloads by itself), otherwise Google</span><span class="et"><span>Free</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
+              <button type="button" class="eng" data-v="local"><span class="tile"><i data-ic="chip"></i></span><span class="eb"><span class="en"><b>On this PC</b></span><span class="ed">The church model, trained on Arabic church sermons and worship, runs on most PCs of the last 10 years (6 GB of memory). About a 0.3 GB download.</span><span class="et"><span>Free</span><span>Offline</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
+              <button type="button" class="eng" data-v="auto"><span class="tile"><i data-ic="auto"></i></span><span class="eb"><span class="en"><b>Automatic</b></span><span class="ed" id="autoNote">The church model on this PC where it runs (it downloads by itself), otherwise Google</span><span class="et"><span>Free</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
               <button type="button" class="eng" data-v="soniox"><span class="tile"><i data-ic="wave"></i></span><span class="eb"><span class="en"><b>Soniox</b><span class="badge">Hears best</span></span><span class="ed">Arabic and English, also mixed.</span><span class="et"><span>About $0.12 an hour</span><span>Online</span></span></span><span class="radio"><i data-ic="check"></i></span></button>
             </div>
             <!-- the welcome's Soniox note, here too (7 Dec 2026), with the button to its steps (the user: "offer this soniox setup in the settings page too") -->
@@ -436,8 +436,8 @@
                 <div class="bts"><button class="btn" id="modelGo" type="button" hidden>Download it now</button><button class="btn btn-ghost" id="modelStop" type="button" hidden>Stop the download</button></div>
               </div>
               <div class="row stack" id="localModelRow">
-                <div class="k"><div class="l">Which model</div><div class="d">Nano runs on most PCs, on the processor alone, and is the one Automatic downloads by itself. Transcribe 2 hears services a little better but needs an NVIDIA graphics card (6 GB): a 4.3 GB download, only when it is chosen here.</div></div>
-                <div class="seg" id="localModel"><button type="button" data-v="nano">Transcribe 2 Nano (0.9 GB)</button><button type="button" data-v="t2">Transcribe 2 (4.3 GB)</button></div>
+                <div class="k"><div class="l">Which model</div><div class="d">The church model (Cohere Transcribe 2 Nano, trained on Arabic church sermons and worship) runs on most PCs, on the processor alone, and is the one Automatic downloads by itself. It hears services and songs better than Transcribe 2. Transcribe 2 hears English a little better but needs an NVIDIA graphics card (6 GB): a 4.3 GB download, only when it is chosen here.</div></div>
+                <div class="seg" id="localModel"><button type="button" data-v="nano">Church model (0.3 GB)</button><button type="button" data-v="t2">Transcribe 2 (4.3 GB)</button></div>
               </div>
               <div class="row stack" id="deviceRow">
                 <div class="k"><div class="l">Run the speech model on</div><div class="d">Automatic: the graphics card when it can, else the processor. Changing it restarts the engine.</div></div>
@@ -1570,8 +1570,8 @@
     const g = h.gpu, n = h.nano;
     if (n && ((s && s.localModel) || 'nano') === 'nano') {
       const slow = model && model.nano && model.nano.slow;
-      $('#autoNote').textContent = 'This PC: ' + (slow ? `Cohere Transcribe 2 Nano was too slow on it (3 seconds of sound took ${slow} s)`
-        : !n.fits ? 'Cohere Transcribe 2 Nano is not for it: ' + n.why : h.localReady ? 'Cohere Transcribe 2 Nano runs here' : 'Cohere Transcribe 2 Nano can run here, and downloads by itself')
+      $('#autoNote').textContent = 'This PC: ' + (slow ? `the church model was too slow on it (3 seconds of sound took ${slow} s)`
+        : !n.fits ? 'the church model is not for it: ' + n.why : h.localReady ? 'the church model runs here' : 'the church model can run here, and downloads by itself')
         + ' → ' + (h.auto === 'local' ? 'the model on this PC' : n.fits && !slow ? 'Google until it is downloaded' : 'Google');
       return;
     }
@@ -1596,12 +1596,12 @@
     if (!show) return;
     const mb = model.modelMB ? ` (the model: ${model.modelMB.toLocaleString()} of about ${(model.expectMB || 3940).toLocaleString()} MB)` : '';
     $('#modelText').innerHTML =
-      st === 'running' ? `<b>Downloading ${model.which === 'nano' ? 'Transcribe 2 Nano' : 'the speech model'}…</b> ${esc(model.step || '')}${mb}. ${model.which === 'nano' ? 'A few minutes' : '10 to 30 minutes'}; Google listens meanwhile.`
+      st === 'running' ? `<b>Downloading ${model.which === 'nano' ? 'the church model' : 'the speech model'}…</b> ${esc(model.step || '')}${mb}. ${model.which === 'nano' ? 'A few minutes' : '10 to 30 minutes'}; Google listens meanwhile.`
       : st === 'needs-token' ? '<b>The download needs a Hugging Face sign-in.</b> Google listens meanwhile.'
       : st === 'failed' ? `<b>The download stopped.</b> ${esc(model.error || '')} Google listens meanwhile.`
       : st === 'done' ? '<b>The speech model is ready.</b> It is used the next time listening starts.'
-      : slow && s.speechProvider === 'auto' ? `<b>Cohere Transcribe 2 Nano was too slow on this PC</b> (3 seconds of sound took ${slow} s), so Automatic listens with Google. Choosing On this PC uses it anyway.`
-      : model.which === 'nano' ? '<b>Transcribe 2 Nano is not on this PC yet.</b> About 0.9 GB. Google listens meanwhile.'
+      : slow && s.speechProvider === 'auto' ? `<b>The church model was too slow on this PC</b> (3 seconds of sound took ${slow} s), so Automatic listens with Google. Choosing On this PC uses it anyway.`
+      : model.which === 'nano' ? '<b>The church model is not on this PC yet.</b> About 0.3 GB. Google listens meanwhile.'
       : '<b>The speech model is not on this PC yet.</b> About 4 GB, plus 0.2 to 3 GB for the graphics card. Google listens meanwhile.';
     $('#modelTokenForm').hidden = st !== 'needs-token';
     $('#modelGo').hidden = st === 'running' || st === 'needs-token' || st === 'done';

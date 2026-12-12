@@ -227,17 +227,23 @@ def clean_text(text):
 # need a transformers with cohere_asr_v2 (requirements.txt). They replaced Cohere Transcribe Arabic (July 2026) on 10 Dec
 # 2026: on two church services, against Soniox's text, 12.8 / 18.8 % different words (Nano 16.1 / 21.5, the Arabic model
 # 17.3 / 24.1), the same verses found. "t2": Cohere Transcribe 2 (2B, 4.3 GB, about 4.3 GB of the graphics card's memory).
-# "nano": Cohere Transcribe 2 Nano (450M, 0.9 GB, 1 GB of the card's memory, about 3 times as fast on a processor;
-# weaker on mixed Arabic and English and on film dialect).
+# "nano": since 3.4.26 the church model: Cohere Transcribe 2 Nano (450M) trained on Arabic church services and worship
+# (round four, 11 Dec 2026), in 4 bits (284 MB), run by CrispASR on the processor (crisp.py), not PyTorch. Against Soniox
+# on three services 12.1 / 17.1 / 53.8 % different words (Transcribe 2 12.9 / 18.7 / 56.7, Nano 16.3 / 21.6 / 65.4), and
+# far better on worship singing; weaker on English words inside Arabic sentences. (Before 3.4.26, "nano" was the stock
+# Nano, cohere-transcribe-2.0-nano, run by PyTorch.)
 MODELS = {"t2": ("cohere-transcribe-2.0", "Cohere Transcribe 2"),
-          "nano": ("cohere-transcribe-2.0-nano", "Cohere Transcribe 2 Nano")}
+          "nano": ("church-model-4", "Church model")}
+CHURCH_FILE = "model-q4_k.gguf"            # (the church model's CrispASR file, in its folder)
 
 
 def find_model(explicit=None, which="t2"):
-    """The model folder: given on the command line, inside engine\\models, or in the Hugging Face cache."""
+    """The model folder: given on the command line, inside engine\\models, or in the Hugging Face cache (Transcribe 2)."""
     name = MODELS.get(which, MODELS["t2"])[0]
     cands = [explicit] if explicit else []
     cands.append(os.path.join(HERE, "models", name))
+    if which == "nano":                        # (the church model: its CrispASR file)
+        return next((c for c in cands if c and os.path.isfile(os.path.join(c, CHURCH_FILE))), None)
     for c in cands:
         if c and os.path.isfile(os.path.join(c, "config.json")) and os.path.isfile(os.path.join(c, "model.safetensors")):
             return c
@@ -397,6 +403,14 @@ class Transcriber:
         t0 = time.time()
         beams = self.beams if final else 1
         lang = "en" if mode == "en" else "ar"
+        # (since 3.4.26, from the AI model test copy) the church model learned interpreted services as they are, the
+        # English and its Arabic in one answer when it is asked for no language: with an interpreter at work it is asked
+        # that way first, and its answer is kept when it holds both languages (else the two answers below, as before)
+        if self.v2 and self.nano and both and len(audio) >= RATE * 2:
+            text, score = self._decode(audio, None, beams)
+            lat = latin_share(text)
+            if not OTHER_SCRIPT.search(text) and (two_languages(text) or 0.15 <= lat <= 0.85) and not looped(text):
+                return clean_text(text), ("en" if lat > 0.5 else "ar"), score, time.time() - t0
         if self.v2 and mode == "auto" and not both and len(audio) >= RATE * 4:
             # Transcribe 2 on 4 s or more: it finds the language itself (Cohere's advice; the same or better on mixed and
             # dialect speech). An answer in a language nobody in church speaks is asked again in Arabic. (Shorter sounds go

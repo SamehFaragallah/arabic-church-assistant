@@ -3,11 +3,12 @@
 # Python from nuget.org, 15 MB), and its packages go inside that folder. The whole app folder can then be
 # copied to another PC and run there.
 #   -Light   Google speech or a paid service only (about 230 MB): no PyTorch and no speech model
-#   (none)   also the speech model that runs on this PC (PyTorch and the model: 4.5 to 8.5 GB)
+#   (none)   also Cohere Transcribe 2, the large model that runs on this PC (PyTorch and the model: 4.5 to 8.5 GB)
 #   -Cpu     install the processor-only version even when there is an NVIDIA card or Intel Arc graphics
 #   -Repair  install the Python and its packages again
 #   -App     run by the app: no questions; exits with 3 when the model needs a Hugging Face token (HF_TOKEN)
-#   -Nano    the smaller model, Cohere Transcribe 2 Nano (0.9 GB), instead of Cohere Transcribe 2 (4.3 GB)
+#   -Nano    the church model instead (since 3.4.26): Cohere Transcribe 2 Nano trained on Arabic church services, in 4
+#            bits, with CrispASR to run it on the processor: about 0.3 GB, no PyTorch. (3.4.25: the stock Nano, 0.9 GB.)
 param([switch]$Cpu, [switch]$Repair, [switch]$Light, [switch]$App, [switch]$Nano)
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
@@ -125,6 +126,112 @@ function Ready($text) {
     Say "Removing the old engine\.venv (the engine uses engine\python now)..."
     Remove-Item $oldDir -Recurse -Force -ErrorAction SilentlyContinue
   }
+}
+
+# ---- the church model (-Nano): its 4-bit file and CrispASR, which runs it on the processor, in one zip from the app's
+# release on GitHub (church-model.json: its address, size and SHA-256), on top of the light install's packages. A broken-off
+# download carries on where it stopped. No PyTorch. (Root Setup passes -Nano with -Light too: then Light wins.)
+if ($Nano -and -not $Light) {
+  $null = & $py -c "import numpy, onnxruntime, soundcard, sounddevice, av, websockets" 2>&1
+  if ($LASTEXITCODE -ne 0 -or $Repair) {
+    Say "Installing the speech engine's packages..." Cyan
+    & $py -m pip install @up numpy onnxruntime soundcard sounddevice av "websockets>=15"
+    if ($LASTEXITCODE -ne 0) { Fail "Could not install the speech engine's packages. Check the internet connection and run Setup again." }
+  }
+  $script = @'
+import hashlib, json, os, shutil, sys, time, urllib.error, urllib.request, zipfile
+here = sys.argv[1]
+info = json.load(open(os.path.join(here, "church-model.json"), encoding="utf-8-sig"))
+name, file, url = info["name"], info.get("file") or "model-q4_k.gguf", info["url"]
+size, sha = int(info.get("size") or 0), (info.get("sha256") or "").lower()
+mdir = os.path.join(here, "models", name)
+exe = os.path.join(here, "crispasr", "crispasr.exe")
+if os.path.isfile(os.path.join(mdir, file)) and os.path.isfile(exe):
+    print("The church model is here already.")
+    sys.exit(0)
+os.makedirs(mdir, exist_ok=True)
+part = os.path.join(mdir, name + ".zip.part")       # (inside the model's folder: the app shows its size as the progress)
+print(f"Downloading the church model ({round(size / 1048576) if size else '?'} MB)...", flush=True)
+fails = 0
+while True:
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    if size and have >= size:
+        break
+    head = {"User-Agent": "ArabicChurchAssistant-Setup"}
+    if have:
+        head["Range"] = f"bytes={have}-"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=60) as r:
+            whole = have and r.status != 206                  # (the whole file came: from the start again)
+            with open(part, "wb" if whole or not have else "ab") as f:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+        if not size:
+            break
+    except Exception as e:
+        if isinstance(e, urllib.error.HTTPError) and e.code == 416:
+            break                                             # (nothing more to get: checked below)
+        got = os.path.getsize(part) if os.path.exists(part) else 0
+        fails = 0 if got > have else fails + 1
+        if fails > 6:
+            print("Model download failed:", type(e).__name__, str(e).splitlines()[0][:200] if str(e) else "")
+            sys.exit(1)
+        time.sleep(min(30, 2 ** fails))
+h = hashlib.sha256()
+with open(part, "rb") as f:
+    for b in iter(lambda: f.read(1 << 20), b""):
+        h.update(b)
+if (size and os.path.getsize(part) != size) or (sha and h.hexdigest() != sha):
+    os.remove(part)
+    print("Model download failed: the file did not arrive whole (run Setup again).")
+    sys.exit(1)
+print("Installing the church model and CrispASR...", flush=True)
+zp = os.path.join(here, "models", name + ".zip")
+os.replace(part, zp)
+with zipfile.ZipFile(zp) as z:
+    for m in z.infolist():
+        n = m.filename.replace("\\", "/")
+        if m.is_dir() or n.startswith("/") or ".." in n.split("/") or ":" in n:
+            continue
+        dest = os.path.join(here, *n.split("/"))
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        tmp = dest + ".new"
+        with z.open(m) as src, open(tmp, "wb") as out:
+            shutil.copyfileobj(src, out, 1 << 20)
+        try:
+            os.replace(tmp, dest)
+        except OSError:
+            os.remove(tmp)                                    # (in use: CrispASR running; the copy there stays if it is the same)
+            if not (os.path.isfile(dest) and os.path.getsize(dest) == m.file_size):
+                raise
+os.remove(zp)
+print("ok")
+'@
+  $tmp = Join-Path $env:TEMP 'vf_get_church_model.py'
+  Set-Content -Path $tmp -Value $script -Encoding UTF8
+  & $py -I $tmp $here
+  $got = $LASTEXITCODE
+  Remove-Item $tmp -ErrorAction SilentlyContinue
+  if ($got -ne 0) { Fail "Could not download the church model. Check the internet connection and run Setup again: it carries on from where it stopped." }
+  # (the models it replaces: Cohere Transcribe 2 Nano as it came, 0.9 GB, the model of 3.4.25, and Cohere Transcribe
+  #  Arabic, 4 GB, the model until 10 Dec 2026)
+  foreach ($old in @('cohere-transcribe-2.0-nano', 'cohere-transcribe-arabic-07-2026')) {
+    $o = Join-Path $here "models\$old"
+    if (Test-Path $o) {
+      Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
+      if (-not (Test-Path $o)) { Say "Removed the speech model the church model replaces ($old)." Green }
+    }
+  }
+  # CrispASR starts on this PC (its Visual C++ runtime is beside it)
+  $exe = Join-Path $here 'crispasr\crispasr.exe'
+  $null = & $exe --help 2>&1
+  if ($LASTEXITCODE -ne 0) { Fail "CrispASR, which runs the church model, does not start on this PC (code $LASTEXITCODE). Google listens instead." }
+  if (-not (Test-Path (Join-Path $pyHome 'ready.txt'))) { Ready 'light (with the church model: CrispASR)' }
+  Say "Speech engine ready: the church model, with CrispASR on the processor." Green
+  exit 0
 }
 
 # ---- light install (Google speech or a paid service only): no PyTorch and no 4 GB model

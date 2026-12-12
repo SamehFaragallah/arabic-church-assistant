@@ -1351,7 +1351,10 @@
     $('#videoControls').hidden = !isVideo;
     $('#imageControls').hidden = !isImage;
     $('#lyricsControls').hidden = !isLyrics;
+    const before = lyOnScreen, beforeAt = lyUpAt;
     lyOnScreen = isLyrics ? s.song : null;
+    if (!before || !lyOnScreen || before.id !== lyOnScreen.id || before.slide !== lyOnScreen.slide) lyUpAt = Date.now() / 1000;
+    if (before && lyUpAt !== beforeAt) learnSlide(before, beforeAt, s);   // (before the clock hears of the move)
     clockScreen(isLyrics ? s.song : null);
     if (isLyrics) lyWhereText();
     if (lySel) renderSongSlides();
@@ -2025,6 +2028,54 @@
   // words are due (settings.songEarly 1; each 1 more, a second sooner: Automatic menu and Settings → Detection).
   const songClock = new VE.SongClock();
   let clockMove = null, musicLevel = null, musicOnSince = 0;     // (since when the music meter has said music, 0: not now)
+  let lyUpAt = 0;                                                 // (when the slide on the screen went up, in seconds)
+  // Each song's slides as they are sung, for the song clock (VE.SongClock.patterns): from the song database (lyrics.json's
+  // passes: 372 YouTube performances of 223 songs) and from this church's own singing (data\slide-passes.json, learnSlide),
+  // which counts twice; and over all the database's songs, how often a slide is sung again after its 1st, 2nd and 3rd time,
+  // with «×N» in it or not.
+  let lyPasses = {}, churchPasses = null;
+  function songPatterns(passes) {
+    if (passes) lyPasses = passes;
+    if (!lyrics) return;
+    const songs = {}, cnt = { marked: [0, 0, 0, 0, 0, 0], unmarked: [0, 0, 0, 0, 0, 0] };   // (sung a 1st time, again; a 2nd, again; …)
+    const add = (id, key, list) => { const s = songs[id] || (songs[id] = { slides: {} }); (s.slides[key] || (s.slides[key] = [])).push(...list); };
+    for (const [sid, list] of Object.entries(lyPasses || {})) {
+      const s = lyrics.byId.get(+sid);
+      if (!s || !Array.isArray(list)) continue;
+      const flat = s.verses.flatMap(v => v[1]), seen = new Set();
+      for (const [k, times] of list) {
+        const lines = flat[k], key = lines && VE.SongClock.slideKey(lines);
+        if (!lines || !Array.isArray(times) || seen.has(key)) continue;   // (the same words twice in the song: one slide)
+        seen.add(key);
+        add(s.id, key, times);
+        const c = cnt[lines.some(l => / ×\d+\s*$/.test(l)) ? 'marked' : 'unmarked'];
+        for (const x of times) for (let n = 1; n <= 3; n++) if (x >= n) { c[2 * n - 2]++; if (x > n) c[2 * n - 1]++; }
+      }
+    }
+    for (const [id, c] of Object.entries((churchPasses && churchPasses.songs) || {})) {
+      for (const [key, times] of Object.entries((c && c.slides) || {})) if (Array.isArray(times)) add(id, key, times.flatMap(x => [x, x]));
+    }
+    const rate = c => ({ again1: c[0] ? Math.round(c[1] / c[0] * 1000) / 1000 : null, again2: c[2] ? Math.round(c[3] / c[2] * 1000) / 1000 : null,
+      again3: c[4] ? Math.round(c[5] / c[4] * 1000) / 1000 : null, n: c[0] });
+    VE.SongClock.patterns = { songs, overall: { marked: rate(cnt.marked), unmarked: rate(cnt.unmarked) } };
+  }
+  // (the user, 12 Dec 2026: "implement learning for each song to know for the slide how many times it is used") A person
+  // moving a song on (the arrows, a click, the phone; not Follow the song) says the slide before was sung to its end. How
+  // many times in a row it was sung, as the song clock heard it, is kept for that song (data\slide-passes.json) and used
+  // from the next time it is sung. Only a move on to a later slide (or off the song after its last slide), the slide up for
+  // 4 seconds or more, and its words heard well enough to count: 4 in 10 of them, each time it was sung.
+  function learnSlide(before, at, s) {
+    if (!lyrics || songClock.id !== before.id || !/^(operator|arrows|phone|card|search|history)$/.test(s.by || '')) return;
+    const same = s.type === 'lyrics' && s.song && s.song.id === before.id;
+    if (same ? s.song.slide <= before.slide : before.slide !== before.total - 1) return;
+    if (Date.now() / 1000 - at < 4) return;
+    const r = songClock.passesOf(before.slide, at - 10), key = songClock.keys && songClock.keys[before.slide], song = lyrics.byId.get(before.id);
+    if (!r || !key || !song || r.passes < 1 || r.passes > 6 || r.words < Math.max(3, 0.4 * r.len) * r.passes) return;
+    api.post('/api/song-passes', { song: before.id, key, passes: r.passes, words: r.words, title: song.title, slide: before.slide }).catch(() => {});
+    const P = VE.SongClock.patterns || (VE.SongClock.patterns = { songs: {}, overall: null });
+    const ps = P.songs[before.id] || (P.songs[before.id] = { slides: {} });
+    (ps.slides[key] || (ps.slides[key] = [])).push(r.passes, r.passes);
+  }
   // the screen's song changed: a song went up, a slide was moved (by the clock, the words heard, or the arrows), or it went
   function clockScreen(song) {
     const now = Date.now() / 1000;
@@ -2061,10 +2112,27 @@
   const lyCardEl = new Map();                 // song id -> its card (a song card, or a hymn card with that song)
   const arDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   const noRep = l => l.replace(/ ×\d+$/, '');
+  // (since 3.4.26, first found in the AI model test copy, 12 Dec 2026, the user: «the lyrics are not working and it is not
+  // searching them». On the first start after data\songs.db had changed, no song was found all through: the songs are
+  // made ready again then, three seconds after the app starts, and the console had asked while that was going on, left the
+  // songs out, and waited for the word that they were ready, which came before it was listening for it. Every PC meets
+  // that once with 3.4.26, whose songs come with each slide's times sung. Now the songs already there are loaded meanwhile
+  // (the new file only takes the old one's place when it is whole), the console asks again every two seconds until the new
+  // ones are ready, and one load runs at a time.)
+  let lyLoading = false, lyAgain = false, lyRetry = null, lyFails = 0;
   async function loadLyrics() {
+    if (lyLoading) { lyAgain = true; return; }
+    lyLoading = true;
+    clearTimeout(lyRetry);
+    try { await loadLyricsNow(); } catch { /* (said where it failed) */ }
+    lyLoading = false;
+    if (lyAgain) { lyAgain = false; loadLyrics(); }
+  }
+  async function loadLyricsNow() {
     let st = null;
-    try { st = await api.get('/api/lyrics/status'); } catch { return; }
-    if (st.importing && st.have) return;          // a newer copy being added: the songs as they are until it is ready
+    try { st = await api.get('/api/lyrics/status'); } catch { if (!lyrics) lyRetry = setTimeout(loadLyrics, 3000); return; }
+    if (st.importing) lyRetry = setTimeout(loadLyrics, 2000);   // (being made ready: asked again until they are)
+    if (st.importing && st.have && lyrics) return;   // a newer copy being added: the songs as they are until it is ready
     const busy = !!st.importing;                  // (the first time: from data\songs.db, a few seconds after the app starts)
     $('#lyImport').hidden = !!st.have;
     $('#lyImportText').hidden = busy;
@@ -2078,9 +2146,17 @@
       const j = await (await fetch('/api/lyrics', { cache: 'no-store' })).json();
       const songs = (j.songs || []).map(([id, title, author, verses]) => ({ id, title, author, verses, key: VE.normalize(title) }));
       lyrics = { songs, byId: new Map(songs.map(s => [s.id, s])), at: new Map(songs.map((s, i) => [s.id, i])) };
+      lyIndex = null; songLines = null; lyTitles = null;   // (those were of the songs before: made again below)
+      lyFails = 0;
       lyTextCache.clear();
       $('#lyCount').textContent = songs.length.toLocaleString() + ' songs';
-    } catch (e) { banner('The song database could not be read: ' + esc(e.message), 'error', 'lyrics', 8000); return; }
+      try { songPatterns(j.passes || {}); } catch (e) { console.warn('song patterns', e); }
+      api.get('/api/song-passes').then(p => { churchPasses = p; try { songPatterns(); } catch { /* (the database's patterns stay) */ } }).catch(() => {});
+    } catch (e) {
+      banner('The song database could not be read: ' + esc(e.message), 'error', 'lyrics', 8000);
+      if (!lyrics && ++lyFails <= 5) lyRetry = setTimeout(loadLyrics, 5000);
+      return;
+    }
     renderLyrics();
     // every slide's words, to notice a song being sung (built in the background: a few seconds)
     const list = [];
@@ -2962,7 +3038,7 @@
 
   // the tutorial again, from Settings (7 Dec 2026): with a ✕ and no waits; its Soniox steps' Write to the developer opens
   // Settings at the form
-  // ---- the speech model downloading: Cohere Transcribe 2 Nano by itself where this PC runs it (since 3.4.25), or a model
+  // ---- the speech model downloading: the church model by itself where this PC runs it (since 3.4.25; 3.4.26: the church model), or a model
   // chosen in Settings. Its progress in a card at the bottom right (the user, 10 Dec 2026: «Show a progress bar in the
   // bottom right for this, not just in the settings»): the speech engine's parts first (no sizes known), then the model's
   // megabytes. ✕ hides it (the download goes on, and Settings shows it); its next state brings it back.

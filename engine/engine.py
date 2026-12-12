@@ -35,10 +35,10 @@ warnings.filterwarnings("ignore")
 import numpy as np  # noqa: E402
 
 import audio_io  # noqa: E402
-from asr import Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
+from asr import CHURCH_FILE, Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 from music import MusicMeter  # noqa: E402
 
-VERSION = "3.4.25"
+VERSION = "3.4.26"
 START = time.time()
 LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
 
@@ -165,7 +165,20 @@ class Engine:
             self.status("no-model", "The speech model isn't on this PC yet. Settings → Listening → On this PC "
                                     "downloads it (or copy the engine\\models folder from another PC).")
             return
+        church = (getattr(self.args, "local_model", None) or "t2") == "nano"
         try:
+            if church:
+                # the church model: CrispASR on the processor (crisp.py), whatever graphics card there is; no PyTorch
+                from crisp import CrispTranscriber, usable
+                if not usable():
+                    raise RuntimeError("the church model needs a processor with AVX2 instructions (most PCs since 2013) and "
+                                       "engine\\crispasr\\crispasr.exe (Settings → Listening downloads it again)")
+                self.status("loading", "Loading the church model… (a few seconds)")
+                self.asr = CrispTranscriber(os.path.join(path, CHURCH_FILE), log=log)
+                self.seg.configure(partial_every=1.0)          # (the words still being said: every second)
+                self.load_tries = 0
+                self.status("listening" if self.listening else "ready", f"Ready — {self.asr.label} running on the {self.asr.describe}.")
+                return
             self.status("loading", "Loading the speech model… (about 10–30 seconds)")
             self.asr = Transcriber(path, device=self.cfg["device"], log=log)
             # (the words still being said are looked at again: often on a fast card, less often on Intel graphics)
@@ -175,7 +188,7 @@ class Engine:
                         f"Ready — {getattr(self.asr, 'label', 'speech model')} running on the {self.asr.describe}.")
         except Exception as e:
             log(traceback.format_exc())
-            if self.cfg["device"] != "cpu" and gpu_there():
+            if not church and self.cfg["device"] != "cpu" and gpu_there():
                 self.fresh_start(f"The graphics card could not be used ({e}).")      # (once; it does not come back)
                 log("Trying again on the processor (CPU)…")
                 try:
@@ -265,8 +278,15 @@ class Engine:
         why = str(why).strip()
         if why[-1:] not in ".?!":
             why += "."
-        have = bool(find_model(self.args.model, which=getattr(self.args, "local_model", None) or "t2"))
-        if have:
+        which = getattr(self.args, "local_model", None) or "t2"
+        have = bool(find_model(self.args.model, which=which))
+        if have and which == "nano":
+            try:
+                from crisp import usable          # (the church model: CrispASR, no PyTorch)
+                have = usable()
+            except Exception:
+                have = False
+        elif have:
             try:
                 import torch  # noqa: F401  (the light install has no local model)
             except Exception:

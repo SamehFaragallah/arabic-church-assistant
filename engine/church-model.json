@@ -1,0 +1,8 @@
+{
+  "about": "The church model (since 3.4.26): Cohere Transcribe 2 Nano trained on Arabic church services and worship (round four, 11 Dec 2026), in 4 bits, with CrispASR to run it. engine\\setup.ps1 -Nano downloads the zip into engine\\ (models\\church-model-4\\ and crispasr\\); server.js checks it can be reached.",
+  "name": "church-model-4",
+  "file": "model-q4_k.gguf",
+  "url": "https://github.com/SamehFaragallah/arabic-church-assistant/releases/download/v3.4.26/church-model-4.zip",
+  "size": 293413654,
+  "sha256": "d764ec6b9be4076f8f4fdaa80d08cbc9a3568259652d21123fde108c6d6df929"
+}

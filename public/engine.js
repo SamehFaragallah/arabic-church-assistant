@@ -2678,8 +2678,45 @@
         str: 1.5,          // how many times the song must show a way of going on to outweigh the guess
         shapeTol: 1,       // words more or fewer a line may have to be taken as sung to the same tune
         maxHist: 1500,     // words kept to line up again (about 10 minutes of singing)
+        patStr: 1,         // (song patterns) how many performances the overall rate counts as, against a slide's own
+        patStr2: 3,        // (song patterns) how many times this singing must show otherwise to outweigh the song's pattern
+        onceLead: 0.6,     // (song patterns) s before a once-sung slide's end is due that the next goes up (about its last word's start)
+        onceAll: false,    // (song patterns) the same for any slide on its first time that is likely not sung again
+        onceTh: 0.5,       // ... how sure of the next slide it must be for that
+        patOverall: false, // (song patterns) a song with no pattern: the rates over all songs (false: the guesses above, which
+                           // know whether the song has «×N» marks: better on 31 held-back new songs, 11 Dec)
       }, opts || {});
       this.reset();
+    }
+    // Each song's own way of being sung (since 3.4.26; tried in the AI model test copy on 11 Dec 2026, the user: "specific
+    // songs have most slides sung twice, so don't skip to the next until then ... a per song pattern"): for every slide
+    // (by its words), how many times in a row it was sung each time it came, and over all songs, how often a slide is sung
+    // again after its 1st / 2nd / 3rd time. Learnt from 372 YouTube performances of 223 songs (the song database's table
+    // aca_slide_passes, which lyrics_import.py passes on in lyrics.json), and from this church's own singing (each slide the
+    // operator moves on from: data\slide-passes.json; the user, 12 Dec: "implement learning for each song to know for the
+    // slide how many times it is used"). Set by the console (app.js songPatterns). Only how many times a slide is sung: the
+    // order stays the written one (the user, 11 Dec: no guessing the next slide from history), and a different slide heard
+    // sung still goes up. On 60 held-back song videos, with the words as sung: 349 -> 357 of 490 moves on time, wrong moves
+    // 90 -> 87.
+    // { songs: { id: { slides: { key: [passes, …] } } }, overall: { marked|unmarked: { again1, again2, again3, n } } }
+    static patterns = null;
+    // the slides' keys as the patterns name them (a slide's lines, normalized, joined by /)
+    static slideKey(lines) { return lines.map(l => normalize(String(l).replace(/ ×\d+\s*$/, ''))).join('/'); }
+    // how many times in a row slide k was sung (the clock's own count: the pass of its latest visit), how many of its words
+    // were heard on those passes, and its words: for learning the song's pattern (app.js learnSlide) -> { k, passes, words,
+    // len }; null when it was not heard since 'since' (seconds: when it went up, less a little for a late operator)
+    passesOf(k, since = -Infinity) {
+      if (!this.grp || !this.keys || !this.E[k]) return null;
+      const visits = (this._analyse() || {}).visits || [], g = this.grp[k];
+      for (let i = visits.length - 1; i >= 0; i--) {
+        if (visits[i].g !== g) continue;
+        const an = visits[i].anchors || [];
+        if (!an.length || an[an.length - 1].t < since) return null;
+        let words = 0;
+        for (let j = i; j >= 0 && visits[j].g === g; j--) words += (visits[j].anchors || []).filter(x => !x.tent).length;
+        return { k, passes: visits[i].pass, words, len: this.E[k].length };
+      }
+      return null;
     }
     // The order a slide's lines are sung in: «×N» at the end of a line sings the lines since the mark before it (or the
     // start of the slide) N times; a slide with none, once. -> [line number, …]
@@ -2703,8 +2740,11 @@
     // slide moves by its time alone; heard on the slide's last line, and that line sung before, the next goes up as its
     // last 2 words are due. In the 20 test songs: on time 142 -> 145, wrong moves 40 -> 33. Not tried with Chrome or the
     // offline model, so off for them.
+    // (AI model test copies, 11 Dec 2026: the same for the church models, on the 60 held-back song videos as each one
+    // hears them: the round-three model 230 -> 273 of 490 changes on time, wrong moves 278 -> 153; the adapter 228 -> 265,
+    // 273 -> 147. Measured with words as a graphics card gives them, about 0.9 s after they are sung.)
     static tuning(model) {
-      const m = model || '', on = /soniox/i.test(m);
+      const m = model || '', on = /soniox|church model/i.test(m);
       return Object.assign(/google/i.test(m) ? { lat: 0.6, maxQuiet: 1 } : { lat: 0.95, maxQuiet: 0 }, { wordsLed: on, wlLine: on, wlKnown: on });
     }
     reset() {
@@ -2724,6 +2764,23 @@
       // (the slide's last line sung twice in it, by «×N»)
       this.lastKnown = slides.map(sl => { const od = order(sl.lines); return od.length > 1 && od.indexOf(od[od.length - 1]) < od.length - 1; });
       this.partOf = slides.map(sl => (sl.part != null ? sl.part : 0));   // (its verse or chorus, in the order sung)
+      // (song patterns) for each slide: how likely it is sung again after its 1st, 2nd, 3rd time (its performances, drawn
+      // a little toward the rate over all songs), and the number of times in a row it is most often sung; null: no pattern
+      const P = SongClock.patterns, pat = P && P.songs && P.songs[id];
+      this.again = slides.map((_, k) => {
+        const ov = P && P.overall && P.overall[this.marked[k] ? 'marked' : 'unmarked'];
+        const pr = [1, 2, 3].map(n => (ov && ov['again' + n] != null ? ov['again' + n] : null));
+        const L = pat && pat.slides && pat.slides[this.keys[k]];
+        if (!L || !L.length) return pr[0] != null && this.opts.patOverall ? { overall: true, p: pr } : null;
+        const a = this.opts.patStr;
+        return { overall: false, p: [1, 2, 3].map(n => { const at = L.filter(x => x >= n).length, more = L.filter(x => x > n).length, q = pr[n - 1] != null ? pr[n - 1] : 0.3; return at + a > 0 ? (more + a * q) / (at + a) : q; }) };
+      });
+      this.usual = slides.map((_, k) => {
+        const L = pat && pat.slides && pat.slides[this.keys[k]];
+        if (!L || !L.length) return null;
+        const c = new Map(); L.forEach(x => c.set(x, (c.get(x) || 0) + 1));
+        return [...c].sort((x, y) => y[1] - x[1] || x[0] - y[0])[0][0];
+      });
       // each word's line: r (the line in the order sung), i (its place in the line), n (the line's words)
       this.lineOf = slides.map(sl => { const out = []; order(sl.lines).forEach((j, r) => { const n = qtokens(bare(sl.lines[j])).map(clockTok).filter(Boolean).length; for (let i = 0; i < n; i++) out.push({ r, i, n }); }); return out; });
       // each slide's lines (in the order sung): how many words, where each starts
@@ -2983,6 +3040,13 @@
       const o = this.opts, post = (prior, c) => (prior * o.str + c[0]) / (o.str + c[0] + c[1]);
       let pSame = v.pass >= 2 ? post(marked ? 0.02 : 0.12, s2) : post(marked ? 0.05 : anyMarked ? 0.15 : 0.4, s1);
       if (v.pass >= 3) pSame = Math.min(pSame, 0.08);
+      // (song patterns) the song's own rate for this slide, or the rate over all songs, in place of the guess; what this
+      // singing has shown so far still counts (a church that sings every slide once)
+      const ag = this.again && this.again[k];
+      if (ag && ag.p[Math.min(3, v.pass) - 1] != null) {
+        const c = v.pass >= 2 ? s2 : s1, q = ag.p[Math.min(3, v.pass) - 1], st = ag.overall ? o.str : o.patStr2;
+        pSame = (q * st + c[0]) / (st + c[0] + c[1]);
+      }
       const c = ctx(real.length - 1);
       let left = 1 - pSame;
       const out = [{ k, p: pSame, why: 'same' }];
@@ -2998,12 +3062,16 @@
     // the singer on the last line of visit h's slide (la: the newest word of it heard), its words sung before (twice in the
     // slide by «×N», the slide sung again, or an earlier visit of the same words), and by the song's pace most of the
     // slide gone by since it began (words skipped, the people singing alone: allowed)
-    _lastLine(h, la, visits, needKnown = true) {
+    _lastLine(h, la, visits, needKnown = true, once = false) {
       const lo = this.lineOf[h.k], n = this.E[h.k].length;
       if (!n || !lo[la.p] || h.start == null) return false;
       const lastR = lo[n - 1].r;
       if (lo[la.p].r !== lastR) return false;
-      if (needKnown && !(this.lastKnown[h.k] || h.pass >= 2 || visits.some(w => w !== h && w.g === h.g && w.x0 < h.x0 && w.anchors.length >= 2))) return false;
+      // (song patterns) a slide this song sings N times in a row: its last line counts on its Nth time, not before; a slide
+      // it sings once, on its first time (once: the caller puts the next up as its last word is due)
+      const u = this.usual && this.usual[h.k];
+      if (u != null && h.pass < u) return false;
+      if (!once && needKnown && !(this.lastKnown[h.k] || h.pass >= 2 || visits.some(w => w !== h && w.g === h.g && w.x0 < h.x0 && w.anchors.length >= 2))) return false;
       let pL = n - 1; while (pL > 0 && lo[pL - 1].r === lastR) pL--;
       const T = this._timeline(h, visits);
       return la.t - h.start >= this.opts.raTime * (T(pL) - T(0));
@@ -3091,12 +3159,16 @@
           // (6 Dec, the user: "when it hears the last line sung (for the second time ...), then go to the next slide", "only
           // move when close to the entire slide has been sung twice (make allowance for many words not being said ...)",
           // "listen to the last verse and close to when the last 2 words are being said, switch")
-          const wl = o.wlLine && !near && np.p >= o.raTh && this._lastLine(h, la, A.visits, o.wlKnown);
+          // (song patterns) a slide this song sings once, with no «×N»: the next goes up as its last word is due (the
+          // 6 Dec rule for a line not sung before: not before its last word begins)
+          // (onceAll: any slide on its first time that is likely not sung again, its song's pattern silent about it)
+          const once = !this.lastKnown[h.k] && h.pass === 1 && ((this.usual && this.usual[h.k] === 1) || (o.onceAll && np.p >= o.onceTh && !(this.usual && this.usual[h.k] != null)));
+          const wl = o.wlLine && !near && np.p >= o.raTh && this._lastLine(h, la, A.visits, o.wlKnown, once);
           if (o.wordsLed && !near && !wl && now - this.heardAt < o.silentFor) this.plan = null;
           else {
             const nW = this.E[h.k].length, T2 = this._tl;
             const sh = 1 - o.early;   // (the Next slide slider moves every kind of move: 1 as here, each 1 more a second sooner)
-            const at = wl ? Math.max(end - (T2(nW - 1) - T2(Math.max(0, nW - o.wlWords))) - o.wlLead + sh, la.t) : (near ? Math.max(end - o.raLead, floor) : Math.max(this.lastNext - o.lead, end - 0.3, floor)) + sh;
+            const at = wl ? Math.max(end - (once ? o.onceLead : T2(nW - 1) - T2(Math.max(0, nW - o.wlWords))) - o.wlLead + sh, la.t) : (near ? Math.max(end - o.raLead, floor) : Math.max(this.lastNext - o.lead, end - 0.3, floor)) + sh;
             this.plan = { i: this.i, x0: h.x0, to: np.k, at, end, why: np.why, p: np.p, m: wl ? 'last line' : near ? 'word' : this.lastModel };
           }
         } else this.plan = null;
@@ -3957,6 +4029,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens, spoken, levMax,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.25',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.26',
   };
 });

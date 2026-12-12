@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.25';
+const VERSION = '3.4.26';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -233,15 +233,16 @@ const DEFAULT_SETTINGS = {
   sensitivity: 0.5,           // voice detection: higher hears quieter speech, lower ignores more noise
   autoGain: true,             // a quiet microphone made louder for the speech service and the recording (engine AutoGain)
   speechDevice: 'auto',       // 'auto' (graphics card if there is one) | 'cuda' | 'cpu'
-  speechProvider: IS_MAC ? 'google' : 'auto',   // 'auto' (the default since 10 Dec 2026, Google before: Cohere Transcribe 2
-                              // Nano on this PC where it can run it, downloaded by itself, otherwise Google; Transcribe 2 only
+  speechProvider: IS_MAC ? 'google' : 'auto',   // 'auto' (the default since 10 Dec 2026, Google before: the church model
+                              // on this PC where it can run it, downloaded by itself, otherwise Google; Transcribe 2 only
                               // with a good NVIDIA card) | 'google' (through Chrome, free) | 'local' (the model on this PC,
                               // free; downloaded when it is chosen) | 'soniox' (paid)
-  localModel: 'nano',         // the model "On this PC" uses: 'nano' (Cohere Transcribe 2 Nano, 0.9 GB, runs on most PCs' processor:
-                              // the default) | 't2' (Cohere Transcribe 2, 4.3 GB: needs an NVIDIA card; downloaded only when
-                              // chosen). (Before 10 Dec 2026: Cohere Transcribe Arabic, which no longer runs: such a PC gets Nano.)
+  localModel: 'nano',         // the model "On this PC" uses: 'nano' (since 3.4.26 the church model, 0.3 GB, on the processor:
+                              // the default; 3.4.25: the stock Cohere Transcribe 2 Nano) | 't2' (Cohere Transcribe 2, 4.3 GB:
+                              // needs an NVIDIA card; downloaded only when chosen). (Before 10 Dec 2026: Cohere Transcribe
+                              // Arabic, which no longer runs: such a PC gets the church model.)
   nanoAsked: false,           // a PC listening with Google, the default until 10 Dec 2026, was moved to Automatic once (nanoCheck)
-  nanoSlow: 0,                // the 3-second test of Nano on this PC's processor, in seconds, when it was too slow (0: not)
+  nanoSlow: 0,                // the church model's 3-second test on this PC, in seconds, when it was too slow (0: not)
   speechHints: true,          // the cloud services that take hints are told the Bible book names and hymn titles to expect
   // detection
   autoShow: true,             // a reference said goes on screen without clicking Show
@@ -369,9 +370,10 @@ function loadSettings() {
   try { txt = fs.readFileSync(SETTINGS_FILE, 'utf8'); } catch {
     // a new install. The offline download carries the speech model, and without internet Google can't listen: listen on this PC
     const fresh = { remotePin: newPin() };
-    if (['cohere-transcribe-2.0', 'cohere-transcribe-2.0-nano'].some(m => fs.existsSync(path.join(ROOT, 'engine', 'models', m, 'model.safetensors')))) {
+    const t2Here = fs.existsSync(path.join(ROOT, 'engine', 'models', 'cohere-transcribe-2.0', 'model.safetensors'));
+    if (t2Here || fs.existsSync(path.join(ROOT, 'engine', 'models', 'church-model-4', 'model-q4_k.gguf'))) {
       fresh.speechProvider = 'local';
-      if (!fs.existsSync(path.join(ROOT, 'engine', 'models', 'cohere-transcribe-2.0', 'model.safetensors'))) fresh.localModel = 'nano';
+      if (!t2Here) fresh.localModel = 'nano';
     }
     return Object.assign({}, DEFAULT_SETTINGS, fresh);
   }
@@ -436,7 +438,7 @@ function settingsChanged(before) {
   if (settings.speechProvider === 'local' && (before.speechProvider !== 'local' || modelSwitched) && !hardware.localReady)
     installModel(modelSwitched ? localModel().label + ' was chosen' : 'On this PC was chosen');
   else if (settings.speechProvider === 'auto' && (before.speechProvider !== 'auto' || modelSwitched) && nanoAuto() && !hardware.localReady)
-    installModel('Automatic was chosen, and this PC can run Cohere Transcribe 2 Nano', { auto: true });
+    installModel('Automatic was chosen, and this PC can run the church model', { auto: true });
   if (before.speechProvider !== settings.speechProvider || modelSwitched) modelChanged();
   if (before.font !== settings.font) cacheFont(settings.font);
   hub.emit('settings', settings, before);
@@ -466,13 +468,13 @@ function setScreen(next, why) {
     // (a song's slide moving on is in the log, with what moved it: 'sung' when its words were heard, so a service shows
     // where the following went; since 3.4.16)
     if (next.type === 'lyrics' && next.song.slide !== screen.song.slide) logLine('screen', `song: ${next.song.title}, slide ${next.song.slide + 1} of ${next.song.total}  (${why || 'operator'})`);
-    screen = Object.assign({}, next, { at: Date.now() });
+    screen = Object.assign({}, next, { at: Date.now(), by: why || 'operator' });
     return broadcast('screen', screen);
   }
   // API.Bible's text going on the screen (or its English coming to a verse that is up): a view, reported to them
   if (next.type === 'show' && next.fumsToken && (!same || screen.fumsToken !== next.fumsToken)) fumsReport(next.fumsToken);
   if (!same && screen.type !== 'video') { screenStack.push(screen); if (screenStack.length > 10) screenStack.shift(); }
-  screen = Object.assign({}, next, { at: Date.now() });
+  screen = Object.assign({}, next, { at: Date.now(), by: why || 'operator' });
   broadcast('screen', screen);
   recordScreen(why || '');
   try { liveVerse(screen); } catch { /* (at start, before the Live view is set up) */ }
@@ -658,18 +660,25 @@ function findChrome() {
   }
   return '';
 }
-// The models "On this PC" can use (Settings -> Listening), Cohere's of December 2026. They need a newer transformers, which
-// Setup and their download put in. Transcribe 2 replaced Cohere Transcribe Arabic on 10 Dec 2026 (two church services,
-// against Soniox's text: 12.8 / 18.8 % different words instead of 17.3 / 24.1). Nano: a quarter of the size and about 3
-// times as fast without a graphics card (16.1 / 21.5 %), weaker on mixed Arabic and English.
+// The models "On this PC" can use (Settings -> Listening). "nano", since 3.4.26 the church model: Cohere Transcribe 2 Nano
+// trained on Arabic church services and worship (round four, 11 Dec 2026; the user, 12 Dec: "make it the default which the
+// program uses… We are using the round 4 blended model", "We will only be using the 4 bit version"), in 4 bits (284 MB),
+// run by CrispASR on the processor (engine\crisp.py): no PyTorch. Against Soniox on three services 12.1 / 17.1 / 53.8 %
+// different words (Transcribe 2 12.9 / 18.7 / 56.7; stock Nano 16.3 / 21.6 / 65.4), and singing far better. Downloaded
+// from the 3.4.26 release on GitHub (engine\church-model.json) with CrispASR, about 290 MB. "t2": Cohere Transcribe 2 (2B,
+// Apache-2.0) with PyTorch, for an NVIDIA card; it needs a newer transformers, which Setup and its download put in.
+// (Before: Nano was the stock Cohere Transcribe 2 Nano with PyTorch, 3.4.25; Cohere Transcribe Arabic, until 10 Dec.)
+const CHURCH = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'engine', 'church-model.json'), 'utf8')); } catch { return {}; } })();
 const LOCAL_MODELS = {
   t2: { name: 'cohere-transcribe-2.0', label: 'Cohere Transcribe 2', mb: 4100 },
-  nano: { name: 'cohere-transcribe-2.0-nano', label: 'Cohere Transcribe 2 Nano', mb: 870 },
+  nano: { name: CHURCH.name || 'church-model-4', label: 'Church model', mb: CHURCH.size ? Math.round(CHURCH.size / 1048576) : 290, church: true },
 };
 const localModel = () => LOCAL_MODELS[settings.localModel] || LOCAL_MODELS.t2;
 const modelDir = () => path.join(ROOT, 'engine', 'models', localModel().name);
 function localModelReady() {
   if (IS_MAC) return false;
+  // the church model: its file and CrispASR to run it (no PyTorch)
+  if (localModel().church) return modelFilesHere() && fs.existsSync(path.join(ROOT, 'engine', 'crispasr', 'crispasr.exe'));
   const pkgs = enginePython(path.join(ROOT, 'engine')).packages;
   if (!fs.existsSync(path.join(pkgs, 'torch', '__init__.py'))) return false;   // the light install
   if (!fs.existsSync(path.join(pkgs, 'transformers', 'models', 'cohere_asr_v2'))) return false;   // (set up before 10 Dec 2026)
@@ -677,6 +686,7 @@ function localModelReady() {
 }
 // the model's files: in engine\models, or in the Hugging Face cache of this Windows user
 function modelFilesHere() {
+  if (localModel().church) return fs.existsSync(path.join(modelDir(), CHURCH.file || 'model-q4_k.gguf'));
   if (fs.existsSync(path.join(modelDir(), 'model.safetensors'))) return true;
   try {
     const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(os.homedir(), '.cache', 'huggingface'), 'hub');
@@ -718,15 +728,14 @@ function checkGpu() {
   // drivers from before 2022 don't know compute_cap: then the card's name decides
   return query('name,memory.total,compute_cap').then(out => out || query('name,memory.total')).then(parse);
 }
-// Can this PC listen with Cohere Transcribe 2 Nano? (10 Dec 2026, the user: «I want nano 2 to be the default voice model if
-// the user has a system that can handle it… do research and simulate what systems truly can handle it».) Cohere gives no
-// processor figures, so it was measured on a Ryzen 9 9950X3D held back to look like smaller PCs: AVX2 instructions only,
-// 2 or 4 cores each shared with other work, and memory slowed to a laptop's 21 GB/s. Like a 4-core 15 W laptop, a sentence
-// of 12 s took 1.3 s and the words still being said about 1 s; like a 2-core one, 1.6 s and 1.3 s; it needs about 2.5 GB
-// of memory beside the app. Processors without AVX2 (Celeron, Pentium Silver, Atom) do a quarter of the sums a core and
-// mostly have 4 GB. Transcribe 2 on a processor took 2.5 times as long and 9.6 GB. So: an NVIDIA card of the GeForce 16 /
-// RTX 20 series or newer with 4 GB, or Intel Arc graphics; or a processor with AVX2 and FMA and 4 threads or more; with 8 GB
-// of memory. Once it is set up, its own 3-second test on this PC has the last word (NANO_SLOW).
+// Can this PC listen with the church model? (10 Dec 2026, the user: «I want nano 2 to be the default voice model if the user
+// has a system that can handle it… do research and simulate what systems truly can handle it».) Measured on a Ryzen 9
+// 9950X3D held back to look like smaller PCs (AVX2 only, 2 or 4 shared cores, a laptop's memory speed), Nano with PyTorch
+// did a 12-second sentence in 1.3 s like a 4-core 15 W laptop and 1.6 s like a 2-core one, in about 2.5 GB. Since 3.4.26 it
+// runs in 4 bits with CrispASR, measured on 4 cores at 34x real time in 0.6 GB (PyTorch 10x in 2.8 GB): lighter still. Its
+// Windows build needs AVX2 (Celeron, Pentium Silver and Atom have none, and mostly 4 GB). So: a processor with AVX2 and FMA,
+// and 6 GB of memory; the graphics card plays no part. Once it is set up, its own 3-second test on this PC has the last word
+// (NANO_SLOW).
 const NANO_SLOW = 0.8;        // (seconds for the engine's 3-second test: sentences then take about a third of their length)
 async function nanoCheck() {
   const g = hardware.gpu, ramGB = os.totalmem() / 1073741824, threads = os.cpus().length, cpuName = ((os.cpus()[0] || {}).model || '').trim();
@@ -739,12 +748,9 @@ async function nanoCheck() {
   // (no answer from the engine: the processor's name; these lines have no AVX2, or too little speed for it)
   const weakName = /\b(Celeron|Pentium|Atom|Athlon|Sempron)\b|\bA\d{1,2}-\d{4}|\bE\d?-\d{3,4}\b|Core\(TM\) ?m\d|\bCore m\d/i.test(cpuName);
   const avx2 = feat ? feat.AVX2 && feat.FMA3 : !weakName;
-  const card = !!g && (g.intel || ((g.cc != null ? g.cc >= 7 : gpuGood(g)) && g.memMB >= 3500));
-  const cpu = avx2 && threads >= 4;
-  const why = ramGB < 7 ? `${Math.round(ramGB)} GB of memory (8 GB needed)`
-    : !card && !avx2 ? 'a processor without AVX2 instructions (a Celeron, Pentium or Atom, or an older one)'
-      : !card && !cpu ? `${threads} processor threads (4 needed)` : '';
-  hardware.nano = { fits: !IS_MAC && !why, cpu: !IS_MAC && !why && cpu, card: !IS_MAC && !why && card, why, ramGB: Math.round(ramGB * 10) / 10, threads, cpuName, avx2 };
+  const why = ramGB < 5.5 ? `${Math.round(ramGB)} GB of memory (6 GB needed)`
+    : !avx2 ? 'a processor without AVX2 instructions (a Celeron, Pentium or Atom, or an older one)' : '';
+  hardware.nano = { fits: !IS_MAC && !why, cpu: !IS_MAC && !why, card: false, why, ramGB: Math.round(ramGB * 10) / 10, threads, cpuName, avx2, gpu: g ? g.name : '' };
   return hardware.nano;
 }
 // Automatic with Nano: it runs here, and it was not found too slow here
@@ -768,7 +774,7 @@ function nanoTested(secs) {
   if (slow === (settings.nanoSlow || 0) || (!slow && !settings.nanoSlow)) return;
   settings = Object.assign({}, settings, { nanoSlow: slow });
   try { saveSettings(settings); } catch { /* kept for this time */ }
-  logLine('speech', slow ? `Cohere Transcribe 2 Nano: its 3-second test took ${slow} s on this PC's processor: too slow for Automatic` : 'Cohere Transcribe 2 Nano: fast enough on this PC now');
+  logLine('speech', slow ? `The church model: its 3-second test took ${slow} s on this PC's processor: too slow for Automatic` : 'The church model: fast enough on this PC now');
   if (slow && settings.speechProvider === 'auto') {
     notice('nanoSlow', `This PC turned out too slow for the speech model (3 seconds of sound took ${slow} s), so Google listens. Settings → Speech recognition → On this PC uses it anyway.`, null, 30000);
     if (!speech.listening) applySpeechSettings(); else modelJob.switchWhenIdle = true;
@@ -830,9 +836,9 @@ speech.gate = checkGpu().catch(() => null).then(async g => {
   else {
     speech.addLog(`This PC: ${card}; ${nano.cpuName || 'a processor'}, ${nano.threads} threads${nano.avx2 ? '' : ', no AVX2'}, ${nano.ramGB} GB of memory; ` +
       `${localModel().label} ${hardware.localReady ? 'installed' : 'not installed'}; Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
-    speech.addLog(nano.fits ? `Cohere Transcribe 2 Nano can run here (on the ${nano.card && !nano.cpu ? 'graphics card' : nano.card ? 'graphics card or the processor' : 'processor'})` +
+    speech.addLog(nano.fits ? 'The church model can run here (on the processor, with CrispASR)' +
       (settings.nanoSlow > 0 ? `, but its 3-second test took ${settings.nanoSlow} s here: too slow, so Automatic uses Google.` : '.')
-      : `Cohere Transcribe 2 Nano is not for this PC: ${nano.why}. Automatic uses Google.`);
+      : `The church model is not for this PC: ${nano.why}. Automatic uses Google.`);
   }
   // Nano the default where it runs (10 Dec 2026): a PC listening with Google, the default until then, goes to Automatic once
   // (its corner card says so, with a button back to Google). A new one starts on Automatic.
@@ -840,15 +846,15 @@ speech.gate = checkGpu().catch(() => null).then(async g => {
     const move = settings.speechProvider === 'google' && nanoAuto();
     settings = Object.assign({}, settings, { nanoAsked: true }, move ? { speechProvider: 'auto' } : {});
     try { saveSettings(settings); } catch { /* asked again next time */ }
-    if (move) { speech.addLog('Speech recognition: Google → Automatic, which listens with Cohere Transcribe 2 Nano on this PC' + (hardware.localReady ? '.' : ' once it is downloaded.')); broadcast('settings', publicSettings()); }
+    if (move) { speech.addLog('Speech recognition: Google → Automatic, which listens with the church model on this PC' + (hardware.localReady ? '.' : ' once it is downloaded.')); broadcast('settings', publicSettings()); }
   }
   modelChanged();                              // (the console: whether Nano runs here, for the tutorial and the corner card)
-  if (settings.speechProvider === 'auto') speech.addLog('Speech recognition: Automatic → ' + (autoProvider() === 'local' ? `${localModel().label} on this PC.` : 'Google, through Chrome' + (nanoAuto() ? ' until Nano is here.' : '.')));
+  if (settings.speechProvider === 'auto') speech.addLog('Speech recognition: Automatic → ' + (autoProvider() === 'local' ? `${localModel().label} on this PC.` : 'Google, through Chrome' + (nanoAuto() ? ' until the church model is here.' : '.')));
   applySpeechSettings();
   // the model downloaded by itself: Nano, for Automatic where it runs, or for On this PC (a PC that had Cohere Transcribe
   // Arabic gets it in its place). Transcribe 2 only when it is chosen in Settings.
   if (!hardware.localReady && settings.localModel === 'nano' && (settings.speechProvider === 'local' || (settings.speechProvider === 'auto' && nanoAuto())))
-    installModel(settings.speechProvider === 'local' ? 'On this PC is chosen and its model is not here yet' : 'this PC can run Cohere Transcribe 2 Nano', { auto: true });
+    installModel(settings.speechProvider === 'local' ? 'On this PC is chosen and its model is not here yet' : 'this PC can run the church model', { auto: true });
 });
 
 // ---- the speech model for this PC: downloaded only when "On this PC" is chosen (Settings -> Listening). engine\setup.ps1
@@ -882,6 +888,14 @@ const modelChanged = () => broadcast('model', modelInfo());
 // The model's page on Hugging Face lets anyone download it once they have signed in and accepted its terms (accepted
 // straight away). This is asked before PyTorch is downloaded, so a refusal costs nothing.
 async function modelAccess() {
+  // the church model: its zip on GitHub (a redirect to GitHub's file store is fine)
+  if (localModel().church) {
+    if (!CHURCH.url) return 'The church model has no download address (engine\\church-model.json).';
+    try {
+      const r = await fetchWithTimeout(CHURCH.url, 15000, { method: 'HEAD', redirect: 'manual' });
+      return r.status < 400 ? 'ok' : 'GitHub answered with error ' + r.status + '.';
+    } catch { return 'No internet connection.'; }
+  }
   try {
     const r = await fetchWithTimeout(`https://huggingface.co/CohereLabs/${localModel().name}/resolve/main/config.json`, 15000,
       { method: 'HEAD', redirect: 'manual', headers: hfToken() ? { Authorization: 'Bearer ' + hfToken() } : {} });
@@ -912,10 +926,8 @@ async function installModel(why, o) {
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   let proc;
   try {
-    // (Nano where the processor runs it: PyTorch's processor version, 0.2 GB, not the graphics card's 3 GB; a graphics-card
-    //  version already here stays. Transcribe 2: the graphics card's.)
-    const nanoCpu = settings.localModel === 'nano' && hardware.nano && hardware.nano.cpu;
-    proc = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'engine', 'setup.ps1'), '-App'].concat(settings.localModel === 'nano' ? ['-Nano'] : [], nanoCpu ? ['-Cpu'] : []),
+    // (the church model: its zip with CrispASR, no PyTorch: setup.ps1 -Nano)
+    proc = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'engine', 'setup.ps1'), '-App'].concat(settings.localModel === 'nano' ? ['-Nano'] : []),
       { cwd: path.join(ROOT, 'engine'), env, windowsHide: true });
   } catch (e) {
     Object.assign(modelJob, { state: 'failed', step: '', error: 'Could not start the download: ' + e.message });
@@ -1019,7 +1031,7 @@ speech.on('status', st => {
     wasListening = listening;
   }
   broadcast('speech', st); hub.emit('speech', st);
-  if (st && st.test != null && st.device === 'cpu' && /Nano/.test(st.model || '')) nanoTested(st.test);
+  if (st && st.test != null && st.device === 'cpu' && /Church model/.test(st.model || '')) nanoTested(st.test);
   const line = `${st.state}${st.message ? ': ' + st.message : ''}${st.inputState && st.inputState.name ? `  [${st.inputState.kind}: ${st.inputState.name}${st.inputState.ok === false ? ' NOT OPEN' : ''}]` : ''}`;
   if (line !== lastSpeechLine) { lastSpeechLine = line; logLine('speech', line); }
 });
@@ -1975,6 +1987,23 @@ const routes = {
   },
   // ---- song lyrics (data\lyrics.json, made by engine\lyrics_import.py from Tasbe7na's song database: data\songs.db, which
   // comes with the app, or a newer copy added here)
+  // how many times in a row each slide of a song is sung, learnt from this church's own singing (since 3.4.26): the
+  // console sends each slide a person moved on from, with the times its words were heard in a row (VE.SongClock.passesOf)
+  'GET /api/song-passes': (req, res) => json(res, 200, songPasses()),
+  'POST /api/song-passes': async (req, res) => {
+    const b = await readBody(req);
+    const id = Number(b.song), passes = Number(b.passes), key = String(b.key || '').slice(0, 600);
+    if (!Number.isInteger(id) || !Number.isInteger(passes) || passes < 1 || passes > 6 || !key || /^(__proto__|constructor|prototype)$/.test(key)) return json(res, 400, { error: 'Not a slide.' });
+    const L = songPasses(), own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    const s = own(L.songs, id) ? L.songs[id] : (L.songs[id] = { title: String(b.title || '').slice(0, 120), slides: {} });
+    const list = own(s.slides, key) && Array.isArray(s.slides[key]) ? s.slides[key] : (s.slides[key] = []);
+    list.push(passes);
+    if (list.length > 20) list.splice(0, list.length - 20);           // (the last 20 times: how the church sings it now)
+    L.updated = Date.now();
+    saveSongPasses();
+    logLine('song', `learnt: ${s.title || 'song ' + id}, slide ${(Number(b.slide) || 0) + 1} sung ${passes} time${passes === 1 ? '' : 's'} in a row (${Number(b.words) || 0} words heard)`);
+    json(res, 200, { ok: true });
+  },
   'GET /api/lyrics/status': (req, res) => json(res, 200, { have: fs.existsSync(LYRICS_FILE), info: lyricsInfo(), importing: lyricsImporting, error: lyricsError }),
   'GET /api/lyrics': (req, res) => (fs.existsSync(LYRICS_FILE) ? sendFile(res, LYRICS_FILE, 'no-cache') : json(res, 404, { error: 'No song database has been added yet.' })),
   'POST /api/lyrics/import': (req, res) => {
@@ -2319,6 +2348,24 @@ const AUTO_SWITCHES = { autoShow: 'References', autoShowQuotes: 'Clear quotes', 
   readAlong: 'Follow the reading', navFollow: 'Spoken next verse', songFollow: 'Follow the song', videoAutoPlay: 'Announced hymns', videoDetect: 'Hymn titles noticed' };
 const autoSwitchesLine = () => Object.entries(AUTO_SWITCHES).map(([k, n]) => `${n} ${settings[k] ? 'on' : 'off'}`).join(', ');
 const LYRICS_FILE = path.join(DATA, 'lyrics.json');
+// each song's slides as this church sings them (POST /api/song-passes): { songs: { id: { title, slides: { key: [times] } } } }.
+// In data, beside the settings, so an update that brings a newer song database keeps what was learnt.
+const SONG_PASSES_FILE = path.join(DATA, 'slide-passes.json');
+let songPassesData = null;
+function songPasses() {
+  if (!songPassesData) { try { songPassesData = JSON.parse(fs.readFileSync(SONG_PASSES_FILE, 'utf8')); } catch { songPassesData = null; } }
+  if (!songPassesData || !songPassesData.songs || typeof songPassesData.songs !== 'object') songPassesData = { songs: {} };
+  return songPassesData;
+}
+// (written a second after the last change, whole and then renamed: never half a file)
+let songPassesTimer = null;
+function saveSongPasses() {
+  clearTimeout(songPassesTimer);
+  songPassesTimer = setTimeout(() => {
+    const tmp = SONG_PASSES_FILE + '.tmp';
+    fs.writeFile(tmp, JSON.stringify(songPasses()), e => { if (!e) fs.rename(tmp, SONG_PASSES_FILE, () => {}); });
+  }, 1000);
+}
 const LYRICS_INFO = path.join(DATA, 'lyrics-info.json');
 const LYRICS_SOURCE = path.join(DATA, 'lyrics-source.sqlite');
 const LYRICS_BUNDLED = path.join(ROOT, 'data', 'songs.db');
@@ -2354,7 +2401,7 @@ function importLyrics(src, name, done) {
 }
 // at start: the songs from the copy added here, else from data\songs.db, made ready unless they already are (from that
 // very file, by this version of engine\lyrics_import.py: LYRICS_FORMAT)
-const LYRICS_FORMAT = 3;
+const LYRICS_FORMAT = 4;          // (4, since 3.4.26: with each song's slides sung more than once, "passes")
 function ensureLyrics() {
   const src = fs.existsSync(LYRICS_SOURCE) ? LYRICS_SOURCE : fs.existsSync(LYRICS_BUNDLED) ? LYRICS_BUNDLED : null;
   if (!src || lyricsImporting) return;

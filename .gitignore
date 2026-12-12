@@ -35,6 +35,7 @@ engine/python/
 engine/python.tmp/
 engine/.venv/
 engine/models/
+engine/crispasr/
 node_modules/
 __pycache__/
 *.pyc

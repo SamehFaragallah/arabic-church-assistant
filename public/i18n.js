@@ -339,7 +339,7 @@ Speech recognition	التعرف على الكلام
 Free · online · needs Google Chrome	مجاني · عبر الإنترنت · يحتاج إلى Google Chrome
 On this PC	على هذا الكمبيوتر
 Free · offline · needs an NVIDIA card (6 GB), Intel Arc or a fast processor · 7 GB download	مجاني · دون إنترنت · يحتاج إلى كارت NVIDIA (6 جيجابايت) أو Intel Arc أو معالج سريع · تنزيل 7 جيجابايت
-Cohere Transcribe 2 Nano on this PC where it runs (it downloads by itself), otherwise Google	نموذج Cohere Transcribe 2 Nano على هذا الكمبيوتر إن كان يعمل عليه (يُنزَّل تلقائيًا)، وإلا Google
+The church model on this PC where it runs (it downloads by itself), otherwise Google	نموذج الكنيسة على هذا الكمبيوتر إن كان يعمل عليه (يُنزَّل تلقائيًا)، وإلا Google
 Paid, about $0.12 an hour · online · Arabic and English, also mixed	مدفوع، نحو ١٢ سنتًا في الساعة · عبر الإنترنت · العربية والإنجليزية، ومعًا أيضًا
 The model is free, but Hugging Face asks for a sign-in: 1. make an account at	النموذج مجاني، لكن Hugging Face يطلب تسجيل الدخول: ١. أنشئ حسابًا على
 ; 2. accept the terms on	؛ ٢. وافق على الشروط في
@@ -373,9 +373,10 @@ Make a quiet microphone louder	ارفع صوت الميكروفون الضعيف
 For listening and for the recording.	للاستماع وللتسجيل.
 Run the speech model on	شغّل نموذج الكلام على
 Which model	أي نموذج
-Nano runs on most PCs, on the processor alone, and is the one Automatic downloads by itself. Transcribe 2 hears services a little better but needs an NVIDIA graphics card (6 GB): a 4.3 GB download, only when it is chosen here.	يعمل Nano على أغلب الأجهزة، على المعالج وحده، وهو الذي يُنزّله الخيار «تلقائي» بنفسه. أما Transcribe 2 فيسمع الخدمات أفضل قليلًا، لكنه يحتاج إلى كارت شاشة NVIDIA ‏(٦ جيجابايت): تنزيله ٤٫٣ جيجابايت، ولا يُنزَّل إلا إذا اخترته هنا.
+The church model (Cohere Transcribe 2 Nano, trained on Arabic church sermons and worship) runs on most PCs, on the processor alone, and is the one Automatic downloads by itself. It hears services and songs better than Transcribe 2. Transcribe 2 hears English a little better but needs an NVIDIA graphics card (6 GB): a 4.3 GB download, only when it is chosen here.	يعمل نموذج الكنيسة (Cohere Transcribe 2 Nano مدرَّبًا على العظات والترانيم في الكنائس العربية) على أغلب الأجهزة، على المعالج وحده، وهو الذي يُنزّله الخيار «تلقائي» بنفسه. ويسمع الخدمات والترانيم أفضل من Transcribe 2. أما Transcribe 2 فيسمع الإنجليزية أفضل قليلًا، لكنه يحتاج إلى كارت شاشة NVIDIA ‏(٦ جيجابايت): تنزيله ٤٫٣ جيجابايت، ولا يُنزَّل إلا إذا اخترته هنا.
 Transcribe 2 (4.3 GB)	Transcribe 2 (4.3 جيجابايت)
-Transcribe 2 Nano (0.9 GB)	Transcribe 2 Nano (0.9 جيجابايت)
+Church model (0.3 GB)	نموذج الكنيسة (0.3 جيجابايت)
+Church model	نموذج الكنيسة
 Graphics card	كارت الشاشة
 Processor	المعالج
 Automatic: the graphics card when it can, else the processor. Changing it restarts the engine.	تلقائي: كارت الشاشة إن أمكن، وإلا المعالج. تغييره يعيد تشغيل المحرك.
@@ -698,7 +699,7 @@ Free	مجاني
 Offline	دون إنترنت
 Hears best	الأفضل في السمع
 Google’s speech recognition. Needs Google Chrome.	خدمة التعرّف على الكلام من Google. تحتاج إلى Google Chrome.
-Cohere Transcribe 2 Nano runs on most PCs of the last 8 years (8 GB of memory). About a 1 GB download.	يعمل Cohere Transcribe 2 Nano على أغلب أجهزة السنوات الثماني الأخيرة (بذاكرة ٨ جيجابايت). تنزيله نحو ١ جيجابايت.
+The church model, trained on Arabic church sermons and worship, runs on most PCs of the last 10 years (6 GB of memory). About a 0.3 GB download.	يعمل نموذج الكنيسة، المدرَّب على العظات والترانيم في الكنائس العربية، على أغلب أجهزة السنوات العشر الأخيرة (بذاكرة ٦ جيجابايت). تنزيله نحو ٠٫٣ جيجابايت.
 Arabic and English, also mixed.	العربية والإنجليزية، ومعًا أيضًا.
 About $0.12 an hour	نحو ١٢ سنتًا في الساعة
 Soniox key	مفتاح Soniox
@@ -894,12 +895,20 @@ Getting the speech engine ready	جارٍ تجهيز محرك الكلام
 Keep using Google	الاستمرار مع Google
 Hide	إخفاء
 The download stopped.	توقف التنزيل.
-Cohere Transcribe 2 Nano runs here	يعمل عليه Cohere Transcribe 2 Nano
-Cohere Transcribe 2 Nano can run here, and downloads by itself	يمكن أن يعمل عليه Cohere Transcribe 2 Nano، ويُنزَّل تلقائيًا
+the church model runs here	يعمل عليه نموذج الكنيسة
+the church model can run here, and downloads by itself	يمكن أن يعمل عليه نموذج الكنيسة، ويُنزَّل تلقائيًا
 Google until it is downloaded	Google إلى أن يكتمل التنزيل
 a processor without AVX2 instructions (a Celeron, Pentium or Atom, or an older one)	معالج لا يدعم AVX2 ‏(Celeron أو Pentium أو Atom، أو معالج أقدم)
-Cohere Transcribe 2 Nano was too slow on this PC	كان Cohere Transcribe 2 Nano بطيئًا على هذا الكمبيوتر
+The church model was too slow on this PC	كان نموذج الكنيسة بطيئًا على هذا الكمبيوتر
+Downloading the church model…	جارٍ تنزيل نموذج الكنيسة…
+Downloading the speech model…	جارٍ تنزيل نموذج الكلام…
+The church model is not on this PC yet.	نموذج الكنيسة ليس على هذا الكمبيوتر بعد.
+The speech model is not on this PC yet.	نموذج الكلام ليس على هذا الكمبيوتر بعد.
+About 0.3 GB. Google listens meanwhile.	حجمه نحو ٠٫٣ جيجابايت، ويتولى Google الاستماع إلى أن يكتمل.
+About 4 GB, plus 0.2 to 3 GB for the graphics card. Google listens meanwhile.	حجمه نحو ٤ جيجابايت، إضافة إلى ٠٫٢ إلى ٣ جيجابايت لكارت الشاشة، ويتولى Google الاستماع إلى أن يكتمل.
 `;
+  // (the model's name in a sentence: «نموذج الكنيسة», or «نموذج» and its English name)
+  const mdl = a => (a === 'Church model' ? 'نموذج الكنيسة' : 'نموذج ' + a);
   // strings with a number or a name in them
   const RX = [
     [/^(\d+) verses, one at a time \(→\)$/, '$1 آيات، واحدة تلو الأخرى (←)'],
@@ -945,13 +954,12 @@ Cohere Transcribe 2 Nano was too slow on this PC	كان Cohere Transcribe 2 Nano
     [/^(\d+) slides$/, '$1 شرائح'],
     [/^Video database: ([\d,]+) hymns from (\d+) lists?\. Searched when an announced hymn is not in your playlists, and by the box below\.$/, 'قاعدة بيانات الفيديوهات: $1 ترنيمة من $2 قائمة. يُبحث فيها عندما لا تكون الترنيمة المُعلن عنها في قوائمك، ومن المربع بالأسفل.'],
     [/^This PC: (.+) → (.+)$/, (m, a, b) => 'هذا الكمبيوتر: ' + t(a) + ' ← ' + t(b)],
-    [/^Cohere Transcribe 2 Nano is not for it: (.+)$/, (m, w) => 'لا يناسبه Cohere Transcribe 2 Nano: ' + t(w)],
-    [/^Cohere Transcribe 2 Nano was too slow on it \(3 seconds of sound took ([\d.]+) s\)$/, 'كان Cohere Transcribe 2 Nano بطيئًا عليه (استغرقت ٣ ثوانٍ من الصوت $1 ثانية)'],
-    [/^(\d+) GB of memory \(8 GB needed\)$/, 'ذاكرة $1 جيجابايت فقط (يلزم ٨)'],
-    [/^(\d+) processor threads \(4 needed\)$/, '$1 مسارات معالجة فقط (يلزم ٤)'],
-    [/^(.+): free, and no internet needed while listening\. Google listens until it is ready\.$/, 'نموذج $1 مجاني، ولا يحتاج إلى الإنترنت أثناء الاستماع. وإلى أن يكتمل تنزيله، يتولى Google الاستماع.'],
-    [/^(.+) takes over when listening stops\.$/, 'سيتولى $1 الاستماع بعد إيقاف الاستماع الحالي.'],
-    [/^(.+) listens from now on\.$/, 'من الآن، يتولى $1 الاستماع.'],
+    [/^the church model is not for it: (.+)$/, (m, w) => 'لا يناسبه نموذج الكنيسة: ' + t(w)],
+    [/^the church model was too slow on it \(3 seconds of sound took ([\d.]+) s\)$/, 'كان نموذج الكنيسة بطيئًا عليه (استغرقت ٣ ثوانٍ من الصوت $1 ثانية)'],
+    [/^(\d+) GB of memory \(6 GB needed\)$/, 'ذاكرة $1 جيجابايت فقط (يلزم ٦)'],
+    [/^(.+): free, and no internet needed while listening\. Google listens until it is ready\.$/, (m, a) => mdl(a) + ' مجاني، ولا يحتاج إلى الإنترنت أثناء الاستماع. وإلى أن يكتمل تنزيله، يتولى Google الاستماع.'],
+    [/^(.+) takes over when listening stops\.$/, (m, a) => 'سيتولى ' + mdl(a) + ' الاستماع بعد إيقاف الاستماع الحالي.'],
+    [/^(.+) listens from now on\.$/, (m, a) => 'من الآن، يتولى ' + mdl(a) + ' الاستماع.'],
     [/^(.+) Google keeps listening\.$/, (m, e) => t(e) + ' ويواصل Google الاستماع.'],
     [/^The download stopped \(code (-?\d+)\)\. Try again carries on from where it stopped; data\\logs has the details\.$/, 'توقف التنزيل (الرمز $1). «أعد المحاولة» يستكمل من حيث توقف، والتفاصيل في data\\logs.'],
     [/^([\d,]+) of ([\d,]+) MB$/, '$1 من $2 ميجابايت'],
