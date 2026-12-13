@@ -425,7 +425,12 @@
       // (mentioned before is no reason not to play: it may not have been clear enough to play then. Played by itself
       //  before is one, unless that is turned off in Settings: the card is there, and its Play button)
       let played = false;
-      if (settings.videoAutoPlay && m.sure && mayAutoPlay(m.video.id)) {
+      // (not over a picture or the viewer's QR code: the card is there, with its Play button. 13 Dec 2026)
+      const pictureUp = !!(lastScreenState && (lastScreenState.type === 'image' || lastScreenState.type === 'link'));
+      if (settings.videoAutoPlay && m.sure && pictureUp) {
+        const note = (old || cardsEl.querySelector(`.video-card[data-vid="${CSS.escape(m.video.id)}"]`) || document).querySelector('.card-note');
+        if (note && !/a picture is on the screen/.test(note.textContent)) note.textContent += ' (it did not play by itself: a picture is on the screen)';
+      } else if (settings.videoAutoPlay && m.sure && mayAutoPlay(m.video.id)) {
         if (settings.videoPlayOnce !== false && autoPlayed.has(m.video.id)) {
           const note = (old || cardsEl.querySelector(`.video-card[data-vid="${CSS.escape(m.video.id)}"]`) || document).querySelector('.card-note');
           if (note && !/already played/.test(note.textContent)) note.textContent += ' (mentioned again: it already played by itself once, so it was not played again)';
@@ -775,6 +780,7 @@
   let vidDragging = false, volDragging = false, volTimer = null, vidMuted = false;
   function onVideoStatus(d) {
     if (!d || d.id !== playingId) return;
+    if (mirrorOk && (d.state === 'playing' || d.state === 'paused')) toPreview({ vfVideoAt: { id: d.id, time: d.time, state: d.state } });
     const pr = $('#videoProgress');
     if (d.state === 'playing' || d.state === 'paused') {
       pr.hidden = false;
@@ -1267,6 +1273,11 @@
 
   // ================================================================ preview / what is on screen
   let lastScreenState = null;
+  // The live video in the On screen preview (13 Dec 2026, the user: «If the computer is able to, show the live YouTube video in
+  // the preview instead of just the first picture of it»): a second, muted player there, kept at the projector's place. Only
+  // on a PC with six processor threads or more and 8 GB of memory: on a weak laptop a second video would take from the
+  // projector's own. (Elsewhere the preview keeps the video's picture.)
+  const mirrorOk = (navigator.hardwareConcurrency || 2) >= 6 && (navigator.deviceMemory || 8) >= 8;
   function toPreview(msg) {
     const f = $('#preview');
     try { if (f && f.contentWindow) f.contentWindow.postMessage(msg, location.origin); } catch { /* not loaded yet */ }
@@ -1562,9 +1573,58 @@
   let displayOpen = false;
   function onDisplayState(st) {
     displayOpen = !!(st && st.open);
-    $('#displayLabel').textContent = displayOpen ? 'Projector' : 'Open the display';
+    $('#displayLabel').textContent = desktop ? 'Display options' : displayOpen ? 'Projector' : 'Open the display';
     $('#displayDot').classList.toggle('on', displayOpen);
-    $('#displayBtn').title = displayOpen ? 'The display is open on the projector: click to close it' : 'Open the display on the projector (or a window, with one screen)';
+    $('#displayBtn').title = desktop ? (displayOpen ? 'Display options (the display is open)' : 'Display options (the display is closed)')
+      : displayOpen ? 'The display is open on the projector: click to close it' : 'Open the display on the projector (or a window, with one screen)';
+    if (desktop && !$('#displayMenu').hidden) renderDisplayMenu();
+  }
+  // Display options (13 Dec 2026, the user: «For the "Projector" button, instead of this, I want a "Display Options" which can
+  // quickly change the screens to extend instead of mirroring the display, and selecting which screen the controls are on and
+  // the projector screen goes on»). The screens are numbered from the left, as "Show each screen's number" shows them.
+  async function renderDisplayMenu() {
+    if (!desktop) return;
+    let list = [];
+    try { list = await desktop.displays(); } catch { /* the app is closing */ }
+    const one = list.length < 2;
+    $('#dmSummary').textContent = one ? 'One screen: the projector shows the same as this screen, or it is not plugged in' : `${list.length} screens, extended`;
+    $('#dmModeRow').hidden = desktop.platform !== 'win32';            // (a Mac: System Settings → Displays)
+    document.querySelectorAll('#dmMode button').forEach(b => b.classList.toggle('on', !one && b.dataset.mode === 'extend'));
+    const row = (box, key, pick) => {
+      box.innerHTML = '';
+      for (const d of list) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = d[key] ? 'on' : '';
+        b.title = d.label;
+        b.innerHTML = '<b></b><span><span></span><small></small></span>';
+        b.querySelector('b').textContent = d.number;
+        b.querySelector('span span').textContent = `${d.width}×${d.height}`;
+        b.querySelector('small').textContent = d.primary ? 'main screen' : 'second screen';
+        b.onclick = () => pick(d);
+        box.appendChild(b);
+      }
+    };
+    row($('#dmConsole'), 'console', async d => { await saveSettings({ consoleDisplayId: d.id }); await desktop.consoleTo(d.id); setTimeout(renderDisplayMenu, 700); });
+    row($('#dmDisplay'), 'display', async d => { await saveSettings({ displayId: d.id }); if (!displayOpen) await desktop.openDisplay(); setTimeout(renderDisplayMenu, 900); });
+    $('#dmOpen').textContent = displayOpen ? 'Close the display' : 'Open the display';
+  }
+  function wireDisplayMenu() {
+    if (!desktop) { $('#displayBtn').onclick = toggleDisplay; $('#displayLabel').textContent = 'Open the display'; return; }   // (a browser: no screens to choose)
+    $('#displayCaret').hidden = false;
+    $('#dmOpen').onclick = async () => {
+      if (displayOpen) await desktop.closeDisplay(); else await desktop.openDisplay();
+      onDisplayState(await desktop.displayState());
+    };
+    $('#dmNumbers').onclick = () => desktop.showScreenNumbers();
+    document.querySelectorAll('#dmMode button').forEach(b => {
+      b.onclick = async () => {
+        if (!(await desktop.screenMode(b.dataset.mode))) return;
+        $('#dmSummary').textContent = 'Windows is changing the screens…';
+        setTimeout(renderDisplayMenu, 3000);                          // (and again when the screens have changed: onScreens)
+      };
+    });
+    desktop.onScreens(() => { if (!$('#displayMenu').hidden) renderDisplayMenu(); });
   }
   async function toggleDisplay() {
     if (desktop) {
@@ -1628,7 +1688,7 @@
     if (name === 'plan') renderPlan();
     if (name === 'history') loadHistory();
     if (name === 'hymns') renderVideoList();
-    if (name === 'images') { renderImages(); loadLinks(); requestAnimationFrame(drawFrame); }
+    if (name === 'images') { renderImages(); loadLinks(); loadPhoneAdd(); requestAnimationFrame(drawFrame); }
     if (name === 'lyrics' && lyrics && !$('#lyResults').children.length) renderLyrics();
   }
   const selectTab = selectView;          // (the names the rest of this file uses)
@@ -1729,7 +1789,7 @@
   function clearPeeks() { document.querySelectorAll('#peeks .peek').forEach(p => p.remove()); }
   // the menus under the top bar's buttons: one open at a time, closed by a click elsewhere or Esc
   function wireMenus() {
-    const pairs = [['#inputBtn', '#inputMenu'], ['#autoBtn', '#autoMenu']];
+    const pairs = [['#inputBtn', '#inputMenu'], ['#autoBtn', '#autoMenu']].concat(desktop ? [['#displayBtn', '#displayMenu']] : []);
     const close = () => { for (const [b, m] of pairs) { $(m).hidden = true; $(b).setAttribute('aria-expanded', 'false'); } };
     for (const [b, m] of pairs) {
       $(b).onclick = e => {
@@ -1739,6 +1799,7 @@
         $(m).hidden = !open;
         $(b).setAttribute('aria-expanded', String(open));
         if (open && b === '#inputBtn') api.post('/api/speech/devices').catch(() => {});   // (a device plugged in a moment ago is listed at once)
+        if (open && b === '#displayBtn') renderDisplayMenu();
       };
     }
     document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) close(); });
@@ -1763,6 +1824,7 @@
     const box = $('#imgList');
     if (!box) return;
     box.innerHTML = '';
+    linkTiles(box);                                     // (the viewer's QR code first, a tile like the pictures: 13 Dec 2026)
     for (const it of images) {
       const t = document.createElement('div');
       t.className = 'img-tile' + (it.name === imgSel ? ' on' : '') + (it.name === imgFresh ? ' fresh' : '');
@@ -1835,21 +1897,22 @@
   let links = [], linkOnScreen = null;
   const LINK_NAMES = { viewer: 'Viewer: follow along on a phone' };
   async function loadLinks() { try { links = (await api.get('/api/links')).links || []; } catch { /* the list stays as it was */ } renderLinks(); }
-  function renderLinks() {
-    const box = $('#linkList');
-    if (!box) return;
-    box.innerHTML = '';
+  // the links' tiles, among the pictures (Images)
+  function linkTiles(box) {
     for (const l of links) {
       const up = !!(linkOnScreen && linkOnScreen.kind === l.kind), t = document.createElement('div');
       t.className = 'img-tile link' + (up ? ' on' : '');
       t.innerHTML = '<button type="button" class="pick" title="Show its QR code on the screen"><span class="th"></span><span class="nm"></span><span class="st"></span></button>';
       if (l.url && window.QR) t.querySelector('.th').innerHTML = QR.svg(l.url, { border: 2 });
       else t.querySelector('.th').innerHTML = '<span class="none">This PC is not on a network</span>';
-      t.querySelector('.nm').textContent = l.kind === 'viewer' ? 'Its QR code on the screen' : LINK_NAMES[l.kind] || l.kind;   // (under its own heading)
-      t.querySelector('.st').textContent = up ? 'On screen' : l.web ? 'Works on any network' : 'Works on the church Wi-Fi';
+      t.querySelector('.nm').textContent = LINK_NAMES[l.kind] || l.kind;
+      t.querySelector('.st').textContent = up ? 'On screen' : l.web ? 'Its QR code: works on any network' : 'Its QR code: works on the church Wi-Fi';
       t.querySelector('.pick').onclick = () => showLink(l.kind);
       box.appendChild(t);
     }
+  }
+  function renderLinks() {
+    renderImages();
     // and in the On screen panel's Display links
     const v = links.find(l => l.kind === 'viewer');
     $('#vlQr').innerHTML = v && v.url && window.QR ? QR.svg(v.url, { border: 2 }) : '';
@@ -1857,11 +1920,29 @@
       : v.web ? 'Works on any network' : 'Works on the church Wi-Fi';
   }
   const showLink = kind => api.post('/api/links/show', { kind }).catch(e => banner(esc(e.message), 'error', 'link', 8000));
+  // Pictures from a phone (13 Dec 2026, the user: «Add a feature in the images tab that tells the user they can add an image
+  // with their phone, and point them to a QR Code for it ... to a place to add the images right away»): beside the drop
+  // zone, the QR code of the phone remote's link, opening at its Pictures (from any network while that is on; else on the
+  // church Wi-Fi, where the phone asks for the PIN the first time). Clicked, the code is made larger.
+  async function loadPhoneAdd() {
+    const box = $('#phoneAdd');
+    if (!box || !window.QR) return;
+    let l = null;
+    try { l = await api.get('/api/remote/pictures-link'); } catch { /* the next time the tab is opened */ }
+    if (!l) return;
+    box.hidden = false;
+    const url = l.url || '';
+    if (box.dataset.url !== url) { box.dataset.url = url; $('#paQr').innerHTML = url ? QR.svg(url, { border: 2 }) : ''; }
+    $('#paQr').hidden = !url;
+    $('#paWhere').textContent = !url ? 'This PC is not on a network, so a phone cannot reach it. Connect it to the church Wi-Fi.'
+      : l.web ? "Scan this with the phone's camera: the phone remote opens at Pictures, to add them right away. Works on any network."
+      : "Scan this with the phone's camera on the church Wi-Fi: the phone remote opens at Pictures. The first time, it asks for the PIN (Settings → Phone remote).";
+  }
+  $('#paQr').onclick = () => $('#phoneAdd').classList.toggle('big');
   // casting (the user, 8 Dec 2026: «Inside "Display links" it should have an option to cast to a device or tv»): the cast
   // page in the PC's own browser, as from Settings (Chrome and Edge can cast; the app's own window cannot)
   const openCast = () => { if (desktop && desktop.openInBrowser) desktop.openInBrowser('/cast'); else window.open('/cast', '_blank'); };
   $('#castBtn').onclick = openCast;
-  $('#castTile').onclick = openCast;
   $('#vlShow').onclick = () => showLink('viewer');
   $('#vlShow').closest('details').addEventListener('toggle', e => { if (e.target.open) loadLinks(); });
   // the part of a picture (in its own pixels) that the projector shows at a zoom: the whole of it at zoom 1
@@ -2732,7 +2813,7 @@
     $('#songEarly').onchange = e => saveSettings({ songEarly: parseFloat(e.target.value) });
     $('#holdToggle').onchange = e => setHold(e.target.checked);
     $('#backBtn').onclick = goBack;
-    $('#displayBtn').onclick = toggleDisplay;
+    wireDisplayMenu();
 
     $('#testPause').onclick = () => api.post('/api/speech/file', { action: $('#testPause').dataset.paused === '1' ? 'resume' : 'pause' }).catch(lost);
     $('#testStop').onclick = () => api.post('/api/speech/file', { action: 'stop' }).catch(lost);
@@ -2889,6 +2970,7 @@
     $('#nextPreview').addEventListener('load', () => { toNext({ vfSettings: settings }); if (nextState) toNext({ vfScreen: nextState }); });
     $('#preview').addEventListener('load', () => {
       toPreview({ vfSettings: settings });
+      toPreview({ vfMirror: mirrorOk });             // (the live video in the preview, on a PC that can)
       if (lastScreenState) toPreview({ vfScreen: lastScreenState });
     });
     wireVideoControls();
@@ -2914,7 +2996,7 @@
     es.addEventListener('songs', () => loadSongs());
     loadSongs();
     es.addEventListener('images', e => setImages(JSON.parse(e.data).images));
-    es.addEventListener('tunnel', () => { if (!$('#viewImages').hidden || $('#vlShow').closest('details').open) loadLinks(); });
+    es.addEventListener('tunnel', () => { if (!$('#viewImages').hidden || $('#vlShow').closest('details').open) loadLinks(); if (!$('#viewImages').hidden) loadPhoneAdd(); });
     loadImages();
     es.addEventListener('lyrics', () => loadLyrics());
     loadLyrics();

@@ -123,9 +123,30 @@
       </div>
     </div>
   </div>
-  <button class="tb" id="displayBtn" title="Open the display on the projector">
-    <svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><span id="displayLabel">Projector</span><span class="state-dot" id="displayDot" aria-hidden="true"></span>
-  </button>
+  <!-- Display options (13 Dec 2026): the display window, Windows' Extend / Duplicate, which screen has the controls and
+       which the display. (In a browser, not the desktop app, the button only opens the display.) -->
+  <div class="menu-wrap">
+    <button class="tb" id="displayBtn" aria-haspopup="true" aria-expanded="false" title="Open the display on the projector">
+      <svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><span id="displayLabel">Display options</span><span class="state-dot" id="displayDot" aria-hidden="true"></span>
+      <svg class="ic sm" aria-hidden="true" id="displayCaret" hidden><use href="#i-down"/></svg>
+    </button>
+    <div class="menu menu-end" id="displayMenu" hidden>
+      <div class="menu-title">Display options<small id="dmSummary"></small></div>
+      <div class="menu-field" id="dmModeRow"><span>The screens</span>
+        <div class="choose dm-mode" id="dmMode" role="group" aria-label="The screens">
+          <button type="button" data-mode="extend">Extend</button><button type="button" data-mode="clone">Duplicate</button>
+        </div>
+        <small class="dm-note">Extend: the projector is a screen of its own, and the display goes on it. Duplicate: the projector shows the same as this screen.</small>
+      </div>
+      <div class="menu-field"><span>The controls on</span><div class="dm-screens" id="dmConsole"></div></div>
+      <div class="menu-field"><span>The display on</span><div class="dm-screens" id="dmDisplay"></div></div>
+      <div class="dm-actions">
+        <button type="button" class="btn btn-small" id="dmOpen">Open the display</button>
+        <button type="button" class="btn btn-small btn-ghost" id="dmNumbers">Show each screen's number</button>
+      </div>
+      <div class="menu-foot" id="dmFoot">Windows' own: <kbd>⊞ Win</kbd>+<kbd>P</kbd> · <a href="/settings#screens" target="vf-settings">more in Settings</a></div>
+    </div>
+  </div>
   <a class="tb icon" href="/settings" target="vf-settings" aria-label="Settings" title="Settings">
     <svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg>
   </a>
@@ -283,21 +304,22 @@
           <button type="button" class="btn btn-small" id="imgUpload"><svg class="ic sm" aria-hidden="true"><use href="#i-upload"/></svg>Upload</button>
         </div>
         <div class="images-scroll">
-          <!-- Display links (8 Dec 2026): the display on a TV (casting); then the viewer, right below it: a QR code on the
-               screen that anyone in church can scan -->
-          <div class="img-group"><h3>Display links</h3><span class="dim">The display on a TV or another device</span></div>
-          <div class="img-grid">
-            <div class="img-tile link cast"><button type="button" class="pick" id="castTile" title="Cast the display to a TV or another device"><span class="th"><svg class="ic" aria-hidden="true"><use href="#i-cast"/></svg></span><span class="nm">Cast to a TV or another device</span><span class="st">Chromecast, smart TV, wireless display</span></button></div>
+          <!-- (13 Dec 2026, the user: «Remove Cast to a TV from Images tab, it is taking too much space. Make the QR code to
+               view inline with the other images.» Casting stays in the On screen panel's Display links and in Settings.) -->
+          <div class="img-add">
+            <label class="drop" id="imgDrop">
+              <svg class="ic lg" aria-hidden="true"><use href="#i-upload"/></svg>
+              <span>Drop pictures here, paste one (<kbd>Ctrl</kbd>+<kbd>V</kbd>), or <u>choose files</u></span>
+              <small>PNG, JPG, GIF or WebP. Kept on this PC.</small>
+              <input type="file" id="imgFile" accept="image/*" multiple hidden>
+            </label>
+            <!-- pictures from a phone (13 Dec 2026, the user: «tells the user they can add an image with their phone, and point
+                 them to a QR Code for it»): the phone remote, opening at its Pictures -->
+            <div class="phone-add" id="phoneAdd" hidden>
+              <button type="button" class="pa-qr" id="paQr" title="Click to make the code larger" aria-label="Click to make the code larger"></button>
+              <div class="pa-text"><b>Add pictures from your phone</b><small id="paWhere"></small></div>
+            </div>
           </div>
-          <div class="img-group"><h3>Viewer: follow along on a phone</h3><span class="dim">A QR code on the screen that anyone can scan</span></div>
-          <div id="linkList" class="img-grid"></div>
-          <div class="img-group"><h3>Pictures</h3></div>
-          <label class="drop" id="imgDrop">
-            <svg class="ic lg" aria-hidden="true"><use href="#i-upload"/></svg>
-            <span>Drop pictures here, paste one (<kbd>Ctrl</kbd>+<kbd>V</kbd>), or <u>choose files</u></span>
-            <small>PNG, JPG, GIF or WebP. Kept on this PC.</small>
-            <input type="file" id="imgFile" accept="image/*" multiple hidden>
-          </label>
           <div id="imgList" class="img-grid"></div>
         </div>
       </section>

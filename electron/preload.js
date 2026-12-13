@@ -5,6 +5,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('vfDesktop', {
   displays: () => ipcRenderer.invoke('vf:displays'),
+  // Display options (13 Dec 2026): the controls to another screen, Windows' Extend / Duplicate, each screen's number
+  consoleTo: id => ipcRenderer.invoke('vf:console-to', id),
+  screenMode: mode => ipcRenderer.invoke('vf:screen-mode', mode),
+  showScreenNumbers: () => ipcRenderer.invoke('vf:screen-numbers'),
+  onScreens: fn => ipcRenderer.on('vf:screens', () => fn()),
+  platform: process.platform,
   openDisplay: () => ipcRenderer.invoke('vf:display-open'),
   closeDisplay: () => ipcRenderer.invoke('vf:display-close'),
   displayState: () => ipcRenderer.invoke('vf:display-state'),

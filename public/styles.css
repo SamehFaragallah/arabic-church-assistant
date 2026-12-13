@@ -172,6 +172,20 @@ body.console { height: 100vh; overflow: hidden; }
 .menu-range b { min-width: 92px; font-weight: 600; color: var(--text); text-align: right; }
 .menu-range.off { opacity: .45; }
 .menu-foot { margin-top: 4px; padding: 8px 8px 2px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); }
+/* Display options: at the end of the top bar, so it opens towards the middle */
+.menu.menu-end { left: auto; right: 0; width: 380px; }
+.dm-mode { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.dm-note { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.dm-screens { display: flex; flex-wrap: wrap; gap: 6px; }
+.dm-screens button { flex: 1 1 0; min-width: 96px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: var(--r);
+                     background: transparent; color: var(--soft); font-size: 12px; cursor: pointer; text-align: start; }
+.dm-screens button b { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 6px; background: #2a2d33; color: var(--text); font-size: 13px; }
+.dm-screens button span { display: flex; flex-direction: column; line-height: 1.3; }
+.dm-screens button small { color: var(--muted); font-size: 11px; }
+.dm-screens button.on { border-color: var(--gold-line); color: var(--text); background: var(--gold-soft); }
+.dm-screens button.on b { background: var(--gold); color: #111; }
+.dm-screens .dm-one { color: var(--muted); font-size: 12px; }
+.dm-actions { display: flex; gap: 6px; padding: 6px 8px 2px; flex-wrap: wrap; }
 
 /* ---------- body: the rail, the work area, the screen column */
 .body { flex: 1; min-height: 0; display: flex; }
@@ -193,7 +207,10 @@ body.console { height: 100vh; overflow: hidden; }
 .view { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 12px; }
 .view > .panel { flex: 1 1 0; }
 .screen { flex: 0 0 404px; min-height: 0; padding: 12px 12px 12px 0; display: flex; }
-.screen > .panel { flex: 1; }
+.screen > .panel { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+/* (13 Dec 2026, the user: «when I expand the QR code to see it, I can't scroll down and it gets clipped. The right column
+   does not have scroll.») The column scrolls; its title stays at the top. */
+.screen > .panel > .panel-head { position: sticky; top: 0; z-index: 3; background: var(--panel); }
 .panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid #212328; border-radius: var(--radius); overflow: hidden; }
 .panel-head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px; border-bottom: 1px solid #1f2125; flex: none; }
 .panel-head.wrap { flex-wrap: wrap; }
@@ -416,6 +433,17 @@ body.console { height: 100vh; overflow: hidden; }
 .drop u { color: var(--gold); }
 .drop.over, .images-lib.over .drop { border-color: var(--gold); background: var(--gold-soft); }
 .img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+/* the drop zone and, beside it, the QR code that opens the phone remote at its Pictures (13 Dec 2026) */
+.img-add { display: flex; flex-wrap: wrap; gap: 10px; flex: none; }
+.img-add .drop { flex: 1 1 260px; }
+.phone-add { flex: 1 1 300px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--raised); }
+.pa-qr { flex: none; width: 92px; height: 92px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #fff; cursor: zoom-in; }
+.pa-qr svg { display: block; width: 100%; height: 100%; }
+.pa-qr[hidden] { display: none; }
+.phone-add.big .pa-qr { width: 230px; height: 230px; cursor: zoom-out; }
+.pa-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pa-text b { font-size: 13px; }
+.pa-text small { color: var(--muted); font-size: 12px; line-height: 1.45; }
 .img-tile { position: relative; min-width: 0; border: 1px solid transparent; border-radius: var(--radius); }
 .img-tile .pick { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; padding: 6px; border: 0; border-radius: inherit; background: transparent;
                   color: var(--text); font: inherit; text-align: left; cursor: pointer; }

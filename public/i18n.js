@@ -468,6 +468,29 @@ Show the display on	افتح شاشة العرض على
 Automatic: the second screen (projector)	تلقائي: الشاشة الثانية (جهاز العرض)
 With one screen it opens as a window. Double-click it for full screen.	مع شاشة واحدة يُفتح في نافذة. انقر عليه نقرًا مزدوجًا لملء الشاشة.
 Open the display	افتح شاشة العرض
+Close the display	أغلق شاشة العرض
+Add pictures from your phone	أضف صورًا من الموبايل
+Click to make the code larger	انقر لتكبير الرمز
+Scan this with the phone's camera: the phone remote opens at Pictures, to add them right away. Works on any network.	امسح هذا الرمز بكاميرا الموبايل: يُفتح الريموت على الصور لتضيفها في الحال. يعمل من أي شبكة.
+Scan this with the phone's camera on the church Wi-Fi: the phone remote opens at Pictures. The first time, it asks for the PIN (Settings → Phone remote).	امسح هذا الرمز بكاميرا الموبايل وهو على شبكة الواي فاي في الكنيسة: يُفتح الريموت على الصور. في المرة الأولى يطلب الرقم السري (الإعدادات ← ريموت الموبايل).
+This PC is not on a network, so a phone cannot reach it. Connect it to the church Wi-Fi.	هذا الكمبيوتر غير متصل بشبكة، فلا يستطيع الموبايل الوصول إليه. صِله بشبكة الواي فاي في الكنيسة.
+Its QR code: works on any network	رمز QR للصفحة: تعمل من أي شبكة
+Its QR code: works on the church Wi-Fi	رمز QR للصفحة: تعمل على شبكة الواي فاي في الكنيسة
+Display options	خيارات العرض
+Display options (the display is open)	خيارات العرض (شاشة العرض مفتوحة)
+Display options (the display is closed)	خيارات العرض (شاشة العرض مغلقة)
+The screens	الشاشات
+Duplicate	تكرار (Duplicate)
+Extend: the projector is a screen of its own, and the display goes on it. Duplicate: the projector shows the same as this screen.	التوسيع: يصبح جهاز العرض شاشة مستقلة تظهر عليها شاشة العرض. التكرار: يعرض جهاز العرض ما يظهر على هذه الشاشة نفسها.
+The controls on	أدوات التحكم على
+The display on	شاشة العرض على
+Show each screen's number	أظهر رقم كل شاشة
+One screen: the projector shows the same as this screen, or it is not plugged in	شاشة واحدة: جهاز العرض يعرض ما على هذه الشاشة نفسها، أو أنه غير موصول
+main screen	الشاشة الرئيسية
+second screen	شاشة إضافية
+Windows is changing the screens…	يغيّر ويندوز الشاشات الآن…
+Windows' own:	اختصار ويندوز:
+more in Settings	المزيد في الإعدادات
 When the app starts	عند فتح البرنامج
 Reference after the verse	الشاهد بعد الآية
 Show it	اعرضه
@@ -642,6 +665,12 @@ From your playlists · it started by itself	من قوائمك · بدأت تلق
 From your playlists · heard	من قوائمك · سُمعت
 Show this verse instead	اعرض هذه الآية بدلًا منها
 The message is on the screen	الرسالة على الشاشة
+Add them from this phone, tap one to show it	أضفها من هذا الموبايل، واضغط على صورة لعرضها
+Add pictures from this phone	أضف صورًا من هذا الموبايل
+No pictures yet. Add some from this phone.	لا توجد صور بعد. أضف بعضها من هذا الموبايل.
+Added to the pictures	أُضيفت إلى الصور
+The picture is on the screen	الصورة معروضة على الشاشة
+That picture is not there any more.	هذه الصورة لم تعد موجودة.
 Hold is on: nothing goes up by itself	الانتظار مفعّل: لا يُعرض شيء تلقائيًا
 Hold is off	الانتظار غير مفعّل
 Stopped listening	توقف الاستماع
@@ -914,6 +943,7 @@ About 4 GB, plus 0.2 to 3 GB for the graphics card. Google listens meanwhile.	ح
     [/^(\d+) verses, one at a time \(→\)$/, '$1 آيات، واحدة تلو الأخرى (←)'],
     [/^Show verse (\d+)$/, 'اعرض الآية $1'],
     [/^Not on screen: (.+)$/, 'ليست على الشاشة: $1'],
+    [/^(.+) \(it did not play by itself: a picture is on the screen\)$/, (m, a) => t(a) + ' (لم تُشغَّل تلقائيًا: صورة معروضة على الشاشة)'],
     [/^Shift\+click another verse to show (.+) to it\.$/, 'انقر على آية أخرى مع Shift لعرض المقطع من $1 حتى تلك الآية.'],
     [/^Message: (.*)$/, 'رسالة: $1'],
     [/^Speech: (.+)$/, (m, a) => 'الكلام: ' + t(a)],
@@ -1008,6 +1038,10 @@ About 4 GB, plus 0.2 to 3 GB for the graphics card. Google listens meanwhile.	ح
     [/^(\d+) times$/, (m, n) => (n === '2' ? 'مرتين' : +n <= 10 ? n + ' مرات' : n + ' مرة')],
     [/^Transcript \((\d+) sentences?\)$/, 'ما قيل ($1 جملة)'],
     [/^(\d+) shown$/, 'عُرض $1'],
+    [/^Sending (\d+) of (\d+)…$/, 'جارٍ إرسال $1 من $2…'],
+    [/^Not sent: (.+)$/, 'لم تُرسَل: $1'],
+    [/^(\d+) pictures added$/, 'أُضيفت $1 صور'],
+    [/^(\d+) screens, extended$/, (m, n) => (n === '2' ? 'شاشتان، بالتوسيع' : n + ' شاشات، بالتوسيع')],
   ];
   const AR = new Map();
   for (const line of PAIRS.split('\n')) {

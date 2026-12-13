@@ -1,7 +1,7 @@
 /* The welcome at the first start (6 Dec 2026): the app's language, what it does, searching from the top bar, images,
    the phone remote and where to ask for help (7 Dec 2026: pictures that show each, the user: "show images to explain
    things, especially the search bar"). It cannot be closed or skipped: there is no ×, Esc and clicks outside do
-   nothing, and each page of explanation keeps its button off for 5 seconds. It comes back at the next start until it
+   nothing, and each page of explanation keeps its button off for 3 seconds (5 until 13 Dec 2026). It comes back at the next start until it
    was read to the end (settings.welcomeSeen).
    Settings → Language (at the top) → Show the tutorial again closes Settings and opens it over the console (7 Dec
    2026): then it has a ✕, Esc closes it, and its buttons don't wait.
@@ -250,9 +250,9 @@
       if (drawn && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });   // (its top in view after Next)
       drawn = true;
     }
-    // the button of a page of explanation: off, counting down (5 seconds), then on (at once when opened again)
+    // the button of a page of explanation: off, counting down (3 seconds: the user, 13 Dec 2026), then on (at once when opened again)
     function wait(btn, label, onGo, secs) {
-      let n = opts.replay || inline ? 0 : (secs == null ? 5 : secs);
+      let n = opts.replay || inline ? 0 : (secs == null ? 3 : secs);
       const tick = () => {
         btn.disabled = n > 0;
         btn.textContent = n > 0 ? `${label} (${digits(n)})` : label;
@@ -409,7 +409,7 @@
         ${foot(T, true)}`);
       back(stepRemote);
       box.querySelector('[data-guide]').onclick = () => { helpRead = true; stepGuide(0); };
-      wait(box.querySelector('.wc-go'), inline && opts.lastLabel ? opts.lastLabel : T.start, finish, helpRead ? 0 : 5);
+      wait(box.querySelector('.wc-go'), inline && opts.lastLabel ? opts.lastLabel : T.start, finish, helpRead ? 0 : 3);
     }
     // the Soniox steps: one real picture of Soniox's site a step, and the last drawn from Settings
     function stepGuide(i) {

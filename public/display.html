@@ -60,6 +60,8 @@
   /* YouTube video */
   .video { position: absolute; inset: 0; background: #000; }
   .video iframe, .video #ytbox { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  /* the console's preview: the player a quarter of the size, made as large again, so YouTube sends a light stream for it */
+  .video.mirror iframe, .video.mirror #ytbox { inset: 0 auto auto 0; width: 25%; height: 25%; transform: scale(4); transform-origin: 0 0; }
   /* the video's own picture over YouTube's play button and title while the video loads; fades into the video once it plays */
   .video .cover { position: absolute; inset: 0; z-index: 2; background: #000 center / cover no-repeat; pointer-events: none; transition: opacity .5s; }
   .video .cover.gone { opacity: 0; }
@@ -335,7 +337,12 @@
   // show a still picture instead, so the sound doesn't play twice. ?video=1 / ?video=0 overrides.
   const videoBox = document.getElementById('video');
   let player = null, playerId = null, ytApi = null, reportTimer = null, startedAt = 0, showSeq = 0;
+  // The console's preview (13 Dec 2026, the user: «If the computer is able to, show the live YouTube video in the preview
+  // instead of just the first picture of it»): the console says whether this PC can (vfMirror); then the preview plays
+  // the video too, muted, kept at the projector's place (vfVideoAt), and tells nobody how it is going.
+  let mirrorOn = false, lastSc = null;
   function canPlayVideo() {
+    if (mirrorOn) return true;
     if (q.get('video') === '1') return true;
     if (q.get('video') === '0' || inFrame || q.get('obs') || q.get('sample')) return false;
     return effective().layout !== 'lower';
@@ -355,7 +362,7 @@
     return ytApi;
   }
   function report(state, extra) {
-    if (!canPlayVideo()) return;
+    if (!canPlayVideo() || mirrorOn) return;
     fetch('/api/video/status', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign({ id: playerId, state }, extra || {})) }).catch(() => {});
   }
@@ -390,6 +397,7 @@
     playerId = v.id;
     const mySeq = ++showSeq;
     videoBox.hidden = false;
+    videoBox.classList.toggle('mirror', mirrorOn);
     const cover = document.createElement('div'); cover.className = 'cover';
     cover.style.backgroundImage = `url(https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/hqdefault.jpg)`;   // the picture YouTube shows, minus its play button
     videoBox.appendChild(cover);
@@ -399,15 +407,19 @@
     startedAt = Date.now();
     player = new YTref.Player('ytbox', {
       videoId: v.id,
-      playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, fs: 0, disablekb: 1, origin: location.origin },
+      // (no captions: cc_load_policy 0, and their module taken away when the video starts, for a video that turns them on
+      //  itself. 13 Dec 2026, the user: «Remove captions from YouTube videos.»)
+      playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, fs: 0, disablekb: 1, cc_load_policy: 0, mute: mirrorOn ? 1 : 0, origin: location.origin },
       events: {
         onReady: e => {
-          applyAudio(e.target, v.volume, v.muted);
+          noCaptions(e.target);
+          if (mirrorOn) { try { e.target.mute(); } catch { /* not ready */ } } else applyAudio(e.target, v.volume, v.muted);
           if (!paused) e.target.playVideo();
         },
         onStateChange: e => {
           if (e.data === YTref.PlayerState.ENDED) { report('ended'); }
           if (e.data === YTref.PlayerState.PLAYING) {
+            noCaptions(e.target);
             report('playing', { time: e.target.getCurrentTime(), duration: e.target.getDuration() });
             const c = videoBox.querySelector('.cover');   // the first frame is up: fade the black cover away
             if (c && !c.classList.contains('gone')) { setTimeout(() => c.classList.add('gone'), 250); setTimeout(() => c.remove(), 900); }
@@ -431,6 +443,20 @@
         startedAt = Date.now() + 60000;
       }
     }, 1000);
+  }
+  function noCaptions(p) {
+    try { p.unloadModule('captions'); p.unloadModule('cc'); } catch { /* the player has none yet */ }
+  }
+  // the preview's copy kept where the projector's video is: playing or paused as it is, and moved when it is more than
+  // a second and a half away
+  function syncMirror(d) {
+    if (!mirrorOn || !player || !player.getCurrentTime || !d || d.id !== playerId) return;
+    try {
+      const st = player.getPlayerState(), t = player.getCurrentTime();
+      if (d.state === 'paused' && st === 1) player.pauseVideo();
+      else if (d.state === 'playing' && st !== 1 && st !== 3) player.playVideo();
+      if (typeof d.time === 'number' && Math.abs(t - d.time) > 1.5) player.seekTo(d.time + (d.state === 'playing' ? 0.4 : 0), true);
+    } catch { /* not ready yet */ }
   }
   function applyAudio(p, volume, muted) {
     try {
@@ -513,7 +539,13 @@
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || !e.data) return;
     if (e.data.vfSettings) { cfg = Object.assign(cfg, e.data.vfSettings); applyConfig(); }   // live preview from Settings (before saving)
-    if (e.data.vfScreen && embedded && !q.get('sample')) onScreen(e.data.vfScreen);
+    if (e.data.vfScreen && embedded && !q.get('sample')) { lastSc = e.data.vfScreen; onScreen(e.data.vfScreen); }
+    if ('vfMirror' in e.data && embedded && !q.get('sample')) {
+      const was = mirrorOn;
+      mirrorOn = !!e.data.vfMirror;
+      if (was !== mirrorOn && lastSc && lastSc.type === 'video') { stopVideo(); onScreen(lastSc); }
+    }
+    if (e.data.vfVideoAt && embedded) syncMirror(e.data.vfVideoAt);
     if (e.data.vfReplay && q.get('sample')) { sampleNo = 1 - sampleNo; render(Object.assign({ type: 'show', at: Date.now() }, SAMPLES[sampleNo])); }
   });
   if (!embedded) {

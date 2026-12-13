@@ -11,7 +11,7 @@ const EventEmitter = require('events');
 const { exec, execFile, execFileSync, spawn } = require('child_process');
 const { Speech, killTree, enginePython } = require('./speech');
 
-const VERSION = '3.4.27';
+const VERSION = '3.4.28';
 const PORT = parseInt(process.env.PORT || '5050', 10);
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -274,6 +274,7 @@ const DEFAULT_SETTINGS = {
   transitionMs: 450,
   showReference: true,        // the reference (يوحنا ٣: ١٦) after the verse's last word
   displayId: '',              // which monitor the display opens on ('' = the projector / second screen)
+  consoleDisplayId: '',       // which monitor the console (the controls) opens on ('' = the main screen): Display options
   displayAutoOpen: true,      // open the display when the app starts
   // English
   englishVersion: 'apibible', // kjv | bsb | web | asv (built in) | esv | apibible (online, needs a key; the app has one)
@@ -1518,6 +1519,30 @@ function addGivenSongSources() {
   }
   if (changed) saveSongDb();
 }
+// New videos in the lists, looked for every three hours while the app is open (the user, 13 Dec 2026: «periodically
+// check these youtube channels for new videos added», Taraoke.j, Boles Basely and Word & Melody): YouTube's feed of each
+// list, its newest 15 videos, one small request a list. What is new goes at the top of its list. (Each list is still
+// read again whole every two weeks, refreshSongs, for anything the feed did not show.)
+const xmlText = s => String(s).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+async function checkNewSongs() {
+  let added = 0;
+  for (const src of songDb.sources) {
+    try {
+      const res = await fetchWithTimeout(`https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(src.id)}`, 20000, { headers: { 'User-Agent': UA } });
+      if (!res.ok) continue;
+      const xml = await res.text(), have = new Set((src.videos || []).map(v => v[0])), fresh = [];
+      for (const m of xml.matchAll(/<entry>[\s\S]*?<yt:videoId>([^<]+)<\/yt:videoId>[\s\S]*?<title>([^<]*)<\/title>[\s\S]*?<\/entry>/g)) {
+        if (!have.has(m[1])) { have.add(m[1]); fresh.push([m[1], xmlText(m[2])]); }
+      }
+      if (!fresh.length) continue;
+      src.videos = fresh.concat(src.videos || []);
+      added += fresh.length;
+      logLine('app', `Video database: ${fresh.length} new in ${src.title} (${fresh.slice(0, 3).map(v => v[1]).join('; ')}${fresh.length > 3 ? '; …' : ''})`);
+    } catch { /* the next time */ }
+  }
+  if (added) { saveSongDb(); songsChanged(); }
+  return added;
+}
 // read the lists again: all of them (asked for), or only those not read for two weeks (when the app starts)
 async function refreshSongs(onlyStale, id) {
   let changed = false;
@@ -1953,29 +1978,17 @@ const routes = {
   'GET /api/state': (req, res) => json(res, 200, screen),
   // ---- pictures to show (data\images): added on the console by choosing, dropping or pasting them
   'GET /api/images': (req, res) => json(res, 200, { images: listImages() }),
-  'POST /api/images': (req, res) => {
-    const raw = decodeURIComponent(String(req.headers['x-file-name'] || 'picture'));
-    let ext = path.extname(raw).toLowerCase();
-    if (!IMAGE_EXT.has(ext)) ext = IMAGE_TYPES[String(req.headers['content-type'] || '').split(';')[0].trim()] || '';
-    if (!ext) { req.resume(); return json(res, 400, { error: 'Only pictures can be added: PNG, JPG, GIF, WebP or BMP.' }); }
-    const base = path.basename(raw, path.extname(raw)).replace(/[^\w\-. ()؀-ۿ]/g, '_').trim().slice(0, 80) || 'picture';
-    fs.mkdirSync(IMAGE_DIR, { recursive: true });
-    let name = base + ext;
-    for (let k = 2; fs.existsSync(path.join(IMAGE_DIR, name)); k++) name = `${base} (${k})${ext}`;
-    const dest = path.join(IMAGE_DIR, name), out = fs.createWriteStream(dest);
-    let size = 0, refused = false;
-    req.on('data', d => {
-      size += d.length;
-      if (size > 40e6 && !refused) { refused = true; req.unpipe(out); out.destroy(); fs.unlink(dest, () => {}); json(res, 413, { error: 'That picture is too large (over 40 MB).' }); }
-    });
-    req.pipe(out);
-    out.on('finish', () => {
-      if (refused) return;
-      logLine('app', `Picture added: ${name}`);
-      broadcast('images', { images: listImages() });
-      json(res, 200, { name });
-    });
-    out.on('error', e => { if (!refused) json(res, 500, { error: e.message }); });
+  'POST /api/images': (req, res) => saveImageUpload(req, res, ''),
+  // a picture chosen on the phone remote (13 Dec 2026, the user: «Add image to program through admin remote on phone. Ability
+  // to choose images from phone»): the same, with the remote's PIN
+  'POST /api/remote/image': (req, res, url) => {
+    if (String(url.searchParams.get('pin') || '') !== settings.remotePin) { req.resume(); return json(res, 403, { error: 'Wrong PIN.' }); }
+    return saveImageUpload(req, res, ' (from the phone)');
+  },
+  // the pictures, small, for the phone's list (the PIN too: the remote's page asks with it on any network)
+  'GET /api/remote/thumb': (req, res, url) => {
+    if (String(url.searchParams.get('pin') || '') !== settings.remotePin) return json(res, 403, { error: 'Wrong PIN.' });
+    return sendThumb(res, url.searchParams.get('name'));
   },
   'POST /api/images/remove': async (req, res) => {
     const name = imageName((await readBody(req)).name);
@@ -2209,6 +2222,15 @@ const routes = {
   'POST /api/viewer': async (req, res) => viewerAction(await readBody(req), res),
   // ---- the phone remote from any network (tunnel.js): its address with the code in it, on this PC only
   'GET /api/tunnel': (req, res) => (isLocal(req) ? json(res, 200, tunnel.status()) : json(res, 403, { error: 'Only on this PC.' })),
+  // The phone remote's link, opening at its Pictures (13 Dec 2026, the user: «Add a feature in the images tab that tells the
+  // user they can add an image with their phone, and point them to a QR Code for it ... to a place to add the images right
+  // away»): from any network while that is on, with the remote's code in it (on this PC only, as in Settings); else on
+  // this network, plain http like the viewer's (the phone asks for the PIN the first time: a link never carries it)
+  'GET /api/remote/pictures-link': (req, res) => {
+    const st = tunnel.status(), ip = lanAddresses()[0], port = server.address() ? server.address().port : PORT;
+    if (isLocal(req) && st.url) return json(res, 200, { url: st.url.replace('/remote#', '/remote?go=pictures#'), web: true });
+    json(res, 200, { url: ip ? `http://${ip}:${port}/remote?go=pictures` : '', web: false });
+  },
   'POST /api/tunnel': async (req, res) => {
     if (!isLocal(req)) return json(res, 403, { error: 'Only on this PC.' });
     const b = await readBody(req), a = String(b.action || '');
@@ -2420,6 +2442,54 @@ function listImages() {
       .sort((a, b) => b.added - a.added);
   } catch { return []; }
 }
+// A picture added (the console: chosen, dropped or pasted; the phone remote: chosen from the phone), its bytes the body
+// and its name in X-File-Name. who: said in the log after its name.
+function saveImageUpload(req, res, who) {
+  const raw = decodeURIComponent(String(req.headers['x-file-name'] || 'picture'));
+  let ext = path.extname(raw).toLowerCase();
+  if (!IMAGE_EXT.has(ext)) ext = IMAGE_TYPES[String(req.headers['content-type'] || '').split(';')[0].trim()] || '';
+  if (!ext) { req.resume(); return json(res, 400, { error: 'Only pictures can be added: PNG, JPG, GIF, WebP or BMP.' }); }
+  const base = path.basename(raw, path.extname(raw)).replace(/[^\w\-. ()؀-ۿ]/g, '_').trim().slice(0, 80) || 'picture';
+  fs.mkdirSync(IMAGE_DIR, { recursive: true });
+  let name = base + ext;
+  for (let k = 2; fs.existsSync(path.join(IMAGE_DIR, name)); k++) name = `${base} (${k})${ext}`;
+  const dest = path.join(IMAGE_DIR, name), out = fs.createWriteStream(dest);
+  let size = 0, refused = false;
+  req.on('data', d => {
+    size += d.length;
+    if (size > 40e6 && !refused) { refused = true; req.unpipe(out); out.destroy(); fs.unlink(dest, () => {}); json(res, 413, { error: 'That picture is too large (over 40 MB).' }); }
+  });
+  req.pipe(out);
+  out.on('finish', () => {
+    if (refused) return;
+    logLine('app', `Picture added: ${name}${who || ''}`);
+    broadcast('images', { images: listImages() });
+    json(res, 200, { name });
+  });
+  out.on('error', e => { if (!refused) json(res, 500, { error: e.message }); });
+}
+// A picture made small (320 wide, JPEG) for the phone's list, with the desktop app's own image code; where that cannot
+// read it (WebP, or the app run without Electron), the picture itself
+const thumbCache = new Map();
+function sendThumb(res, n) {
+  const name = imageName(n);
+  if (!name) { res.writeHead(404); return res.end(); }
+  const file = path.join(IMAGE_DIR, name);
+  try {
+    const key = name + '|' + fs.statSync(file).mtimeMs;
+    let buf = thumbCache.get(key);
+    if (!buf) {
+      const img = require('electron').nativeImage.createFromPath(file);
+      if (!img.isEmpty()) {
+        buf = img.getSize().width > 320 ? img.resize({ width: 320, quality: 'good' }).toJPEG(75) : img.toJPEG(80);
+        if (thumbCache.size > 300) thumbCache.clear();
+        thumbCache.set(key, buf);
+      }
+    }
+    if (buf) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600', 'Content-Length': buf.length }); return res.end(buf); }
+  } catch { /* the picture itself, below */ }
+  return sendFile(res, file, 'private, max-age=3600');
+}
 // a picture's name as given, if it is one of them (never a path elsewhere)
 function imageName(n) {
   const b = path.basename(String(n || ''));
@@ -2559,7 +2629,13 @@ async function remoteAction(b, res, viewer) {
   const action = String(b.action || '');
   let extra = {};
   if (action === 'clear') setScreen({ type: 'clear' }, 'phone');
-  else if (action === 'back') extra.message = screenBack() ? 'Back to what was on screen before.' : 'Nothing to go back to.';
+  // the pictures (13 Dec 2026): the phone lists them, and a picture tapped there goes on the screen whole
+  else if (action === 'images') extra.images = listImages().map(i => ({ name: i.name, added: i.added }));
+  else if (action === 'show-image') {
+    const name = imageName(b.name);
+    if (!name) return json(res, 404, { error: 'That picture is not there any more.' });
+    setScreen({ type: 'image', image: { name, url: '/images/' + encodeURIComponent(name), zoom: 1, x: 0.5, y: 0.5 } }, 'phone');
+  } else if (action === 'back') extra.message = screenBack() ? 'Back to what was on screen before.' : 'Nothing to go back to.';
   else if (action === 'hold-on' || action === 'hold-off') setHold(action === 'hold-on', 'phone');
   else if (['next', 'prev', 'show-latest', 'plan-next', 'listen-on', 'listen-off'].includes(action)) {
     if (action === 'listen-on' || action === 'listen-off') {
@@ -2719,6 +2795,15 @@ const tunnel = require('./tunnel').createTunnel({
       if (!isToken(String(url.searchParams.get('pin') || ''))) { req.resume(); return json(res, 403, expired); }
       return remoteVoice(req, res);
     }
+    // pictures from the phone, and the small ones for its list (13 Dec 2026)
+    if (req.method === 'POST' && p === '/api/remote/image') {
+      if (!isToken(String(url.searchParams.get('pin') || ''))) { req.resume(); return json(res, 403, expired); }
+      return saveImageUpload(req, res, ' (from the phone)');
+    }
+    if (req.method === 'GET' && p === '/api/remote/thumb') {
+      if (!isToken(String(url.searchParams.get('pin') || ''))) return json(res, 403, expired);
+      return sendThumb(res, url.searchParams.get('name'));
+    }
     req.resume();
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     res.end('Not found');
@@ -2861,6 +2946,8 @@ function start() {
       refreshLibrary(true).catch(() => {});
       try { addGivenSongSources(); } catch (e) { logLine('app', 'Video database: ' + e.message); }
       setTimeout(() => refreshSongs(true).catch(() => {}), 60000).unref();   // (long lists: not in the way of starting up)
+      setTimeout(() => checkNewSongs().catch(() => {}), 5 * 60000).unref();  // new videos in the lists: five minutes after starting,
+      setInterval(() => checkNewSongs().catch(() => {}), 3 * 3600000).unref();   // then every three hours
       setTimeout(ensureLyrics, 3000).unref();                                 // (Tasbe7na's songs, the first time: a few seconds)
       pruneOld(LOG_DIR, 60, /^\d{4}-\d{2}-\d{2}\.log$/);
       pruneOld(RECORD_DIR, 7 * settings.recordKeepWeeks, /\.(ogg|opus|wav)$/);

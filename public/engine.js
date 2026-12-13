@@ -1253,16 +1253,26 @@
       // the spoken words two and three at a time as one word, for the words the Bible joins (alignWords o.joins)
       const wj = words.map((x, i) => [i + 1 < words.length ? soft(x + words[i + 1]) : '', i + 2 < words.length ? soft(x + words[i + 1] + words[i + 2]) : '']);
       newFrom = newFrom || 0;
-      const score = new Map(), seen = new Set();
-      for (const t of w) {
+      // The verses looked at: the 40 that share the most with the words, and the 40 that share the most with the words just
+      // said. (12 Dec at church: «أما أنا فقد أتيت لأكون لهم حياة وليكن لهم أفضل», John 10:10 with two words heard
+      // differently, came after «… يدي لك حياة أبدية»: the verses with «حياة أبدية» filled the 40, and John 10:10, found at
+      // once on its own, was never looked at. No card.)
+      const score = new Map(), recent = new Map(), seen = new Set();
+      for (let i = 0; i < w.length; i++) {
+        const t = w[i];
         if (seen.has(t) || t.length < 2) continue;
         seen.add(t);
         const p = this.post.get(t);
         if (!p || p.length > 2500) continue;          // too common to tell verses apart
-        const f = Math.log(this.N / p.length);
-        for (let k = 0; k < p.length; k++) score.set(p[k], (score.get(p[k]) || 0) + f);
+        const f = Math.log(this.N / p.length), now = newFrom > 0 && w.indexOf(t, newFrom) >= 0;
+        for (let k = 0; k < p.length; k++) {
+          score.set(p[k], (score.get(p[k]) || 0) + f);
+          if (now) recent.set(p[k], (recent.get(p[k]) || 0) + f);
+        }
       }
-      const cands = [...score].filter(([, sc]) => sc >= this.minCand).sort((a, b) => b[1] - a[1]).slice(0, 40);
+      const top = m => [...m].filter(([, sc]) => sc >= this.minCand).sort((a, b) => b[1] - a[1]).slice(0, 40);
+      const cands = top(score);
+      if (recent.size) { const have = new Set(cands.map(c => c[0])); for (const c of top(recent)) if (!have.has(c[0])) cands.push(c); }
       const weight = t => Math.min(6, this.idf(t));
       const found = [];
       for (const [id] of cands) {
@@ -1275,6 +1285,15 @@
         if (a.n && brought(a.w0)) {
           const b = alignWords(w, v, weight, newFrom, quoteEq, { joins: true, wj, little: this.little, swaps: true });
           if (b.score > a.score && brought(b.w0)) a = b;
+        }
+        // A word or two of the sentence before, far from the rest, can spread the match out so it looks scattered: then the
+        // words just said are lined up on their own. (12 Dec at church: «لا لا لا لا. ده جه علشان يدي لك حياة أبدية. | أما
+        // أنا فقد أتيت لأكون لهم حياة وليكن لهم أفضل», John 10:10: the first «لا» was lined up with its «لا يأتي», and nine
+        // words over twenty-one were too thin. Not when more of it came before: a verse said over a few sentences is
+        // looked at as a whole, «قد سمعت صلاتك … قد رأيت دموعك … ها أنا ذا أشفيك».)
+        if (newFrom > 0 && a.n && a.fresh >= a.n - 2 && a.n / (a.w1 - a.w0 + 1) < this.minDense) {
+          const b = alignWords(w.slice(newFrom), v, weight, 0, quoteEq, { joins: true, wj: wj.slice(newFrom), little: this.little });
+          if (b.n >= Math.max(minWords, 5) && b.block >= 4) a = Object.assign(b, { w0: b.w0 + newFrom, w1: b.w1 + newFrom });   // (a quote of its own)
         }
         if (a.n < minWords || a.fresh < minFresh) continue;       // most of it must come from what was just said
         const dense = a.n / (a.w1 - a.w0 + 1);              // the spoken words that matched are close together
@@ -1297,7 +1316,11 @@
       for (let k = 0; k < found.length; k++) { const r = this.ids[found[k].id].join(':'); if (once.has(r)) found.splice(k--, 1); else once.add(r); }
       const best = found[0];
       // the same saying in other places (the Gospels often tell one story twice or three times)
-      const alsoIn = found.slice(1).filter(r => r.score > best.score * 0.92).slice(0, 3)
+      // … and a phrase several verses share, with one ordinary word more of one of them said beside it (12 Dec at church:
+      // «ويقول التلميذ الذي كان يسوع إيه؟ يحبه. وهو» put John 21:20 up, «… يحبه يتبعه، وهو …», 23.8 to 19.8; John 20:2
+      // and 21:7 have the same five words in a row. The speaker was only naming John, "the disciple whom Jesus loved".
+      // 2 Kings 20:5 and Isaiah 38:5 share «قد سمعت صلاتك قد رأيت دموعك», and «ارجع … أشفيك» tell them apart.)
+      const alsoIn = found.slice(1).filter(r => r.score > best.score * 0.92 || (best.score - r.score < 4.5 && r.block >= best.block - 1)).slice(0, 3)
         .map(r => ({ book: this.ids[r.id][0], chapter: this.ids[r.id][1], verse: this.ids[r.id][2] }));
       const [b, c, v] = this.ids[best.id];
       return { book: b, chapter: c, verse: v, hits: best.n, fresh: best.fresh, weight: best.score, coverage: best.cover, block: best.block, blockW: best.blockW, blockC: best.blockC, w0: best.w0, intro: best.intro, fuzzy: true, alsoIn, ambiguous: alsoIn.length > 0 };
@@ -2563,6 +2586,11 @@
       if (best) return { song: best.song, slide: 0, how: 'title' };
       const q = this.index.query(w, 0, null, { minWords: 3, minFresh: 1 });
       if (q && q.w0 === 0 && (strong ? q.block >= 3 && q.blockW >= 13 : q.block >= 4 && q.blockW >= 15)) return { song: q.book, slide: q.chapter, how: 'line' };
+      // … or a long stretch of a line a word or a few on, its first words heard differently (12 Dec at church: «آخر ترنيمة
+      // دي، تعالوا نقف. | كلماتك يا سيدنا اتجسدت وجيت لينا نورك نور أراضينا» — «ليك المجد يا فادينا» sung, its first line
+      // heard as «كلماتك يا سيدنا», then the next two word for word. The card looked YouTube up for what was heard; the user:
+      // «it looked up what she said instead of getting the actual name from the database».)
+      if (strong && q && q.w0 > 0 && q.w0 <= 4 && q.block >= 4 && q.blockW >= 18) return { song: q.book, slide: q.chapter, how: 'line' };
       // asked for as a hymn, and its title heard a little differently (2 Dec: «ترنيمة وص البحر الهايش» for «وسط البحر
       // الهايج», nothing found): the title most of whose words are what was said
       if (strong) { const n = nearestTitle(w, this.nearTitles); if (n) return { song: n.id, slide: 0, how: 'title', near: true }; }
@@ -3390,6 +3418,22 @@
       return { words, base };
     }
 
+    // How much of the verse on screen was said while it was up, 0 to 1 (the words since it went up, lined up with it)
+    _readShare() {
+      const cur = this.current;
+      if (!cur || !this.track) return null;
+      let best = 0;
+      for (const en of [false, true]) {
+        const words = this._since(this.inText ? this.inText.text : null, en).words.slice(-80);
+        if (!words.length) continue;
+        const weight = this._weight(en), eq = en ? enEq : softEq;
+        for (const v of this._wordings({ book: cur.book, chapter: cur.chapter, verse: cur.verse }, en)) {
+          if (v.length) best = Math.max(best, seg(alignPairs(words, v, weight, eq), 0, v.length, v, weight).n / v.length);
+        }
+      }
+      return best;
+    }
+
     _note(r, why) {
       const T = this.now();
       this.current = r; this.screenType = 'show'; this.lastVerseAt = T;
@@ -3432,7 +3476,11 @@
       why = why || 'operator';
       const u = this.undone;      // the operator just took this verse off with Back: these rules don't put it straight back
       if (u && BY_ITSELF.test(why) && this.now() - u.t < 60000 && u.book === r.book && u.chapter === r.chapter && u.verse >= r.verse && u.verse <= (r.verseEnd || r.verse)) return null;
-      if (this.screenType === 'show' && this.current && refKey(this.current) !== refKey(r)) this._left(this.current, this.now());
+      if (this.screenType === 'show' && this.current && refKey(this.current) !== refKey(r)) {
+        const last = this.shows[this.shows.length - 1];
+        if (last && last.why === 'read-along' && refKey(last.ref) === refKey(this.current)) last.read = this._readShare();   // (for _reading)
+        this._left(this.current, this.now());
+      }
       this._note(r, why);
       this.mine.push({ key: refKey(r), t: this.now() });
       if (this.mine.length > 6) this.mine.shift();
@@ -3460,6 +3508,9 @@
     // A song left up after the singing does not hold the verses back. (29 Nov: on another PC quotes stayed cards.)
     songHeard() { this.songAt = this.now(); }
     _songUp(T) { return this.screenType === 'lyrics' && T - this.songAt < 90000; }
+    // A picture is up, or the viewer's QR code: nothing goes up by itself over it (13 Dec 2026, the user: «If user has an image
+    // selected, don't automatically show new cards on screen because this removes the image»). Cards still come.
+    _pictureUp() { return this.screenType === 'image' || this.screenType === 'link'; }
     // a card was added to the operator's list (found by the detector, or made by a search or the phone)
     noteCard(c) {
       if (c.verse != null || c.chapter != null) this.lastVerseAt = this.now();
@@ -3609,7 +3660,7 @@
     _quoteLive(text, seg) {
       const s = this.settings, T = this.now(), was = this.liveQ;
       this.liveQ = null;
-      if (s.quoteLive === false || !s.autoShowQuotes || this.hold || this.screenType === 'video' || this._songUp(T)) return;
+      if (s.quoteLive === false || !s.autoShowQuotes || this.hold || this.screenType === 'video' || this._pictureUp() || this._songUp(T)) return;
       const f = this.detector.quoteLive(text, T);
       if (!f) return;
       const q = f.q, key = `${q.book}:${q.chapter}:${q.verse}`, sg = seg == null ? null : seg;
@@ -3676,6 +3727,7 @@
         : c.source === 'quote' && !strong ? (c.alsoIn && c.alsoIn.length ? 'other verses have the same words' : 'not enough of its words were heard clearly')
         : this.hold ? 'Hold is on'
         : this.screenType === 'video' ? 'a video is on the screen'
+        : this._pictureUp() ? 'a picture is on the screen'
         : this._songUp(T) ? "a song's words are on the screen"
         : opts && opts.noAuto ? (opts.why || 'not now')
         : null;
@@ -3797,6 +3849,10 @@
     _nav(dir, lang, bare) {
       const s = this.settings;
       if (bare && this.now() - this.lastVerseAt > 10 * 60 * 1000) return;   // plain "اللي بعده" only while reading scripture
+      // … and only with a verse on the screen. (12 Dec at church, the announcements with the giving picture up: «طبعا السبت
+      // الجاي إحنا موجودين. واللي بعده برضه» — and the Saturday after — put John 14:13 up, the verse after one shown
+      // eleven minutes before, over the picture.)
+      if (bare && this.screenType !== 'show') return;
       const base = this.current || this.lastCard;
       if (!base) return;
       const from = dir === 'next' ? (base.verseEnd || base.verse) : base.verse;
@@ -3823,8 +3879,15 @@
       if (p && T - k.t < 90000 && p.book === cur.book && p.chapter === cur.chapter && cur.verse >= p.start && (cur.verseEnd || cur.verse) < p.end) return true;
       if (this.both && T - this.both.t < 120000) return true;
       const s = this.shows.slice(-3);
-      const inOrder = (a, b) => a.ref.book === b.ref.book && a.ref.chapter === b.ref.chapter && b.ref.verse > a.ref.verse && b.ref.verse - (a.ref.verseEnd || a.ref.verse) <= 2;
-      return s.length === 3 && T - s[2].t < 40000 && inOrder(s[0], s[1]) && inOrder(s[1], s[2]);
+      // (the operator pressing the arrows twice to get to a verse is not a reading. 12 Dec at church: John 1:1, then → →
+      //  to 1:3 in one second, and «كل شيء ها؟ به كان وبغيره لم يكن إيه؟», asked of the people, put 1:4 up as the end of 1:3.)
+      const inOrder = (a, b) => a.ref.book === b.ref.book && a.ref.chapter === b.ref.chapter && b.ref.verse > a.ref.verse && b.ref.verse - (a.ref.verseEnd || a.ref.verse) <= 2 &&
+        !(b.why === 'arrows' && b.t - a.t < 1500);
+      // (nor a verse the screen went on to at its first words, of which little more was then said: a story retold in the
+      //  speaker's own words. 12 Dec replayed: John 8:56 quoted, «فقالوا له أنت ما كملتش خمسين سنة» — 8:57 in his words,
+      //  half of it — then «قبل أن يكون إبراهيم أنا كائن», 8:58: its end put 8:59 up, back 8 seconds later.)
+      const thin = x => x.why === 'read-along' && x.read != null && x.read < 0.6;
+      return s.length === 3 && T - s[2].t < 40000 && inOrder(s[0], s[1]) && inOrder(s[1], s[2]) && !thin(s[0]) && !thin(s[1]);
     }
     // Follow the reading. A verse is on the screen, and
     //   - the reader goes on into the next one (its opening words are heard): the next one goes up; or
@@ -3893,6 +3956,27 @@
             (m.n === 3 && m.first === 0 && m.dense === 1 && m.tight === 1 && m.score >= min * 1.2) ||
             (eased && m.n >= 3 && m.first <= 1 && m.dense >= 0.75 && m.tight >= 0.75 && m.score >= min * 0.8);
           if (ok && (!go || m.score > go.score)) go = m;
+        }
+      }
+      // … or only its first two, said straight after the last words of the verse on screen, and only just now. (12 Dec at
+      // church: «… أخذ خبزًا وشكر وكسر وأعطى تلاميذه قائلًا: خذوا كلوا» went on into 1 Corinthians 11:24, «وشكر فكسر وقال
+      // خذوا كلوا», and the screen followed at «خذوا كلوا», three seconds after he was in it. The user: «Sometimes speaker
+      // will go to the next verse right away after reading the one brought up. Pay attention to the next words in close
+      // detail and show it right away if the next words match, without waiting for the AI to get the full sentence.»)
+      // English: three words, its little words being in every verse.
+      if (!go && words.length >= 3) {
+        const need = en ? 3 : 2;
+        for (let x = 0; x < V1s.length && !go; x++) {
+          const V1 = V1s[x], V0 = V0s[x] || [];
+          if (V1.length < need + 1 || V0.length < 3) continue;
+          const v = V0.concat(V1), pairs = alignPairs(words, v, weight, eq);
+          const i = pairs.findIndex(p => p[1] === V0.length - 1);                  // the verse's last word, said …
+          if (i < 0 || seg(pairs, V0.length - Math.min(4, V0.length), V0.length, v, weight).n < 3) continue;   // … with most of the words before it
+          let next = true;
+          for (let j = 1; j <= need && next; j++) { const p = pairs[i + j]; next = !!p && p[1] === V0.length - 1 + j && p[0] === pairs[i][0] + j; }
+          if (!next || pairs[i + need][0] < words.length - 2) continue;            // the next verse's first words, right after it, just now
+          const m = seg(pairs, V0.length, v.length, v, weight);
+          if (m.score >= (en ? 6 : 4)) go = m;
         }
       }
       let why = 'read-along', toEnd = null, carry;
@@ -4002,7 +4086,7 @@
       if (T - a.t > 60000) { this.armed = null; return false; }
       const cur = this.screenType === 'show' ? this.current : null;
       if (cur && cur.book === a.book && cur.chapter === a.chapter) { this.armed = null; return false; }
-      if (this.hold || this.screenType === 'video' || this._songUp(T) || (!isEnglish(text) && !(fi && fi.ready))) return false;
+      if (this.hold || this.screenType === 'video' || this._pictureUp() || this._songUp(T) || (!isEnglish(text) && !(fi && fi.ready))) return false;
       // (in Arabic, or in English with the translations on this PC: "The hand of the Lord was upon me")
       const en = isEnglish(text), words = this._toks(text, en).slice(-30);
       if (words.length < 3) return false;
@@ -4029,6 +4113,6 @@
   return {
     normalize, tokenize, parseNumber, findRefs, parseQuery, detectNav, detectNavDetail, refLabel, toArabicDigits, qtokens, spoken, levMax,
     stripTashkeel, enTokens, isEnglish, Bible, QuoteIndex, FuzzyQuoteIndex, verseSimilarity, alignWords, soft, Detector, Director, Phrases,
-    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.27',
+    DEFAULT_PHRASES, LORDS_PRAYER_BEFORE, isLongRef, langRuns, VideoMatcher, SongIndex, SongLines, SongClock, hymnAsked, splitTitle, BOOKS, version: '3.4.28',
   };
 });

@@ -60,9 +60,13 @@ function icon() { try { return nativeImage.createFromPath(ICON); } catch { retur
 
 // ------------------------------------------------------------------ console
 function createConsole() {
-  const work = screen.getPrimaryDisplay().workAreaSize;
+  // on the screen chosen for the controls (Display options), when it is there; else the main screen
+  const want = String(server.getSettings().consoleDisplayId || '');
+  const on = (want && screen.getAllDisplays().find(d => String(d.id) === want)) || screen.getPrimaryDisplay();
+  const wa = on.workArea, width = Math.min(1560, wa.width), height = Math.min(980, wa.height);
   consoleWin = new BrowserWindow({
-    width: Math.min(1560, work.width), height: Math.min(980, work.height), minWidth: 980, minHeight: 640,
+    x: wa.x + Math.round((wa.width - width) / 2), y: wa.y + Math.round((wa.height - height) / 2),
+    width, height, minWidth: 980, minHeight: 640,
     title: 'Arabic Church Assistant', icon: icon(), backgroundColor: '#0f1115', show: false, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, contextIsolation: true, sandbox: false },
   });
@@ -132,12 +136,69 @@ ipcMain.on('vf:quit-answer', (e, yes) => {
 });
 
 // ------------------------------------------------------------------ display (projector)
+// The screens, numbered from the left (the numbers "Show each screen's number" puts on them), and which of them has the
+// controls (the console) and the display
 function displays() {
   const primary = screen.getPrimaryDisplay();
-  return screen.getAllDisplays().map((d, i) => ({
-    id: String(d.id), primary: d.id === primary.id, label: `${d.label || 'Screen ' + (i + 1)} — ${d.size.width}×${d.size.height}${d.id === primary.id ? ' (main screen)' : ''}`,
-    bounds: d.bounds,
+  const all = screen.getAllDisplays().slice().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+  const on = w => (w && !w.isDestroyed() ? screen.getDisplayMatching(w.getBounds()).id : null);
+  const cons = on(consoleWin) || primary.id, disp = on(displayWin) || targetDisplay().id;
+  return all.map((d, i) => ({
+    id: String(d.id), number: i + 1, primary: d.id === primary.id, width: d.size.width, height: d.size.height,
+    label: `${d.label || 'Screen ' + (i + 1)} — ${d.size.width}×${d.size.height}${d.id === primary.id ? ' (main screen)' : ''}`,
+    bounds: d.bounds, console: d.id === cons, display: d.id === disp,
   }));
+}
+// Display options (13 Dec 2026, the user: «a "Display Options" which can quickly change the screens to extend instead of
+// mirroring the display, and selecting which screen the controls are on and the projector screen goes on»)
+// The controls to another screen: maximized there (the display then goes where it should, it may share it now)
+function placeConsole(id) {
+  if (!consoleWin || consoleWin.isDestroyed()) return false;
+  const d = screen.getAllDisplays().find(x => String(x.id) === String(id));
+  if (!d) return false;
+  if (consoleWin.isFullScreen()) consoleWin.setFullScreen(false);
+  if (consoleWin.isMinimized()) consoleWin.restore();
+  consoleWin.unmaximize();
+  const wa = d.workArea, w = Math.min(1560, wa.width), h = Math.min(980, wa.height);
+  consoleWin.setBounds({ x: wa.x + Math.round((wa.width - w) / 2), y: wa.y + Math.round((wa.height - h) / 2), width: w, height: h });
+  consoleWin.maximize();
+  consoleWin.focus();
+  placeDisplay();
+  return true;
+}
+// Windows' own Extend / Duplicate (what Win+P does), by its DisplaySwitch program
+function screenMode(mode) {
+  const arg = { extend: '/extend', clone: '/clone' }[mode];
+  if (!arg || process.platform !== 'win32') return false;
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'DisplaySwitch.exe');
+  require('child_process').execFile(exe, [arg], { windowsHide: true }, err => { if (err) note('Screens: DisplaySwitch did not run (' + err.message + ').'); });
+  note(`Screens: ${mode === 'extend' ? 'Extend' : 'Duplicate'} (Windows' DisplaySwitch ${arg}).`);
+  return true;
+}
+// Each screen's number, big in its middle, for three seconds (over the display's full screen too)
+let numberWins = [];
+function showScreenNumbers() {
+  for (const w of numberWins) if (!w.isDestroyed()) w.destroy();
+  numberWins = [];
+  const all = screen.getAllDisplays();
+  for (const s of displays()) {
+    const d = all.find(x => String(x.id) === s.id);
+    if (!d) continue;
+    const W = 300, H = 300;
+    const w = new BrowserWindow({ x: d.bounds.x + Math.round((d.bounds.width - W) / 2), y: d.bounds.y + Math.round((d.bounds.height - H) / 2), width: W, height: H,
+      frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, hasShadow: false,
+      webPreferences: { sandbox: true, contextIsolation: true } });
+    w.setAlwaysOnTop(true, 'screen-saver');
+    w.setIgnoreMouseEvents(true);
+    const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+      'background:rgba(15,17,21,.9);border:3px solid #d9b26a;border-radius:32px;box-sizing:border-box;color:#d9b26a;font-family:Segoe UI,system-ui,sans-serif">' +
+      `<div style="font-size:170px;font-weight:700;line-height:1">${s.number}</div><div style="font-size:20px;color:#ddd">${s.width}×${s.height}</div></body>`;
+    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    w.once('ready-to-show', () => { if (!w.isDestroyed()) w.showInactive(); });
+    numberWins.push(w);
+  }
+  setTimeout(() => { for (const w of numberWins) if (!w.isDestroyed()) w.destroy(); numberWins = []; }, 3000);
+  return true;
 }
 // The screen to use: the one chosen in Settings, else the projector (a screen that isn't the main one)
 function targetDisplay() {
@@ -223,6 +284,9 @@ function updateTray() {
 
 // ------------------------------------------------------------------ IPC from the pages (preload.js)
 ipcMain.handle('vf:displays', () => displays());
+ipcMain.handle('vf:console-to', (e, id) => placeConsole(id));
+ipcMain.handle('vf:screen-mode', (e, mode) => screenMode(mode));
+ipcMain.handle('vf:screen-numbers', () => showScreenNumbers());
 ipcMain.handle('vf:display-open', () => openDisplay());
 ipcMain.handle('vf:display-close', () => { closeDisplay(); return true; });
 ipcMain.handle('vf:display-state', () => ({ open: !!(displayWin && !displayWin.isDestroyed()), fullscreen: !!(displayWin && !displayWin.isDestroyed() && displayWin.isFullScreen()) }));
@@ -312,7 +376,10 @@ app.whenReady().then(async () => {
   if (server.getSettings().displayAutoOpen) setTimeout(openDisplay, 1500);
 
   // the display follows the projector being plugged in or out
-  const replace = () => setTimeout(() => { placeDisplay(); notify(); }, 800);
+  const replace = () => setTimeout(() => {
+    placeDisplay(); notify();
+    if (consoleWin && !consoleWin.isDestroyed()) consoleWin.webContents.send('vf:screens');   // (Display options, if open, shows the screens as they are now)
+  }, 800);
   screen.on('display-added', replace);
   screen.on('display-removed', replace);
   screen.on('display-metrics-changed', replace);

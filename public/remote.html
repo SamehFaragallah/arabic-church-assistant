@@ -217,6 +217,13 @@
   .fold summary { display: flex; align-items: center; gap: 10px; padding: 12px; list-style: none; cursor: pointer; }
   .fold summary::-webkit-details-marker { display: none; }
   .fold .chev { color: var(--muted); transition: transform .15s; }
+  /* Pictures: added from the phone, a grid of the app's pictures to tap */
+  .pic-add { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+  .pics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .pics button { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 1px solid var(--line2); border-radius: 4px; background: var(--panel2); color: var(--text2); overflow: hidden; text-align: start; }
+  .pics img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; display: block; }
+  .pics span { padding: 0 6px 6px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+  .pics button.on { border-color: var(--gold); color: var(--text); }
   .fold[open] .chev { transform: rotate(180deg); }
   .fbody { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
   .fbody input, textarea { width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line2); border-radius: 4px; outline: 0; font-size: 16px; unicode-bidi: plaintext; }
@@ -337,7 +344,11 @@
   .said .ro { font-size: 13px; }
   .said .en { font-size: 14px; }
   .said .now .ar { color: var(--muted); }
-  .said .now { border-bottom: 0; }
+  .said .now { border-bottom: 0; min-height: 92px; }
+  .said .now .ar:empty::before { content: "…"; color: var(--dim); }
+  /* (13 Dec 2026) a sentence whose translation is on its way keeps room for it, so nothing moves when it comes */
+  .tline .wait:empty::before { content: "…"; color: var(--dim); }
+  #said { overflow-anchor: none; }
   .being { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--green); }
   .being .dot { background: var(--green); }
   .said .verse { background: rgba(217, 178, 106, .05); }
@@ -459,6 +470,16 @@
         <button id="mShow" class="btn gold">Show the message</button>
       </div>
     </details>
+
+    <!-- Pictures (13 Dec 2026): added from this phone into the app's Images, and shown from here -->
+    <details class="fold" id="picBox">
+      <summary><span class="ric" data-ic="image" data-s="16"></span><span class="rt"><b>Pictures</b><small>Add them from this phone, tap one to show it</small></span><span class="chev" data-ic="down" data-s="16"></span></summary>
+      <div class="fbody">
+        <label class="btn gold pic-add" data-ic="plus" data-s="16"><input type="file" id="picFile" accept="image/*" multiple hidden>Add pictures from this phone</label>
+        <div class="hint" id="picNote"></div>
+        <div class="pics" id="picList"></div>
+      </div>
+    </details>
   </main>
 
   <!-- Bible: a book, a chapter (in a sheet), then a verse to put it on the screen -->
@@ -578,6 +599,7 @@
     restart: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3 M4 4.5v4h4',
     stop: 'M6.5 6.5h11v11h-11z',
     message: 'M4 5h16v11H9l-5 4z',
+    image: 'M3.5 5h17v14h-17z M3.5 16l5-5 4 4 3-3 5 5 M15.5 9.5a1.5 1.5 0 1 0 0 .01',
     globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9s1.2-6.4 3.7-9z',
   };
   const FILLED = new Set(['star', 'play', 'pause']);
@@ -602,6 +624,9 @@
       try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
     }
   }
+  // Opened from the QR code in the app's Images tab (13 Dec 2026): straight to Pictures, once it is connected
+  let goPictures = !VIEWER && new URLSearchParams(location.search).get('go') === 'pictures';
+  if (goPictures) { try { sessionStorage.setItem('vf.remoteTab', 'screen'); } catch { /* ignore */ } }
   const SCAN = 'Scan the QR code in Arabic Church Assistant, under Settings → Phone remote.';
   if (onTunnel) { $('#pinRow').hidden = true; $('#connSub').textContent = SCAN; }
   $('#pin').value = onTunnel ? '' : pin;
@@ -634,6 +659,13 @@
       lock(false);
       setMsg('');
       render(j);
+      if (goPictures) {
+        goPictures = false;
+        try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
+        if (document.body.dataset.tab !== 'screen') openTab('screen');
+        $('#picBox').open = true;                       // (its pictures come with it: the fold's toggle)
+        setTimeout(() => $('#picBox').scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+      }
       return j;
     } catch (e) {
       // a wrong PIN, or a link from a tunnel that has closed since: nothing more is asked until it is put right
@@ -909,6 +941,52 @@
     if (j) toast('The message is on the screen');
   };
 
+  // ---- Pictures (13 Dec 2026, the user: «Add image to program through admin remote on phone. Ability to choose images from
+  // phone»): pictures chosen on this phone go into the app's Images, one at a time; the app's pictures, small, to tap and
+  // show whole (zoomed in from the computer, as before)
+  const picUrl = name => '/api/remote/thumb?pin=' + encodeURIComponent(pin) + '&name=' + encodeURIComponent(name);
+  async function loadPics() {
+    const j = await act('images');
+    if (!j || !j.images) return;
+    const box = $('#picList'), up = state.screen && state.screen.type === 'image' ? state.screen.title : null;
+    box.innerHTML = '';
+    for (const it of j.images) {
+      const b = document.createElement('button');
+      b.className = it.name === up ? 'on' : '';
+      b.innerHTML = '<img alt="" loading="lazy"><span dir="auto"></span>';
+      b.querySelector('img').src = picUrl(it.name);
+      b.querySelector('span').textContent = it.name.replace(/\.[^.]+$/, '');
+      b.onclick = async () => { const r = await actSoon('show-image', { name: it.name }); if (r) { toast('The picture is on the screen'); box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); } };
+      box.appendChild(b);
+    }
+    $('#picNote').textContent = j.images.length ? '' : 'No pictures yet. Add some from this phone.';
+  }
+  $('#picBox').addEventListener('toggle', e => { if (e.target.open) loadPics(); });
+  $('#picFile').onchange = async () => {
+    const files = [...$('#picFile').files];
+    $('#picFile').value = '';
+    if (!files.length) return;
+    if (!pin) { toast(onTunnel ? SCAN : 'Enter the PIN first.'); return; }
+    let done = 0;
+    for (const f of files) {
+      $('#picNote').textContent = files.length > 1 ? `Sending ${done + 1} of ${files.length}…` : 'Sending…';
+      try {
+        const r = await fetch('/api/remote/image?pin=' + encodeURIComponent(pin), { method: 'POST', body: f,
+          headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name || 'picture.jpg') } });
+        const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+        if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+        done++;
+      } catch (e) {
+        $('#picNote').textContent = 'Not sent: ' + e.message;
+        toast('Not sent: ' + e.message);
+        if (done) loadPics();
+        return;
+      }
+    }
+    toast(done === 1 ? 'Added to the pictures' : `${done} pictures added`);
+    loadPics();
+  };
+
   // ---- the screen
   $('#next').onclick = () => actSoon('next');
   $('#prev').onclick = () => actSoon('prev');
@@ -1157,9 +1235,25 @@
     // (the Bible's own English, in English; into another language, what is said in English too)
     en.textContent = (tl === 'en' && enOwn) || (tr && (arabic || tl !== 'en') ? tr.en || '' : '');
     why.textContent = tr && tr.error ? 'Not translated: ' + tr.error + (tr.retryIn ? '. ' + againAt(tr.retryIn) : '') : '';
+    for (const x of [ro, en]) { x.classList.remove('wait'); x.style.minHeight = ''; }
     ro.hidden = !ro.textContent;          // (and hidden with its switch off: body.no-ro, body.no-en)
     en.hidden = !en.textContent;
     why.hidden = !why.textContent;
+  }
+  // A sentence that will be translated (Translate all) keeps room for its translation until it comes: the lines its
+  // translation will take, from the sentence's length (the English of Arabic speech is about a quarter longer, how it
+  // sounds in English letters a tenth; a letter is about 0.44 of the font's size: measured on a phone, 13 Dec 2026)
+  function keepRoom(row) {
+    const el = row.el, ar = el.querySelector('.ar');
+    if (!liveAuto || !(show.ro || show.en) || row.tr || !(/[؀-ۿ]/.test(row.text || '') || tl !== 'en')) return;
+    const chars = (row.text || '').length, w = ar.offsetWidth || 340;
+    for (const [cls, on, more] of [['.ro', show.ro, 1.1], ['.en', show.en, 1.25]]) {
+      const x = el.querySelector(cls);
+      if (!on || x.textContent) continue;
+      x.hidden = false; x.classList.add('wait');
+      const cs = getComputedStyle(x), fs = parseFloat(cs.fontSize) || 14, lh = parseFloat(cs.lineHeight) || fs * 1.4;
+      x.style.minHeight = Math.round(Math.max(1, Math.ceil(chars * more / (w / (fs * 0.44)))) * lh) + 'px';
+    }
   }
 
   // Translate: what is on the screen now, and the song's next slide (asked for ahead, so its English is ready when it is up)
@@ -1224,6 +1318,19 @@
     if (liveAuto) pollLive();
   };
   const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 140;
+  // Following the newest (the page was at its bottom), or reading further up: then the sentences being read stay where they
+  // are while those below them change. (Scrolling the page by hand decides which; the page's own gliding does not.)
+  // (scrolled up is always the reader's own: also right after the page glided down)
+  let liveFollow = true, liveGlideAt = 0, liveY = 0;
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY, up = y < liveY - 2;
+    liveY = y;
+    if (up || Date.now() - liveGlideAt > 900) liveFollow = nearBottom();
+  }, { passive: true });
+  function firstSeen() {
+    for (const r of liveRows.values()) { const b = r.el.getBoundingClientRect(); if (b.bottom > 70) return { el: r.el, top: b.top }; }
+    return null;
+  }
   function trButton(row, roOnly) {
     const b = document.createElement('button');
     b.className = 'tr' + (roOnly ? ' ro-only' : '');
@@ -1278,7 +1385,7 @@
       const j = await act('live', { since: liveSeq, translate: liveAuto && (show.ro || show.en), ro: show.ro, lang: tl, ask: ask.length ? ask : undefined });
       if (gen !== tlGen) { setTimeout(pollLive); return; }          // (the language changed meanwhile: asked again in it)
       if (!j || !j.live) { ask.forEach(id => asking.add(id)); return; }
-      const stick = nearBottom(), box = $('#said'), L = j.live;
+      const stick = liveFollow, box = $('#said'), L = j.live, seen = stick ? null : firstSeen();
       if (L.seq < liveSeq) { liveSeq = 0; liveRows.clear(); box.innerHTML = ''; }   // (the app started again)
       for (const l of L.lines) {
         liveSeq = Math.max(liveSeq, l.seq);
@@ -1289,6 +1396,9 @@
           row = l.kind === 'verse' ? verseRow(l) : saidRow(l);
           box.insertBefore(row.el, $('#saidNow'));
           liveRows.set(key, row);
+          gotTr(row, l);
+          if (!row.tr) keepRoom(row);
+          continue;
         }
         gotTr(row, l);
       }
@@ -1301,11 +1411,17 @@
         box.appendChild(now);
       }
       now.querySelector('.ar').textContent = L.words || '';
-      now.hidden = !L.words;
+      now.hidden = !j.listening;                   // (while listening it keeps its room, words or not: nothing jumps between sentences)
       $('#liveNote').textContent = !j.listening ? (VIEWER ? 'Not listening right now: what is said comes here while the church computer listens.'
         : 'Not listening: what is said comes here while Arabic Church Assistant listens (Listen, at the top).')
         : L.rest ? 'Translation paused: ' + WAIT + againAt(L.rest) : !liveRows.size && !L.words ? 'Listening… what is said comes here.' : '';
-      if (stick) window.scrollTo(0, document.body.scrollHeight);
+      if (stick) {
+        const to = document.body.scrollHeight - window.innerHeight;
+        if (to - window.scrollY > 2) { liveGlideAt = Date.now(); window.scrollTo({ top: to, behavior: 'smooth' }); }
+      } else if (seen && seen.el.isConnected) {
+        const d = seen.el.getBoundingClientRect().top - seen.top;
+        if (Math.abs(d) > 1) { liveGlideAt = Date.now(); window.scrollBy(0, d); }
+      }
     } finally { liveBusy = false; }
   }
   // a sentence's English from the PC, or why there is none
