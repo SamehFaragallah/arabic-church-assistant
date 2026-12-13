@@ -228,14 +228,32 @@ function placeDisplay() {
     openDisplay();
     return;
   }
-  displayWin.setFullScreen(false);
+  const win = displayWin, here = screen.getDisplayMatching(win.getBounds()).id === d.id;
   if (own) {
-    displayWin.setBounds(d.bounds);
-    displayWin.setFullScreen(true);
+    // Full screen on its own screen already: left as it is. (This used to leave full screen and go back in every time. On a
+    // Mac that takes the window out of its own Space and back, which the Mac then tells as a change of the screens, which
+    // placed the display again: 3.4.28 on a Mac with a projector went round that every second and the console was stuck,
+    // 13 Dec 2026, the user: «it keeps showing the presentation screen on the second screen then it's like it gets
+    // disconnected, shows the background, and shows the screen again».)
+    if (here && win.isFullScreen()) return;
+    const go = () => { win.setBounds(d.bounds); win.setFullScreen(true); };
+    if (win.isFullScreen()) leaveFullScreen(win, go); else go();
   } else {
-    const w = Math.round(d.workArea.width * 0.5), h = Math.round(w * 9 / 16);
-    displayWin.setBounds({ x: d.workArea.x + d.workArea.width - w - 20, y: d.workArea.y + 20, width: w, height: h });
+    const go = () => {
+      const w = Math.round(d.workArea.width * 0.5), h = Math.round(w * 9 / 16);
+      win.setBounds({ x: d.workArea.x + d.workArea.width - w - 20, y: d.workArea.y + 20, width: w, height: h });
+    };
+    if (win.isFullScreen()) leaveFullScreen(win, go); else go();
   }
+}
+// Leave full screen, then fn: a Mac leaves it in its own time (an animation, out of the window's own Space), and moving the
+// window before then is lost; Windows says so at once. (If it never says so, fn after a second and a half all the same.)
+function leaveFullScreen(win, fn) {
+  let done = false;
+  const run = () => { if (done) return; done = true; win.removeListener('leave-full-screen', run); if (!win.isDestroyed()) fn(); };
+  win.once('leave-full-screen', run);
+  win.setFullScreen(false);
+  setTimeout(run, 1500);
 }
 function openDisplay() {
   if (displayWin && !displayWin.isDestroyed()) { placeDisplay(); displayWin.showInactive(); return true; }
@@ -376,13 +394,34 @@ app.whenReady().then(async () => {
   if (server.getSettings().displayAutoOpen) setTimeout(openDisplay, 1500);
 
   // the display follows the projector being plugged in or out
-  const replace = () => setTimeout(() => {
-    placeDisplay(); notify();
-    if (consoleWin && !consoleWin.isDestroyed()) consoleWin.webContents.send('vf:screens');   // (Display options, if open, shows the screens as they are now)
-  }, 800);
-  screen.on('display-added', replace);
-  screen.on('display-removed', replace);
-  screen.on('display-metrics-changed', replace);
+  // … only when the screens themselves changed: one plugged in or out, moved, or another size or scale. A Mac also tells of
+  // a change when only a screen's work area changes, as when a full-screen window hides that screen's menu bar: the
+  // display's own full screen then set this going round every second (13 Dec 2026, see placeDisplay). Reports that come
+  // together are taken as one; and if the screens still change over and over (more than four times in 20 seconds), the
+  // display is left where it is until they settle, so the app cannot be caught in such a loop again.
+  const screensKey = () => screen.getAllDisplays().map(d => `${d.id}:${d.bounds.x},${d.bounds.y},${d.bounds.width}x${d.bounds.height}@${d.scaleFactor}`).sort().join('|');
+  let lastScreens = screensKey(), replaceTimer = null, placed = [];
+  const replace = why => {
+    clearTimeout(replaceTimer);
+    replaceTimer = setTimeout(() => {
+      const k = screensKey();
+      if (k === lastScreens) return;                       // (only a work area: the menu bar or the Dock)
+      lastScreens = k;
+      const now = Date.now();
+      placed = placed.filter(t => now - t < 20000).concat(now);
+      if (placed.length > 4) {
+        if (placed.length === 5) note('The screens keep changing: the display is left where it is until they settle.');
+        notify();
+        return;
+      }
+      note(`The screens changed (${why}): the display goes where it should.`);
+      placeDisplay(); notify();
+      if (consoleWin && !consoleWin.isDestroyed()) consoleWin.webContents.send('vf:screens');   // (Display options, if open, shows the screens as they are now)
+    }, 800);
+  };
+  screen.on('display-added', () => replace('one plugged in'));
+  screen.on('display-removed', () => replace('one taken out'));
+  screen.on('display-metrics-changed', (e, d, changed) => replace((changed || []).join(', ') || 'its size'));
 
   // the PC must not go to sleep (or blank the projector) during a service
   server.hub.on('speech', st => {
