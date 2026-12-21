@@ -101,6 +101,17 @@ eq('"(موسيقي)" in brackets is not a title', new VE.VideoMatcher(vids).phra
   const quoteCard = text => { const d = new VE.Detector(bible); d.setQuoteIndex(qi); d.setFuzzyQuoteIndex(fi); return d.processFinal(text, 1000)[0]; };
   eq('parallel passages: the best one, with the others offered', (c => !!c && c.source === 'quote' && (c.alsoIn || []).length > 0)(quoteCard('ثقي يا ابنتي ايمانك قد شفاك')), true);
   eq('... but the words that only one of them has decide it', quoteCard('ثقي يا ابنتي ايمانك قد شفاك اذهبي بسلام').labelEn, 'Luke 8:48');
+  // ---- a quote said in short pieces: Sameh's AI Speech Model ends a sentence at each half-second pause, so the short
+  // sentences said just before count too, for that model only (Detector.tuning); a card, never on the screen by itself
+  const pieces = (model, list) => { const d = new VE.Detector(bible, VE.Detector.tuning(model)); d.setQuoteIndex(qi); d.setFuzzyQuoteIndex(fi); const out = [];
+    for (const [t, x] of list) for (const c of d.processFinal(x, t * 1000)) out.push(c.labelEn + (c.joined ? ' [card]' : '')); return out; };
+  const ps105 = [[5.95, 'اذوا بالقيد اتاذى ما كانش كلام فاضي'], [7.48, 'ازاء نفسي'], [9.15, 'في الحديد'], [12.91, 'دخلت نفسه يعني العيال كتير كان بيبات باكي']];
+  eq("Psalm 105:18 in short pieces (4 Dec 2026) through Sameh's AI Speech Model: a card", pieces("Sameh's AI Speech Model", ps105), ['Psalms 105:18 [card]']);
+  eq('... not joined up for Soniox', pieces('Soniox (live)', ps105), []);
+  eq('... nor after a longer pause than 6 s', pieces("Sameh's AI Speech Model", ps105.map(([t, x], k) => [k === 3 ? t + 3 : t, x])), []);
+  eq('a single word finishes a quote half heard (Proverbs 31:25, 5 Dec 2026)', pieces('Soniox (live)', [[7.74, 'عارف يقول في كتاب في سفر الارسال وتضحك على الزمان'], [8.94, 'الاتي']]), ['Proverbs 31:25']);
+  eq('... but not by itself', pieces('Soniox (live)', [[8.94, 'الاتي']]), []);
+  eq('the model names', [VE.Detector.tuning("Sameh's AI Speech Model").shortRunMs, VE.Detector.tuning('Soniox (live)').shortRunMs, VE.Detector.tuning('Google (Chrome)').shortRunMs], [6000, 0, 0]);
   // ---- set prayers and formulas (Settings -> Set prayers): said every week, not quotations
   const said = (...texts) => { const d = new VE.Detector(bible); d.setQuoteIndex(qi); d.setFuzzyQuoteIndex(fi); d.setContext(43, 4, 0); let t = 1000; const out = [];
     for (const x of texts) { for (const c of d.processFinal(x, t)) out.push(c.labelEn + (c.source === 'phrase' ? (c.cardOnly ? ' [card]' : ' [show]') : '')); t += 3000; } return out; };

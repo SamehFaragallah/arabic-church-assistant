@@ -1452,7 +1452,7 @@
   function updateStatusLine() {
     if (!bible) return;
     const st = speech || {};
-    const where = st.device === 'cuda' || st.device === 'xpu' ? 'graphics card' : st.device === 'cpu' ? 'processor' : st.device === 'cloud' ? (st.where || 'online') : '';
+    const where = st.device === 'cpu' ? (/^Apple chip/.test(st.where || '') ? 'Apple chip' : 'processor') : st.device === 'cloud' ? (st.where || 'online') : '';
     const word = { 'not-installed': 'not installed', stopped: 'stopped', starting: 'starting…', loading: st.device === 'cloud' ? 'connecting…' : 'loading the model…', ready: 'ready', listening: 'listening', error: 'problem', 'no-model': 'no speech model' }[st.state] || st.state || '';
     const lang = { auto: 'Arabic + English', ar: 'Arabic', en: 'English' }[settings.listenLang] || 'Arabic';
     let s = `Speech: ${lang}${where ? ' · ' + where : ''} · ${listening && st.state === 'ready' ? 'listening' : word}`;
@@ -1460,7 +1460,7 @@
     if (inp && inp.name) s += ' · ' + (inp.kind === 'file' ? 'testing: ' : inp.kind === 'loopback' ? 'PC sound: ' : '') + inp.name + (inp.silent && listening ? ' — NO SOUND' : '');
     if (st.recording) s += ' · recording';
     $('#engineName').textContent = st.device === 'cloud' ? (st.where || 'an online service')
-      : st.device === 'cuda' || st.device === 'xpu' ? 'the model on this PC (graphics card)' : st.device === 'cpu' ? 'the model on this PC (processor)' : (st.where || '…');
+      : st.device === 'cpu' ? (st.model || 'the model on this computer') : (st.where || '…');
     s += ' · ' + (/vandyke/.test(bibleEdition) ? 'Van Dyke (with tashkeel)' : 'Van Dyke');
     if (detector && !detector.quoteIndex) s += ' · preparing quote search…';
     else if (detector && !enIndexReady) s += ' · preparing English quotes…';
@@ -2184,6 +2184,7 @@
   }
   setInterval(() => {
     Object.assign(songClock.opts, VE.SongClock.tuning(speech.model));   // (how the words of the service in use come)
+    if (detector) Object.assign(detector.opts, VE.Detector.tuning(speech.model));
     songClock.opts.early = settings.songEarly != null ? Math.max(-2, Math.min(4, +settings.songEarly || 0)) : 1;
     if (!clockOn()) return;
     const r = songClock.tick(Date.now() / 1000);
@@ -2394,9 +2395,10 @@
   function showSlide(song, i, why) {
     const slides = song.slides || songSlides(song), sl = slides[i];
     if (!sl) return;
-    // (next: the slide after it, which the phone shows under its picture of the screen and translates ahead)
+    // (next: the slide after it, which the phone shows under its picture of the screen and translates ahead; all: every
+    // line of the song, for the model on this computer to listen out for)
     api.post('/api/lyrics/show', { id: song.id, title: song.title, slide: i, total: slides.length, lines: sl.lines, next: slides[i + 1] ? slides[i + 1].lines : [],
-      tag: sl.chorus ? 'القرار' : '', why: why || 'operator' })
+      all: slides.flatMap(s => s.lines), tag: sl.chorus ? 'القرار' : '', why: why || 'operator' })
       .catch(e => banner(esc(e.message), 'error', 'lyrics', 5000));
   }
   // where the song on the screen is, under its controls (and whether the slide being sung is followed)
@@ -3120,8 +3122,8 @@
 
   // the tutorial again, from Settings (7 Dec 2026): with a ✕ and no waits; its Soniox steps' Write to the developer opens
   // Settings at the form
-  // ---- the speech model downloading: the church model by itself where this PC runs it (since 3.4.25; 3.4.26: the church model), or a model
-  // chosen in Settings. Its progress in a card at the bottom right (the user, 10 Dec 2026: «Show a progress bar in the
+  // ---- the speech model downloading: Sameh's AI Speech Model by itself where this computer runs it (since 3.4.25; a Mac too
+  // since 3.4.30), or when On this PC is chosen in Settings. Its progress in a card at the bottom right (the user, 10 Dec 2026: «Show a progress bar in the
   // bottom right for this, not just in the settings»): the speech engine's parts first (no sizes known), then the model's
   // megabytes. ✕ hides it (the download goes on, and Settings shows it); its next state brings it back.
   const dl = { m: null, hidden: false, was: '', doneAt: 0 };
@@ -3134,19 +3136,18 @@
     }
     dl.m = m;
     const st = m.state, q = s => box.querySelector(s);
-    const show = !dl.hidden && (st === 'running' || (st === 'done' && Date.now() - dl.doneAt < 20000) || ((st === 'failed' || st === 'needs-token') && m.auto));
+    const show = !dl.hidden && (st === 'running' || (st === 'done' && Date.now() - dl.doneAt < 20000) || (st === 'failed' && m.auto));
     box.hidden = !show;
     $('#peeks').style.bottom = show ? box.offsetHeight + 28 + 'px' : '';
     if (!show) return;
     box.classList.toggle('done', st === 'done');
-    box.classList.toggle('bad', st === 'failed' || st === 'needs-token');
+    box.classList.toggle('bad', st === 'failed');
     const running = st === 'running', mb = running ? m.modelMB || 0 : 0;
     q('.md-title').textContent = st === 'done' ? 'The speech model is ready' : st === 'failed' ? 'The speech model did not download'
-      : st === 'needs-token' ? 'The speech model needs a sign-in' : m.auto ? 'This PC can listen by itself' : 'Downloading the speech model';
+      : m.auto ? (m.mac ? 'This Mac can listen by itself' : 'This PC can listen by itself') : 'Downloading the speech model';
     q('.md-sub').textContent = st === 'done' ? `${m.label} ${listening ? 'takes over when listening stops.' : 'listens from now on.'}`
       : st === 'failed' ? `${m.error || 'The download stopped.'} Google keeps listening.`
-        : st === 'needs-token' ? 'Hugging Face asks for a sign-in first: Settings → Speech recognition.'
-          : `${m.label}: free, and no internet needed while listening. Google listens until it is ready.`;
+        : `${m.label}: free, and no internet needed while listening. Google listens until it is ready.`;
     const bar = q('.md-bar');
     bar.hidden = !running && st !== 'done';
     bar.classList.toggle('busy', running && !mb);

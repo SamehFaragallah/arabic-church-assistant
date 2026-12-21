@@ -301,8 +301,6 @@ Van Dyke	فاندايك
 preparing quote search…	جارٍ تجهيز البحث في الاقتباسات…
 preparing English quotes…	جارٍ تجهيز الاقتباسات الإنجليزية…
 an online service	خدمة عبر الإنترنت
-the model on this PC (graphics card)	النموذج على هذا الكمبيوتر (كارت الشاشة)
-the model on this PC (processor)	النموذج على هذا الكمبيوتر (المعالج)
 Bible not loaded	لم يُحمَّل الكتاب المقدس
 Loading the Bible…	جارٍ تحميل الكتاب المقدس…
 Hold is on.	الانتظار مفعّل.
@@ -315,7 +313,6 @@ The display window was blocked. Click	مُنعت نافذة شاشة العرض.
 Open display	افتح شاشة العرض
 again.	مرة أخرى.
 Search settings	ابحث في الإعدادات
-Hugging Face token	رمز Hugging Face
 API key	مفتاح API
 Search: NIV, King James, New Living…	ابحث: NIV، King James، New Living…
 Search the translations	ابحث في الترجمات
@@ -338,16 +335,14 @@ Show its log	اعرض السجل
 Speech recognition	التعرف على الكلام
 Free · online · needs Google Chrome	مجاني · عبر الإنترنت · يحتاج إلى Google Chrome
 On this PC	على هذا الكمبيوتر
-Free · offline · needs an NVIDIA card (6 GB), Intel Arc or a fast processor · 7 GB download	مجاني · دون إنترنت · يحتاج إلى كارت NVIDIA (6 جيجابايت) أو Intel Arc أو معالج سريع · تنزيل 7 جيجابايت
-The church model on this PC where it runs (it downloads by itself), otherwise Google	نموذج الكنيسة على هذا الكمبيوتر إن كان يعمل عليه (يُنزَّل تلقائيًا)، وإلا Google
+On this Mac	على جهاز Mac هذا
+the model on this Mac	النموذج على جهاز Mac هذا
+the model on this computer	النموذج على هذا الكمبيوتر
+Apple chip	شريحة Apple
+an Intel processor without AVX2 instructions	معالج Intel لا يدعم AVX2
+Sameh's AI Speech Model on this computer where it runs (it downloads by itself), otherwise Google	نموذج سامح للكلام بالذكاء الاصطناعي على هذا الكمبيوتر إن كان يعمل عليه (يُنزَّل تلقائيًا)، وإلا Google
 Paid, about $0.12 an hour · online · Arabic and English, also mixed	مدفوع، نحو ١٢ سنتًا في الساعة · عبر الإنترنت · العربية والإنجليزية، ومعًا أيضًا
-The model is free, but Hugging Face asks for a sign-in: 1. make an account at	النموذج مجاني، لكن Hugging Face يطلب تسجيل الدخول: ١. أنشئ حسابًا على
-; 2. accept the terms on	؛ ٢. وافق على الشروط في
-the model's page	صفحة النموذج
-; 3. make a	؛ ٣. أنشئ رمز وصول
-token at	على
 and paste it here.	والصقه هنا.
-Save and download	احفظ ونزّل
 Download it now	نزّله الآن
 Stop the download	أوقف التنزيل
 ✓ Key saved on this PC	✓ المفتاح محفوظ على هذا الكمبيوتر
@@ -371,15 +366,7 @@ Higher if quiet speech is missed; lower if music is taken for speech.	ارفعه
 Microphone volume	مستوى صوت الميكروفون
 Make a quiet microphone louder	ارفع صوت الميكروفون الضعيف
 For listening and for the recording.	للاستماع وللتسجيل.
-Run the speech model on	شغّل نموذج الكلام على
-Which model	أي نموذج
-The church model (Cohere Transcribe 2 Nano, trained on Arabic church sermons and worship) runs on most PCs, on the processor alone, and is the one Automatic downloads by itself. It hears services and songs better than Transcribe 2. Transcribe 2 hears English a little better but needs an NVIDIA graphics card (6 GB): a 4.3 GB download, only when it is chosen here.	يعمل نموذج الكنيسة (Cohere Transcribe 2 Nano مدرَّبًا على العظات والترانيم في الكنائس العربية) على أغلب الأجهزة، على المعالج وحده، وهو الذي يُنزّله الخيار «تلقائي» بنفسه. ويسمع الخدمات والترانيم أفضل من Transcribe 2. أما Transcribe 2 فيسمع الإنجليزية أفضل قليلًا، لكنه يحتاج إلى كارت شاشة NVIDIA ‏(٦ جيجابايت): تنزيله ٤٫٣ جيجابايت، ولا يُنزَّل إلا إذا اخترته هنا.
-Transcribe 2 (4.3 GB)	Transcribe 2 (4.3 جيجابايت)
-Church model (0.3 GB)	نموذج الكنيسة (0.3 جيجابايت)
-Church model	نموذج الكنيسة
-Graphics card	كارت الشاشة
-Processor	المعالج
-Automatic: the graphics card when it can, else the processor. Changing it restarts the engine.	تلقائي: كارت الشاشة إن أمكن، وإلا المعالج. تغييره يعيد تشغيل المحرك.
+Sameh's AI Speech Model	نموذج سامح للكلام بالذكاء الاصطناعي
 Records	السجلات
 Kept on this PC	محفوظة على هذا الكمبيوتر
 Each service's history (what was heard and shown) and the logs (60 days) are always kept.	يُحفظ دائمًا سجل كل خدمة (ما سُمع وما عُرض) وملفات السجل (٦٠ يومًا).
@@ -728,7 +715,7 @@ Free	مجاني
 Offline	دون إنترنت
 Hears best	الأفضل في السمع
 Google’s speech recognition. Needs Google Chrome.	خدمة التعرّف على الكلام من Google. تحتاج إلى Google Chrome.
-The church model, trained on Arabic church sermons and worship, runs on most PCs of the last 10 years (6 GB of memory). About a 0.3 GB download.	يعمل نموذج الكنيسة، المدرَّب على العظات والترانيم في الكنائس العربية، على أغلب أجهزة السنوات العشر الأخيرة (بذاكرة ٦ جيجابايت). تنزيله نحو ٠٫٣ جيجابايت.
+Sameh's AI Speech Model, trained on Arabic and English church sermons, Bible readings and worship, runs on most PCs of the last 10 years and on Macs (6 GB of memory). About a 0.3 GB download.	يعمل نموذج سامح للكلام بالذكاء الاصطناعي، المدرَّب على العظات وقراءات الكتاب المقدس والترانيم في الكنائس بالعربية والإنجليزية، على أغلب أجهزة الكمبيوتر من السنوات العشر الأخيرة وعلى أجهزة Mac (بذاكرة ٦ جيجابايت). تنزيله نحو ٠٫٣ جيجابايت.
 Arabic and English, also mixed.	العربية والإنجليزية، ومعًا أيضًا.
 About $0.12 an hour	نحو ١٢ سنتًا في الساعة
 Soniox key	مفتاح Soniox
@@ -738,6 +725,9 @@ Need help with Soniox?	تحتاج إلى مساعدة في Soniox؟
 The steps, with pictures of Soniox’s site.	الخطوات، مع صور من موقع Soniox.
 Open the steps	افتح الخطوات
 Speech model	نموذج الكلام
+Listen for the words on the screen	الاستماع إلى الكلمات المعروضة على الشاشة
+It hears the songs and verses shown better.	يسمع الترانيم والآيات المعروضة بشكل أفضل.
+How strongly	مدى القوة
 Speak and watch its bar move. Best: a feed from the sound desk. To test with a recording: the console's microphone menu →	تكلّم وراقب حركة الشريط. الأفضل: خط مباشر من مكسر الصوت. للتجربة بتسجيل: قائمة الميكروفون في البرنامج ←
 Microphones	الميكروفونات
 This PC's sound — a video, Zoom, a stream	صوت هذا الكمبيوتر — فيديو، أو Zoom، أو بث
@@ -914,30 +904,28 @@ Put it back on the screen	أعدها إلى الشاشة
 Put it back on the screen, from its first slide	أعدها إلى الشاشة من الشريحة الأولى
 Put it back on the screen, whole	أعدها إلى الشاشة كاملة
 This PC can listen by itself	يستطيع هذا الكمبيوتر الاستماع بنفسه
+This Mac can listen by itself	يستطيع جهاز Mac هذا الاستماع بنفسه
 Downloading the speech model	جارٍ تنزيل نموذج الكلام
 The speech model is ready	نموذج الكلام جاهز
 The speech model did not download	لم يُنزَّل نموذج الكلام
-The speech model needs a sign-in	يحتاج نموذج الكلام إلى تسجيل الدخول
-Hugging Face asks for a sign-in first: Settings → Speech recognition.	يطلب Hugging Face تسجيل الدخول أولًا: الإعدادات ← التعرّف على الكلام.
 Downloading the model	جارٍ تنزيل النموذج
 Getting the speech engine ready	جارٍ تجهيز محرك الكلام
 Keep using Google	الاستمرار مع Google
 Hide	إخفاء
 The download stopped.	توقف التنزيل.
-the church model runs here	يعمل عليه نموذج الكنيسة
-the church model can run here, and downloads by itself	يمكن أن يعمل عليه نموذج الكنيسة، ويُنزَّل تلقائيًا
+Sameh's AI Speech Model runs here	يعمل عليه نموذج سامح للكلام بالذكاء الاصطناعي
+Sameh's AI Speech Model can run here, and downloads by itself	يمكن أن يعمل عليه نموذج سامح للكلام بالذكاء الاصطناعي، ويُنزَّل تلقائيًا
 Google until it is downloaded	Google إلى أن يكتمل التنزيل
 a processor without AVX2 instructions (a Celeron, Pentium or Atom, or an older one)	معالج لا يدعم AVX2 ‏(Celeron أو Pentium أو Atom، أو معالج أقدم)
-The church model was too slow on this PC	كان نموذج الكنيسة بطيئًا على هذا الكمبيوتر
-Downloading the church model…	جارٍ تنزيل نموذج الكنيسة…
-Downloading the speech model…	جارٍ تنزيل نموذج الكلام…
-The church model is not on this PC yet.	نموذج الكنيسة ليس على هذا الكمبيوتر بعد.
-The speech model is not on this PC yet.	نموذج الكلام ليس على هذا الكمبيوتر بعد.
+Sameh's AI Speech Model was too slow on this PC	كان نموذج سامح للكلام بالذكاء الاصطناعي بطيئًا على هذا الكمبيوتر
+Sameh's AI Speech Model was too slow on this Mac	كان نموذج سامح للكلام بالذكاء الاصطناعي بطيئًا على جهاز Mac هذا
+Downloading Sameh's AI Speech Model…	جارٍ تنزيل نموذج سامح للكلام بالذكاء الاصطناعي…
+Sameh's AI Speech Model is not on this PC yet.	نموذج سامح للكلام بالذكاء الاصطناعي ليس على هذا الكمبيوتر بعد.
+Sameh's AI Speech Model is not on this Mac yet.	نموذج سامح للكلام بالذكاء الاصطناعي ليس على جهاز Mac هذا بعد.
 About 0.3 GB. Google listens meanwhile.	حجمه نحو ٠٫٣ جيجابايت، ويتولى Google الاستماع إلى أن يكتمل.
-About 4 GB, plus 0.2 to 3 GB for the graphics card. Google listens meanwhile.	حجمه نحو ٤ جيجابايت، إضافة إلى ٠٫٢ إلى ٣ جيجابايت لكارت الشاشة، ويتولى Google الاستماع إلى أن يكتمل.
 `;
-  // (the model's name in a sentence: «نموذج الكنيسة», or «نموذج» and its English name)
-  const mdl = a => (a === 'Church model' ? 'نموذج الكنيسة' : 'نموذج ' + a);
+  // (the model's name in a sentence: «نموذج سامح للكلام بالذكاء الاصطناعي», or «نموذج» and its English name)
+  const mdl = a => (a === "Sameh's AI Speech Model" ? 'نموذج سامح للكلام بالذكاء الاصطناعي' : 'نموذج ' + a);
   // strings with a number or a name in them
   const RX = [
     [/^(\d+) verses, one at a time \(→\)$/, '$1 آيات، واحدة تلو الأخرى (←)'],
@@ -983,18 +971,18 @@ About 4 GB, plus 0.2 to 3 GB for the graphics card. Google listens meanwhile.	ح
     [/^(Hymn announced|Hymn named|Asked for on the phone|Heard sung): «(.+)»$/, (m, how, heard) => t(how) + ': «' + heard + '»'],
     [/^(\d+) slides$/, '$1 شرائح'],
     [/^Video database: ([\d,]+) hymns from (\d+) lists?\. Searched when an announced hymn is not in your playlists, and by the box below\.$/, 'قاعدة بيانات الفيديوهات: $1 ترنيمة من $2 قائمة. يُبحث فيها عندما لا تكون الترنيمة المُعلن عنها في قوائمك، ومن المربع بالأسفل.'],
-    [/^This PC: (.+) → (.+)$/, (m, a, b) => 'هذا الكمبيوتر: ' + t(a) + ' ← ' + t(b)],
-    [/^the church model is not for it: (.+)$/, (m, w) => 'لا يناسبه نموذج الكنيسة: ' + t(w)],
-    [/^the church model was too slow on it \(3 seconds of sound took ([\d.]+) s\)$/, 'كان نموذج الكنيسة بطيئًا عليه (استغرقت ٣ ثوانٍ من الصوت $1 ثانية)'],
+    [/^This (PC|Mac): (.+) → (.+)$/, (m, w, a, b) => (w === 'Mac' ? 'جهاز Mac هذا: ' : 'هذا الكمبيوتر: ') + t(a) + ' ← ' + t(b)],
+    [/^Sameh's AI Speech Model is not for it: (.+)$/, (m, w) => 'لا يناسبه نموذج سامح للكلام بالذكاء الاصطناعي: ' + t(w)],
+    [/^Sameh's AI Speech Model was too slow on it \(3 seconds of sound took ([\d.]+) s\)$/, 'كان نموذج سامح للكلام بالذكاء الاصطناعي بطيئًا عليه (استغرقت ٣ ثوانٍ من الصوت $1 ثانية)'],
     [/^(\d+) GB of memory \(6 GB needed\)$/, 'ذاكرة $1 جيجابايت فقط (يلزم ٦)'],
     [/^(.+): free, and no internet needed while listening\. Google listens until it is ready\.$/, (m, a) => mdl(a) + ' مجاني، ولا يحتاج إلى الإنترنت أثناء الاستماع. وإلى أن يكتمل تنزيله، يتولى Google الاستماع.'],
     [/^(.+) takes over when listening stops\.$/, (m, a) => 'سيتولى ' + mdl(a) + ' الاستماع بعد إيقاف الاستماع الحالي.'],
     [/^(.+) listens from now on\.$/, (m, a) => 'من الآن، يتولى ' + mdl(a) + ' الاستماع.'],
     [/^(.+) Google keeps listening\.$/, (m, e) => t(e) + ' ويواصل Google الاستماع.'],
-    [/^The download stopped \(code (-?\d+)\)\. Try again carries on from where it stopped; data\\logs has the details\.$/, 'توقف التنزيل (الرمز $1). «أعد المحاولة» يستكمل من حيث توقف، والتفاصيل في data\\logs.'],
+    [/^The download stopped \(code (-?\d+)\)\. Try again carries on from where it stopped; the log has the details\.$/, 'توقف التنزيل (الرمز $1). «أعد المحاولة» يستكمل من حيث توقف، والتفاصيل في السجل.'],
     [/^([\d,]+) of ([\d,]+) MB$/, '$1 من $2 ميجابايت'],
-    [/^\(3 seconds of sound took ([\d.]+) s\), so Automatic listens with Google\. Choosing On this PC uses it anyway\.$/, '(استغرقت ٣ ثوانٍ من الصوت $1 ثانية)، لذا يستمع «تلقائي» عبر Google. واختيار «على هذا الكمبيوتر» يستخدمه رغم ذلك.'],
-    [/^This PC turned out too slow for the speech model \(3 seconds of sound took ([\d.]+) s\), so Google listens\. Settings → Speech recognition → On this PC uses it anyway\.$/, 'تبيّن أن هذا الكمبيوتر بطيء على نموذج الكلام (استغرقت ٣ ثوانٍ من الصوت $1 ثانية)، لذا يتولى Google الاستماع. الإعدادات ← التعرّف على الكلام ← «على هذا الكمبيوتر» يستخدمه رغم ذلك.'],
+    [/^\(3 seconds of sound took ([\d.]+) s\), so Automatic listens with Google\. Choosing On this (PC|Mac) uses it anyway\.$/, (m, n, w) => '(استغرقت ٣ ثوانٍ من الصوت ' + n + ' ثانية)، لذا يستمع «تلقائي» عبر Google. واختيار «' + (w === 'Mac' ? 'على جهاز Mac هذا' : 'على هذا الكمبيوتر') + '» يستخدمه رغم ذلك.'],
+    [/^This (PC|Mac) turned out too slow for the speech model \(3 seconds of sound took ([\d.]+) s\), so Google listens\. Settings → Speech recognition → On this PC uses it anyway\.$/, (m, w, n) => 'تبيّن أن ' + (w === 'Mac' ? 'جهاز Mac هذا' : 'هذا الكمبيوتر') + ' بطيء على نموذج الكلام (استغرقت ٣ ثوانٍ من الصوت ' + n + ' ثانية)، لذا يتولى Google الاستماع. الإعدادات ← التعرّف على الكلام ← «على هذا الكمبيوتر» يستخدمه رغم ذلك.'],
     [/^Windows default microphone \((.+)\)$/, 'ميكروفون Windows الافتراضي ($1)'],
     [/^Everything this PC plays \((.+)\)$/, 'كل ما يشغّله هذا الكمبيوتر ($1)'],
     [/^(\d+) translations: (\d+) on this PC, the ESV, (\d+) from API\.Bible \(list of (.+)\)\.$/, '$1 ترجمة: $2 على هذا الكمبيوتر، وESV، و$3 من API.Bible (قائمة $4).'],

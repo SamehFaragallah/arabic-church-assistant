@@ -36,7 +36,7 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
   // a console without a screen: what the rules would show, and the cards they would list
   function desk(over) {
     const settings = Object.assign({ autoShow: true, autoShowQuotes: true, catchQuotes: true, navFollow: true, readAlong: true, readEnd: true, readLead: 0, cardOnly: [] }, over);
-    const det = new VE.Detector(bible, { quotes: settings.catchQuotes });
+    const det = new VE.Detector(bible, Object.assign({ quotes: settings.catchQuotes }, VE.Detector.tuning(settings.model)));   // (model: the speech model's name)
     det.setQuoteIndex(qi); det.setFuzzyQuoteIndex(fi); det.setEnglishQuoteIndex(qe); det.setEnglishFuzzyIndex(fe);
     const k = { t: 1000, shows: [], cards: [], held: [], settings };
     k.d = new VE.Director(bible, det, { settings: () => k.settings, now: () => k.t * 1000, english: () => enBibles,
@@ -819,13 +819,17 @@ const JOHN = 43, ROMANS = 45, PSALMS = 19, MATTHEW = 40;
     const g = desk();
     g.say('لا الرب يحررنا من الكراهية والبغض دي. يوسف أحب إخواته وثبتنا. إيه اللي أحب؟ لما أبوه قال له اذهب افتقد سلامة إخواتك راح.');
     eq('four words in a row brought in by «قال له» (Genesis 37:14): they go up', g.last().label, 'Genesis 37:14');
-    const h = desk();
-    h.say('شايفها. لما حزقيا بكى حد شافه؟');
-    h.say('الرب يروحه الأشعياء. ارجع. قل لحزقيا.', 5);
-    h.say('قد سمعت صلاهاتك.', 3.6);
-    h.say('قد رأيت دموعك.', 2.4);
-    h.wait(0.8); h.read('ها أنا ذا أشفيك.', 0.4); h.say('ها أنا ذا أشفيك.', 0.3);
-    eq('a long stretch of a verse over a few sentences («قد سمعت صلاتك … قد رأيت دموعك … ها أنا ذا أشفيك»): it goes up', h.labels().includes('2 Kings 20:5'), true);
+    const hezekiah = model => {
+      const h = desk({ model });
+      h.say('شايفها. لما حزقيا بكى حد شافه؟');
+      h.say('الرب يروحه الأشعياء. ارجع. قل لحزقيا.', 5);
+      h.say('قد سمعت صلاهاتك.', 3.6);
+      h.say('قد رأيت دموعك.', 2.4);
+      h.wait(0.8); h.read('ها أنا ذا أشفيك.', 0.4); h.say('ها أنا ذا أشفيك.', 0.3);
+      return h;
+    };
+    eq('a long stretch of a verse over a few sentences («قد سمعت صلاتك … قد رأيت دموعك … ها أنا ذا أشفيك»): it goes up', hezekiah().labels().includes('2 Kings 20:5'), true);
+    eq("… the same through Sameh's AI Speech Model, short sentences joined up: Isaiah 38:5 (the same words before «ها أنا ذا أشفيك») is a card, 2 Kings 20:5 goes up", (h => [h.cards.some(c => c.label === 'Isaiah 38:5'), h.labels().includes('Isaiah 38:5'), h.labels().includes('2 Kings 20:5')])(hezekiah("Sameh's AI Speech Model")), [true, false, true]);
     const n = desk();
     n.say('بلاي ده كل ده بلاي اللي هو.');
     n.say('أوكي.', 12);

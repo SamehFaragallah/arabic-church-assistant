@@ -54,8 +54,8 @@
       ],
       like: 'Like', langWord: 'Language', seg: ['Arabic + English', 'Arabic', 'English'], segNote: 'It starts in Arabic.',
       read: 'Take a moment to read this.', next: 'Continue',
-      nanoGet: '<b>This PC can listen by itself</b>, free and without internet, with the church model: Cohere Transcribe 2 Nano trained on Arabic church sermons and worship. It is downloading now (about 0.3 GB): the bar at the bottom right shows how far it has got. Google listens until it is ready.',
-      nanoHave: '<b>This PC listens by itself</b>, free and without internet, with the church model, trained on Arabic church sermons and worship.',
+      nanoGet: '<b>This computer can listen by itself</b>, free and without internet, with Sameh\'s AI Speech Model, trained on Arabic and English church sermons, Bible readings and worship. It is downloading now (about 0.3 GB): the bar at the bottom right shows how far it has got. Google listens until it is ready.',
+      nanoHave: '<b>This computer listens by itself</b>, free and without internet, with Sameh\'s AI Speech Model, trained on Arabic and English church sermons, Bible readings and worship.',
       searchTitle: 'Search from the top bar',
       searchSub: 'One search for song lyrics, the Bible and YouTube. It works while the app listens.',
       searchSteps: [
@@ -123,8 +123,8 @@
       ],
       like: 'مثل', langWord: 'اللغة', seg: ['العربية + الإنجليزية', 'العربية', 'الإنجليزية'], segNote: 'يبدأ بالعربية.',
       read: 'خذ دقيقة لقراءة هذا.', next: 'التالي',
-      nanoGet: '<b>يستطيع هذا الكمبيوتر الاستماع بنفسه</b>، مجانًا ودون إنترنت، بنموذج الكنيسة: نموذج Cohere Transcribe 2 Nano مدرَّبًا على العظات والترانيم في الكنائس العربية. يُنزَّل الآن (نحو ٠٫٣ جيجابايت)، ويوضح الشريط في أسفل اليمين مدى تقدّمه. وإلى أن يكتمل، يتولى Google الاستماع.',
-      nanoHave: '<b>يستمع هذا الكمبيوتر بنفسه</b>، مجانًا ودون إنترنت، بنموذج الكنيسة المدرَّب على العظات والترانيم في الكنائس العربية.',
+      nanoGet: '<b>يستطيع هذا الكمبيوتر الاستماع بنفسه</b>، مجانًا ودون إنترنت، بنموذج سامح للكلام بالذكاء الاصطناعي، المدرَّب على العظات وقراءات الكتاب المقدس والترانيم في الكنائس، بالعربية والإنجليزية. يُنزَّل الآن (نحو ٠٫٣ جيجابايت)، ويوضح الشريط في أسفل اليمين مدى تقدّمه. وإلى أن يكتمل، يتولى Google الاستماع.',
+      nanoHave: '<b>يستمع هذا الكمبيوتر بنفسه</b>، مجانًا ودون إنترنت، بنموذج سامح للكلام بالذكاء الاصطناعي، المدرَّب على العظات وقراءات الكتاب المقدس والترانيم في الكنائس، بالعربية والإنجليزية.',
       searchTitle: 'البحث من الشريط العلوي',
       searchSub: 'بحث واحد في كلمات الترانيم والكتاب المقدس ويوتيوب، ويعمل أثناء استماع البرنامج.',
       searchSteps: [

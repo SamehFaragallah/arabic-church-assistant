@@ -557,6 +557,26 @@
 
   // chapter/verse after the book name. opts.fuzzy: the book name was misheard, so the chapter word (or a book
   // word before the name, opts.cued) is required.
+  // A book's name misheard by up to two letters, in the plain shape of a reference: «برانين 13 عدد 8» for «عبرانيين 13 عدد
+  // 8» (12 Dec 2026, through Sameh's AI Speech Model: verse 8 of the chapter named a minute before, John 7, went up in its
+  // place). Only a name of five letters or more, right before «<chapter> عدد <verse>», and only when that verse exists
+  // (strict). A guess: a card to check, never on the screen by itself.
+  function nearBookAt(t, i, minIdx) {
+    const w = t[i];
+    if (i < minIdx || !w || !/^[ء-ي]{4,}$/.test(w) || lex(w) || FILLER.has(w) || NOT_BOOK.has(w) || CH_KW.has(w) || V_KW.has(w) ||
+        !/^\d{1,3}$/.test(t[i + 1] || '') || !V_KW.has(t[i + 2]) || !/^\d{1,3}$/.test(t[i + 3] || '')) return null;
+    if (!fuzzyBooks) buildFuzzyBooks();
+    const xs = [unAl(w), bareName(unAl(w))];        // («برانين»: its «ب» is part of the name, not «بـ»)
+    let best = null;
+    for (const fb of fuzzyBooks) {
+      if (fb.toks.length !== 1 || fb.heard || !fb.target.book) continue;
+      const y = unAl(fb.toks[0]);
+      if (y.length < 5) continue;
+      const d = Math.min(...xs.map(x => editDist(x, y)));
+      if (d <= 2 && (!best || d < best.d)) best = { book: fb.target.book, d };
+    }
+    return best ? { book: best.book, start: i, end: i + 1, cued: false, fuzzy: true, sure: true, probable: true, near: true } : null;
+  }
   function parseAfter(t, j, book, opts) {
     const single = SINGLE_CHAPTER.has(book);
     j = skip(t, j, FILLER, 2);
@@ -677,8 +697,14 @@
       else if (t[i - 1] === 'من') r.from = true;      // "هنقرأ من عدد ٣": a reading that starts there
       else if (RANGE_KW.has(t[i - 1]) && t[i - 1] !== 'ل') r.upTo = true;   // «هنقرأ لغاية عدد 18»: where the reading on the screen ends
       // «103 عدد 3» with no book named: only the Psalms have a chapter 103 (the word «مزمور» was missed)
-      const before = /^\d{2,3}$/.test(t[i - 1] || '') ? +t[i - 1] : 0;
+      const before = /^\d{1,3}$/.test(t[i - 1] || '') ? +t[i - 1] : 0;
       if (before > 66 && before <= 150) { r.psalm = before; r.start = i - 1; }
+      // «… 13 عدد 8» after a word that is no book's name (a name misheard): chapter 13 of the book being read, and only a
+      // card to check (12 Dec 2026: «برانين 13 عدد 8», Hebrews 13:8, put up verse 8 of the chapter named before, John 7:8).
+      // (A number with no word before it, «4 عدد 6» in a psalm, is left alone, as are the verse before in a reading,
+      // «عدد 15 عدد 16», and the end of a range.)
+      else if (before >= 1 && before <= 66 && /^[ء-ي]{3,}$/.test(t[i - 2] || '') && !V_KW.has(t[i - 2]) && !CH_KW.has(t[i - 2]) &&
+               !RANGE_KW.has(t[i - 2]) && !FILLER.has(t[i - 2])) { r.chapter = before; r.start = i - 1; r.unsure = true; }
       return r;
     }
     return null;
@@ -697,6 +723,7 @@
       if (i < consumed) continue;
       let m = matchBookAt(t, i, consumed);
       if (!m) m = fuzzyBookAt(t, i, consumed);
+      if (!m) m = nearBookAt(t, i, consumed);
       if (!m) {
         // a name the speech model wrote as two words, the second a scrap of one or two letters («غلط يا خمسة واحد» for
         // «غلاطية ٥: ١»: the model on an Intel laptop, 1 Dec 2026): read as one word, with the same rule as a misheard
@@ -743,6 +770,7 @@
       if (nb) Object.assign(ref, { book: nb.book, kind: 'reference', named: true });
       if (r.from) ref.from = true;
       if (r.upTo && !nb) ref.upTo = true;
+      if (r.unsure && !nb) ref.probable = true;
       // (a guess: a card to check, unless the Psalms are what is being read: see Detector._accept)
       if (r.psalm) Object.assign(ref, { book: 19, chapter: r.psalm, kind: 'reference', strict: true, psalmGuess: true, from: false });
       refs.push(ref);
@@ -1473,7 +1501,8 @@
   class Detector {
     constructor(bible, opts) {
       this.bible = bible;
-      this.opts = Object.assign({ dedupMs: 90000, contextMs: 240000, tailTokens: 10, quoteWindow: 22, partMs: 15000, phraseMs: 20000, quotes: true }, opts || {});
+      this.opts = Object.assign({ dedupMs: 90000, contextMs: 240000, tailTokens: 10, quoteWindow: 22, partMs: 15000, phraseMs: 20000, quotes: true,
+        shortRunMs: 0, shortRunWords: 8 }, opts || {});   // (shortRunMs: Detector.tuning, for the speech model in use)
       this.recent = new Map();  // what was found or shown lately: key -> time
       this.guessed = new Map(); // the same for guesses (cards to check)
       this.context = null;      // {book, chapter, time}
@@ -1482,10 +1511,19 @@
       this.quoteWords = [];
       this.enQuoteWords = [];
       this.part = { ar: null, en: null };   // the words that found a verse a moment ago: the next sentence may be the rest of it
+      this.shortRun = { ar: null, en: null };   // short sentences just said that found nothing: { n: their words, time } (_look)
       this.quoteIndex = null;      // Arabic
       this.enQuoteIndex = null;    // English (one or more translations)
       this.seq = 0;
       this.setPhrases(this.opts.phrases || DEFAULT_PHRASES);
+    }
+    // What depends on the speech model in use (its name, as the app shows it). Short sentences joined up for quotes (see
+    // _look): only for Sameh's AI Speech Model, which ends a sentence at every half-second pause. Measured on 18 of the
+    // HopeChurch laptop's recordings, 1-13 Dec 2026 (rules replayed on what each one heard): with it, that model's
+    // missed verses 11 -> 9 (Psalm 105:18, Proverbs 31:25) for 5 more wrong cards, none of them on the screen; Soniox
+    // missed nothing fewer (4 -> 4) and got 5 more wrong cards too, so not for Soniox. Not tried with Google.
+    static tuning(model) {
+      return { shortRunMs: /sameh's ai speech model|church model/i.test(model || '') ? 6000 : 0 };
     }
     setPhrases(list) { this.phrases = new Phrases(list, this.bible); }
     setQuoteIndex(qi) { this.quoteIndex = qi; }
@@ -1500,7 +1538,7 @@
       if (!quote) this.preached = this.context;
       this.guess = null;
     }
-    reset() { this.recent.clear(); this.guessed.clear(); this.context = null; this.preached = null; this.guess = null; this.tail = []; this.quoteWords = []; this.enQuoteWords = []; this.part = { ar: null, en: null }; this.phraseOn = null; }
+    reset() { this.recent.clear(); this.guessed.clear(); this.context = null; this.preached = null; this.guess = null; this.tail = []; this.quoteWords = []; this.enQuoteWords = []; this.part = { ar: null, en: null }; this.shortRun = { ar: null, en: null }; this.phraseOn = null; }
 
     _key(r) { return `${r.book}:${r.chapter}:${r.verse || 0}${r.verseEnd ? '-' + r.verseEnd : ''}`; }
 
@@ -1609,8 +1647,13 @@
       if (L.used) this.part[lang] = null;
       let words = L.words;
       const c = L.q ? this._take(L.q, now, L.grown) : null;
-      if (c) { if (c !== SEEN) { c.lang = lang; out.push(c); } else this.quotedSeen = true; this.part[lang] = { words, q: L.q, added: L.added, time: now }; words = []; }
+      if (c && L.carried) { if (c !== SEEN) { c.lang = lang; c.joined = true; out.push(c); } }     // (found in short pieces: see _look)
+      else if (c) { if (c !== SEEN) { c.lang = lang; out.push(c); } else this.quotedSeen = true; this.part[lang] = { words, q: L.q, added: L.added, time: now }; words = []; }
       else if (L.near) this.part[lang] = { words, q: L.near, added: L.added, time: now, near: true };
+      // (a short sentence that found nothing: its words count as new for the one said straight after it; see _look)
+      const run = this.shortRun[lang];
+      this.shortRun[lang] = !(this.opts.shortRunMs > 0) || c || L.hits.length || L.added > 4 ? null
+        : { n: (run && now - run.time <= this.opts.shortRunMs ? run.n : 0) + L.added, time: now };
       if (english) this.enQuoteWords = words; else this.quoteWords = words;
       return out;
     }
@@ -1629,11 +1672,21 @@
       }
       words = words.slice(-this.opts.quoteWindow);
       const newFrom = Math.max(0, words.length - added);
+      // A quote said in short pieces, a pause after every two or three words: Sameh's AI Speech Model ends a sentence at
+      // each half-second pause («اذوا بالقيد اتاذى …» «ازاء نفسي» «في الحديد» «دخلت نفسه», Psalm 105:18, 4 Dec 2026), and
+      // each piece alone brings too few new words for a card. So the short sentences said just before this one (four
+      // words or fewer each, each within 6 s of the next: a long sentence arrives only when it ends), which found nothing,
+      // count as new words too (up to 8). Only for that model (Detector.tuning).
+      const run = this.shortRun && this.shortRun[lang];
+      const carry = run && this.opts.shortRunMs > 0 && now - run.time <= this.opts.shortRunMs ? Math.min(run.n, this.opts.shortRunWords) : 0;
+      const findFrom = Math.max(0, newFrom - carry);
       // A verse said in pieces («لأنه هكذا أحب الله العالم» … «حتى بذل ابنه الوحيد»): the first piece found the verse, which
       // uses its words up, and the next piece alone is too short to find it. So the piece before is looked at together
       // with this sentence first: more of the same verse than before is the verse being said in full (grown).
       let q = null, grown = false;
-      const part = this.part[lang], used = !!(part && added >= 2);
+      // (a single word can finish a quote that was half heard: «… وتضحك على الزمان» then «الآتي», Proverbs 31:25, 5 Dec
+      //  2026, through Sameh's AI Speech Model; it must still be more of that same verse)
+      const part = this.part[lang], used = !!(part && (added >= 2 || (added === 1 && part.near)));
       if (used && now - part.time <= this.opts.partMs) {
         const joined = part.words.concat(words.slice(newFrom)).slice(-this.opts.quoteWindow);
         const j = this._find(joined, Math.max(0, joined.length - added - part.added), english, now);
@@ -1641,13 +1694,21 @@
           q = j; grown = true; words = joined; added = Math.min(joined.length, added + part.added);
         }
       }
-      if (!q) q = this._find(words, newFrom, english, now);
+      let carried = false;
+      if (!q) {
+        q = this._find(words, newFrom, english, now);
+        // Found only with the short sentences before it counted as new: a card to check, never on the screen by itself,
+        // and its words are not used up, so the next piece can still find the whole verse (and put it up as before):
+        // «قد سمعت صلاتك» «قد رأيت دموعك» fits Isaiah 38:5 as well as 2 Kings 20:5, until «ها أنا ذا أشفيك». Not while other
+        // verses are listed with the same words.
+        if (!q && carry) { const c2 = this._find(words, findFrom, english, now); if (c2 && !(c2.alsoIn && c2.alsoIn.length)) { q = c2; carried = true; } }
+      }
       // No verse, but three words or more of one in their order (a quote half heard, or said in two breaths: 2 Dec, «لأني
       // أنا ذا صانع أمر جديدًا.» … «الآن …», Isaiah 43:19): kept like a piece that found a verse, for the next sentence to
       // make up (it must then be the same verse, with more of its words, enough by the usual rules).
       // (also when the piece before was not made up by this sentence: this may be the first piece of another verse)
-      const near = !q ? this._near(words, newFrom, english, now) : null;
-      return { q, grown, words, added, hits, used, cont, near };
+      const near = !q ? this._near(words, findFrom, english, now) : null;
+      return { q, grown, words, added, hits, used, cont, near, carried };
     }
     // Words still being said: the verse they quote, if any -> { q, grown, lang }. Nothing is changed (the sentence is
     // looked at afresh when it is finished); take() makes the card when the screen rules want it now.
@@ -1655,7 +1716,7 @@
       const english = isEnglish(text), index = english ? this.enQuoteIndex : this.quoteIndex;
       if (!this.opts.quotes || !index || !index.ready) return null;
       const L = this._look(text, english, now || Date.now());
-      return L.q ? { q: L.q, grown: L.grown, lang: english ? 'en' : 'ar' } : null;
+      return L.q && !L.carried ? { q: L.q, grown: L.grown, lang: english ? 'en' : 'ar' } : null;   // (one found in short pieces: its card when the sentence ends)
     }
     take(found, now) {
       const key = `${found.q.book}:${found.q.chapter}:${found.q.verse}`, before = { key, recent: this.recent.get(key), guess: this.guess };
@@ -2770,9 +2831,10 @@
     // offline model, so off for them.
     // (AI model test copies, 11 Dec 2026: the same for the church models, on the 60 held-back song videos as each one
     // hears them: the round-three model 230 -> 273 of 490 changes on time, wrong moves 278 -> 153; the adapter 228 -> 265,
-    // 273 -> 147. Measured with words as a graphics card gives them, about 0.9 s after they are sung.)
+    // 273 -> 147. Measured with words as a graphics card gives them, about 0.9 s after they are sung. Since 3.4.30 the
+    // model on the computer is Sameh's AI Speech Model, trained the same way further: the same rules.)
     static tuning(model) {
-      const m = model || '', on = /soniox|church model/i.test(m);
+      const m = model || '', on = /soniox|church model|sameh's ai speech model/i.test(m);
       return Object.assign(/google/i.test(m) ? { lat: 0.6, maxQuiet: 1 } : { lat: 0.95, maxQuiet: 0 }, { wordsLed: on, wlLine: on, wlKnown: on });
     }
     reset() {
@@ -3725,6 +3787,7 @@
           : c.source === 'reference' && !s.autoShow ? 'References is off (the Automatic menu)' : null)
         : c.source === 'quote' && (s.cardOnly || []).includes(`${c.book}:${c.chapter}:${c.verse}`) ? 'it is set to Card only'
         : c.source === 'quote' && !strong ? (c.alsoIn && c.alsoIn.length ? 'other verses have the same words' : 'not enough of its words were heard clearly')
+        : c.source === 'quote' && c.joined ? 'it was heard in short pieces'
         : this.hold ? 'Hold is on'
         : this.screenType === 'video' ? 'a video is on the screen'
         : this._pictureUp() ? 'a picture is on the screen'

@@ -211,6 +211,17 @@ eq('«حاجة 1:1» and «حجة 1:1» are not Haggai', [detect('طب خلين�
   eq('… with the Psalms being read, for certain', d.processFinal('103 عدد 5', 50000).map(x => [x.labelEn, !!x.probable]), [['Psalms 103:5', false]]);
   eq('… a number a book could have is left alone', d.processFinal('4 عدد 6', 60000).map(x => x.labelEn), ['Psalms 103:6']);
 }
+// «برانين 13 عدد 8» for «عبرانيين 13 عدد 8» (12 Dec 2026, through Sameh's AI Speech Model): verse 8 of the chapter named
+// before, John 7:8, went up in its place
+{
+  const d = new VE.Detector(bible, { quotes: false });
+  d.processFinal('وتقول في اصحاح سبعه من انجيل يوحنا', 1000);
+  eq('a book misheard by two letters, in the shape of a reference: that verse, as a card to check',
+    d.processFinal('موجوده في برانين 13 عدد 8', 30000).map(x => [x.labelEn, !!x.probable]), [['Hebrews 13:8', true]]);
+  eq('… a name no book is near: that chapter of the book being read, as a card to check (not verse 28 of John 7)',
+    d.processFinal('موجوده في رومانين 8 عدد 28', 60000).map(x => [x.labelEn, !!x.probable]), [['John 8:28', true]]);
+  eq('… the verse before in a reading is no chapter (and a guess does not change the chapter being read)', d.processFinal('عدد 15 عدد 16', 90000).map(x => x.labelEn), ['John 7:15', 'John 7:16']);
+}
 // «جون» is John said the English way: believed with chapter and verse together; "from verse 3" is a reading from there
 eq('جون with chapter and verse', detect('جون 3:14-17'), ['John 3:14-17|reference']);
 eq('"Jean 3:15 to 20", as Soniox wrote "John"', detect("We're going to start off by reading Jean 3:15 to 20."), ['John 3:15-20|reference']);

@@ -35,7 +35,7 @@ engine/python/
 engine/python.tmp/
 engine/.venv/
 engine/models/
-engine/crispasr/
+engine/SamehASR/
 node_modules/
 __pycache__/
 *.pyc

@@ -1,5 +1,5 @@
-// Runs the speech engine (engine\engine.py: Cohere Transcribe 2 on this PC, Google through a hidden Chrome, or a cloud
-// service) and keeps it running.
+// Runs the speech engine (engine\engine.py: Sameh's AI Speech Model on this computer, Google through a hidden Chrome, or a
+// cloud service) and keeps it running.
 // The engine reads JSON commands on stdin and writes JSON events on stdout (see engine.py).
 'use strict';
 const { spawn } = require('child_process');
@@ -42,7 +42,6 @@ class Speech extends EventEmitter {
     super();
     this.dir = path.join(root, 'engine');
     this.child = null;
-    this.gpuRestartAt = 0;          // when the engine last started afresh because the graphics card failed
     this.state = 'stopped';         // stopped | starting | loading | ready | listening | error | no-model | not-installed
     this.message = '';
     this.info = {};                 // device, where, gpu, model
@@ -103,12 +102,13 @@ class Speech extends EventEmitter {
     let child;
     try {
       // (-s and PYTHONNOUSERSITE: only the packages Setup installed, never ones from a Python the user has of their own)
-      child = spawn(this.python, ['-u', '-s', 'engine.py', '--managed', '--device', this.config.device || 'auto', '--language', this.config.language || 'auto',
-        '--provider', this.config.provider || 'local', '--local-model', this.config.localModel === 'nano' ? 'nano' : 't2'], {
+      // (--model: the model's folder, from church-model.json's name; a Mac keeps it in Application Support)
+      child = spawn(this.python, ['-u', '-s', 'engine.py', '--managed', '--language', this.config.language || 'auto',
+        '--provider', this.config.provider || 'local'].concat(this.config.modelDir ? ['--model', this.config.modelDir] : []), {
         cwd: this.dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
         // (PYTHONDONTWRITEBYTECODE on a Mac: nothing may be written inside the app; its Python files come compiled)
         env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1', PYTHONNOUSERSITE: '1', HF_HUB_OFFLINE: '1',
-          VF_STT_KEY: this.cloudKey || '', VF_CHROME: this.chrome || '', VF_GPU_RESTART_AT: String(Math.round(this.gpuRestartAt / 1000)) },
+          VF_STT_KEY: this.cloudKey || '', VF_CHROME: this.chrome || '' },
           isWin ? {} : { PYTHONDONTWRITEBYTECODE: '1' }),
       });
     } catch (e) { this.setState('error', 'Could not start the speech engine: ' + e.message); return; }
@@ -141,11 +141,10 @@ class Speech extends EventEmitter {
       this.addLog(`(speech engine exited, code ${code})`);
       this.hb = {};
       if (this.stopping) { this.setState('stopped', 'Stopped'); return; }
-      // It stopped itself on purpose, to be started afresh: the graphics card failed (42), or the model sat on one
-      // sentence for ever (43). Neither counts as a crash.
-      if (code === 42 || code === 43) {
-        if (code === 42) this.gpuRestartAt = Date.now();
-        this.setState('error', code === 42 ? 'The graphics card had a problem. Restarting the speech engine…' : 'The speech model was stuck. Restarting the speech engine…');
+      // It stopped itself on purpose, to be started afresh: the model sat on one sentence for ever (43). That is not a
+      // crash.
+      if (code === 43) {
+        this.setState('error', 'The speech model was stuck. Restarting the speech engine…');
         clearTimeout(this.restartTimer);
         this.restartTimer = setTimeout(() => this.start(), 800);
         return;
@@ -161,6 +160,7 @@ class Speech extends EventEmitter {
     });
     // tell it what we want
     this.send(Object.assign({ cmd: 'config' }, this.config));
+    if (this.phrases && (this.phrases.songs.length || this.phrases.verses.length)) this.send(Object.assign({ cmd: 'phrases' }, this.phrases));
     this.send(Object.assign({ cmd: 'input' }, this.input));
     this.send({ cmd: 'listen', on: this.listening });
   }
@@ -289,6 +289,13 @@ class Speech extends EventEmitter {
     });
   }
   refreshDevices() { this.send({ cmd: 'devices' }); }
+  // the lines likely to be said now, for the model on this computer to listen out for (server.js phraseList): sent now,
+  // and again whenever the engine starts. { songs, verses }: the engine uses the songs' lines only while singing is heard
+  setPhrases(p) {
+    const list = x => (Array.isArray(x) ? x : []);
+    this.phrases = { songs: list(p && p.songs), verses: list(p && p.verses) };
+    this.send(Object.assign({ cmd: 'phrases' }, this.phrases));
+  }
 }
 
 module.exports = { Speech, killTree, enginePython };

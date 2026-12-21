@@ -1,6 +1,8 @@
 #!/bin/bash
-# Builds the Mac download: "Arabic Church Assistant.app" with the small speech engine (Google through Chrome, and the
-# paid services), the Bibles and the fonts, zipped into dist/. Run it on a Mac, in Terminal, from the app's folder:
+# Builds the Mac download: "Arabic Church Assistant.app" with the speech engine (Sameh's AI Speech Model on the Mac, run
+# by SamehASR, since 3.4.30; Google through Chrome; the paid services), the Bibles and the fonts, zipped into dist/. The
+# model's file itself (0.3 GB) is downloaded by the app into Application Support where the Mac can run it. Run it on a Mac,
+# in Terminal, from the app's folder:
 #
 #   bash macos/build.sh arm64     Macs with an Apple chip (M1 and newer), macOS 14 or newer
 #   bash macos/build.sh x64       Macs with an Intel processor, macOS 13.4 or newer (on an Apple-chip Mac: needs Rosetta)
@@ -22,6 +24,11 @@ SIGN="${MAC_SIGN_ID:--}"
 # The newest packages made for each kind of Mac. (onnxruntime, for the voice detector, stopped making them for Intel
 # Macs after 1.23, and only for Python 3.13 and older. Its Intel library is built for macOS 13.4, so that is the oldest
 # macOS the Intel app opens on.)
+# SamehASR, which runs Sameh's AI Speech Model (Rust, MIT licence, github.com/SamehFaragallah/SamehASR), is built here for
+# this kind of Mac from its source, which needs Rust (https://rustup.rs). SAMEHASR_SRC: a copy of its source on this Mac
+# (else it is downloaded from GitHub at SAMEHASR_REF); SAMEHASR_BIN: a SamehASR already built for this kind of Mac.
+SAMEHASR_REPO=https://github.com/SamehFaragallah/SamehASR.git
+SAMEHASR_REF="${SAMEHASR_REF:-main}"
 if [ "$ARCH" = arm64 ]; then
   LABEL=AppleSilicon; MIN_MACOS=14.0; PLATFORM=macosx_14_0_arm64; PV=3.14
   PY_FILE=cpython-3.14.10+20261110-aarch64-apple-darwin-install_only_stripped.tar.gz
@@ -84,7 +91,7 @@ mkdir -p "$R/engine" "$R/data"
 cp "$SRC/package.json" "$SRC/server.js" "$SRC/speech.js" "$SRC/reports.js" "$SRC/updater.js" "$SRC/tunnel.js" "$SRC/translate.js" "$SRC/bible-keys.json" "$R/"
 cp -R "$SRC/electron" "$SRC/public" "$R/"
 rm -f "$R/electron/shortcut.ps1" "$R/electron/icon.ico" "$R/electron/launcher.cs"
-for f in asr.py audio_io.py engine.py live.py google.html silero_vad.onnx lyrics_import.py music.py; do cp "$SRC/engine/$f" "$R/engine/"; done
+for f in asr.py audio_io.py engine.py live.py google.html silero_vad.onnx sound_kind.py sound_kind.onnx lyrics_import.py music.py samehasr.py get_model.py church-model.json; do cp "$SRC/engine/$f" "$R/engine/"; done
 # the Bibles, the video database and the YouTube channels every one gets, and Tasbe7na's song database (songs.db, with
 # their permission: its songs are made ready on each Mac the first time the app starts)
 for f in ar_svd.json ar_vandyke.json en_asv.json en_bsb.json en_kjv.json en_web.json songs.json songs-given.json songs.db apibible-bibles.json README.txt; do
@@ -92,7 +99,28 @@ for f in ar_svd.json ar_vandyke.json en_asv.json en_bsb.json en_kjv.json en_web.
 done
 cp -R "$SRC/data/fonts" "$R/data/"
 
-# ---- the speech engine's Python (python-build-standalone) and the packages for Google and the paid services
+# ---- SamehASR, which runs Sameh's AI Speech Model: one program, no libraries (signed with the app below, like every
+# program in it). It runs the model on the Mac's graphics (Metal), else on the processor.
+echo "-- SamehASR"
+mkdir -p "$R/engine/SamehASR"
+if [ -n "${SAMEHASR_BIN:-}" ]; then
+  cp "$SAMEHASR_BIN" "$R/engine/SamehASR/SamehASR"
+  [ -f "$(dirname "$SAMEHASR_BIN")/LICENSE" ] && cp "$(dirname "$SAMEHASR_BIN")/LICENSE" "$R/engine/SamehASR/"
+else
+  command -v cargo >/dev/null 2>&1 || export PATH="$HOME/.cargo/bin:$PATH"
+  command -v cargo >/dev/null 2>&1 || { echo "SamehASR is built from its source, which needs Rust. Install it with:"; echo "  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y"; echo "then run this again."; exit 1; }
+  SSRC="${SAMEHASR_SRC:-$WORK/samehasr-src}"
+  [ -n "${SAMEHASR_SRC:-}" ] || git clone --quiet --depth 1 --branch "$SAMEHASR_REF" "$SAMEHASR_REPO" "$SSRC"
+  if [ "$ARCH" = arm64 ]; then TARGET=aarch64-apple-darwin; else TARGET=x86_64-apple-darwin; fi
+  rustup target add "$TARGET" >/dev/null
+  (cd "$SSRC" && MACOSX_DEPLOYMENT_TARGET="$MIN_MACOS" cargo build --release --quiet --target "$TARGET")
+  cp "$SSRC/target/$TARGET/release/SamehASR" "$R/engine/SamehASR/SamehASR"
+  cp "$SSRC/LICENSE" "$R/engine/SamehASR/"
+fi
+chmod 755 "$R/engine/SamehASR/SamehASR"
+"$R/engine/SamehASR/SamehASR" --version >/dev/null 2>&1 && echo "   it starts on this Mac" || echo "   (it did not start on this Mac: an Intel build on an Apple chip needs Rosetta)"
+
+# ---- the speech engine's Python (python-build-standalone) and the packages for Google, the paid services and the model
 echo "-- Python $PV and its packages"
 curl -fsSL --retry 3 -o "$WORK/python.tar.gz" "$PBS/$PY_FILE"
 echo "$PY_SHA  $WORK/python.tar.gz" | shasum -a 256 -c - >/dev/null
@@ -109,7 +137,7 @@ rm -rf "$SITE"/pip "$SITE"/pip-*.dist-info "$SITE/bin" "$PYH/include" "$PYH/shar
   "$PYH"/lib/thread* "$PYH"/lib/tdbc* "$PYH/lib/python$PV/"{idlelib,tkinter,turtledemo,ensurepip,test} \
   "$PYH/lib/python$PV/"config-* "$PYH/lib/python$PV/lib-dynload/"_tkinter*
 find "$PYH" -name '__pycache__' -type d -prune -exec rm -rf {} +
-echo "light (cloud speech only)" > "$PYH/ready.txt"
+echo "light (with Sameh's AI Speech Model: SamehASR)" > "$PYH/ready.txt"
 mv "$PYH" "$R/engine/python"
 PYTHONDONTWRITEBYTECODE=1 "$R/engine/python/bin/python3" -c "import numpy, onnxruntime, av, sounddevice, soundcard, websockets; print('   numpy', numpy.__version__, '· onnxruntime', onnxruntime.__version__, '· av', av.__version__)"
 # Compiled here once, so the app never writes inside itself (the Mac would then see it as changed): "unchecked-hash"

@@ -243,9 +243,10 @@ def t_silent():
 def t_service():
     """A paid service that refuses (no key / key refused / out of credit): the model on this PC takes over, if it is installed."""
     os.environ["VF_STT_KEY"] = ""
-    real_find, real_T = engine.find_model, engine.Transcriber
-    engine.find_model = lambda m=None, which="t2": "fake-model-folder"
-    engine.Transcriber = lambda path, device=None, log=None: FakeModel()
+    import samehasr                 # (the model on this PC: Sameh's AI Speech Model, which samehasr.py runs; a stand-in here)
+    real_find, real_T, real_usable = engine.find_model, samehasr.SamehTranscriber, samehasr.usable
+    engine.find_model = lambda m=None: "fake-model-folder"
+    samehasr.SamehTranscriber, samehasr.usable = (lambda gguf, device="auto", threads=None, log=None: FakeModel()), (lambda: True)
     try:
         for provider in ("soniox",):
             e, events = new_engine(provider)
@@ -273,7 +274,7 @@ def t_service():
 
             def feed(self, frame, prob, now):
                 pass
-        engine.find_model = lambda m=None, which="t2": None
+        engine.find_model = lambda m=None: None
         live.find_chrome, live.LIVE["google"] = (lambda: "chrome.exe"), FakeGoogle
         try:
             for provider in ("soniox",):
@@ -295,22 +296,25 @@ def t_service():
         finally:
             live.find_chrome, live.LIVE["google"] = real_fc, real_g
     finally:
-        engine.find_model, engine.Transcriber = real_find, real_T
+        engine.find_model, samehasr.SamehTranscriber, samehasr.usable = real_find, real_T, real_usable
 
 
 def t_retry():
-    """A model that fails to load is tried again (30 s, 2 min, 5 min)."""
-    real_find, real_T, real_gpu, real_timer = engine.find_model, engine.Transcriber, engine.gpu_there, threading.Timer
-    engine.find_model = lambda m=None, which="t2": "fake-model-folder"
-    engine.gpu_there = lambda: False
-    tries = {"n": 0}
+    """A model that fails to load is tried again (30 s, 2 min, 5 min); a load that fails on the graphics card is tried on
+    the processor at once, which it keeps to from then on."""
+    import samehasr
+    real_find, real_T, real_usable, real_timer = engine.find_model, samehasr.SamehTranscriber, samehasr.usable, threading.Timer
+    engine.find_model = lambda m=None: "fake-model-folder"
+    samehasr.usable = lambda: True
+    tries = {"n": 0, "devices": []}
 
-    def flaky(path, device=None, log=None):
+    def flaky(gguf, device="auto", threads=None, log=None):
         tries["n"] += 1
-        if tries["n"] <= 2:
+        tries["devices"].append(device)
+        if tries["n"] <= 3:
             raise RuntimeError("the disk was busy")
         return FakeModel()
-    engine.Transcriber = flaky
+    samehasr.SamehTranscriber = flaky
     waits = []
 
     class FastTimer(real_timer):
@@ -325,8 +329,10 @@ def t_retry():
         check("a failed load is tried again after 30 s and then 2 minutes, and then it works", waits == [30, 120] and isinstance(e.asr, FakeModel) and e.state == "ready",
               f"waits={waits} state={e.state}")
         check("… and the count starts again after a success", e.load_tries == 0)
+        check("the first try on the graphics card, then on the processor at once, and on it from then on",
+              tries["devices"] == ["auto", "cpu", "cpu", "cpu"], str(tries["devices"]))
     finally:
-        engine.find_model, engine.Transcriber, engine.gpu_there, threading.Timer = real_find, real_T, real_gpu, real_timer
+        engine.find_model, samehasr.SamehTranscriber, samehasr.usable, threading.Timer = real_find, real_T, real_usable, real_timer
 
 
 def t_record():
@@ -423,10 +429,12 @@ def t_pick():
     """Asked for Arabic and for English, the model gives two answers: the one that was said is kept (17 Nov 2026)."""
     import asr
 
+    # (asked for no language, the stand-in answers in the language spoken, Arabic here, as the model does: since 3.4.30
+    #  the only model, Sameh's AI Speech Model, is always asked that way first with an interpreter or on 4 s or more)
     def kept(ar, en, seconds, both=False):
         m = asr.Transcriber.__new__(asr.Transcriber)
-        m.device, m.speed = "cuda", 0.0
-        m._decode = lambda audio, lang, beams=1: ar if lang == "ar" else en
+        m.speed = 0.0
+        m._decode = lambda audio, lang, beams=1: ar if lang in ("ar", None) else en
         return m.transcribe(np.zeros(int(seconds * audio_io.RATE), dtype=np.float32), "auto", True, both)[0]
 
     verse, mess = "في البدء خلق الله السماوات والأرض", "\"For the Bid's, خلق Allah السماوات والأرض\""
@@ -458,7 +466,7 @@ def t_nano():
 
     def run(answers, seconds, mode="auto"):
         m = asr.Transcriber.__new__(asr.Transcriber)
-        m.device, m.speed, m.v2 = "cuda", 0.0, True
+        m.speed = 0.0
         asked = []
 
         def dec(audio, lang, beams=1):

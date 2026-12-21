@@ -1,8 +1,8 @@
 {
-  "about": "The church model (since 3.4.26): Cohere Transcribe 2 Nano trained on Arabic church services and worship (round four, 11 Dec 2026), in 4 bits, with CrispASR to run it. engine\\setup.ps1 -Nano downloads the zip into engine\\ (models\\church-model-4\\ and crispasr\\); server.js checks it can be reached.",
-  "name": "church-model-4",
+  "about": "Sameh's AI Speech Model (since 3.4.30): Cohere Transcribe 2 Nano trained further on Arabic and English church speech whose words people typed or the slides give (v3, 21 Dec 2026), in 4 bits, with SamehASR to run it. Windows: engine\\setup.ps1 -Nano downloads the zip into engine\\ (models\\sameh-speech-model-v3\\ and SamehASR\\); a Mac: engine/get_model.py takes only the model into Application Support (the Mac app carries its own SamehASR). server.js checks it can be reached. (3.4.26 to 3.4.29: church-model-4.zip, a file of the 3.4.26 release, which stays there for those versions.)",
+  "name": "sameh-speech-model-v3",
   "file": "model-q4_k.gguf",
-  "url": "https://github.com/SamehFaragallah/arabic-church-assistant/releases/download/v3.4.26/church-model-4.zip",
-  "size": 293413654,
-  "sha256": "d764ec6b9be4076f8f4fdaa80d08cbc9a3568259652d21123fde108c6d6df929"
+  "url": "https://github.com/SamehFaragallah/arabic-church-assistant/releases/download/v3.4.30/sameh-speech-model-v3.zip",
+  "size": 271122690,
+  "sha256": "7f88cbba61386b81179cd883a1ee88928c828dd99aed1977a777d344150b4474"
 }

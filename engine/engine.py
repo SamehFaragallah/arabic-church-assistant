@@ -1,9 +1,10 @@
 """
 Arabic Church Assistant speech engine.
 
-Turns live speech into text, for as long as the service lasts. By default on this computer with Cohere Transcribe
-Arabic (Arabic, Egyptian and other dialects, and English, also mixed in one sentence; no internet). Instead it can
-use Google's speech recognition through a hidden Chrome (free, online) or Soniox (paid, online; both in live.py).
+Turns live speech into text, for as long as the service lasts: on this computer with Sameh's AI Speech Model (Arabic,
+Egyptian and other dialects, and English, also mixed in one sentence; no internet; asr.py, and samehasr.py, which runs it
+with SamehASR), or with Google's speech recognition through a hidden Chrome (free, online) or Soniox (paid, online; both
+in live.py).
 
 The app starts it and talks to it:
   stdin  : one JSON command per line   {"cmd": "listen", "on": true}
@@ -35,12 +36,17 @@ warnings.filterwarnings("ignore")
 import numpy as np  # noqa: E402
 
 import audio_io  # noqa: E402
-from asr import CHURCH_FILE, Segmenter, Transcriber, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
+from asr import CHURCH_FILE, MODEL_LABEL, Segmenter, VoiceDetector, find_model, latin_share, two_languages  # noqa: E402
 from music import MusicMeter  # noqa: E402
+try:   # what is being heard (quiet, speech, singing, music): sound_kind.py; the engine runs without it
+    from sound_kind import SoundKind  # noqa: E402
+except Exception:  # noqa: BLE001
+    SoundKind = None
 
 VERSION = "3.4.29"
 START = time.time()
 LIVE_NAMES = ("google", "soniox")   # services sent the sound as it is heard (live.py); anything else is the model on this PC
+SONG_HOLD = 10.0     # seconds after singing was last heard that the songs' lines are still listened for
 
 
 # --------------------------------------------------------------------------------------------- talking to the app
@@ -75,24 +81,20 @@ def log(*parts):
         pass
 
 
-def gpu_there():
-    """An NVIDIA or Intel Arc graphics card the model could run on (asr.gpu_device)."""
-    try:
-        import torch
-        from asr import gpu_device
-        return gpu_device(torch) is not None
-    except Exception:
-        return False
-
-
 # --------------------------------------------------------------------------------------------- the engine
 class Engine:
     def __init__(self, out, args):
         self._out = out
         self.recorder = None
         self.args = args
-        self.cfg = {"language": "auto", "pause": 0.5, "maxLen": 15.0, "sensitivity": 0.5, "device": args.device or "auto",
-                    "provider": args.provider or "local", "keyterms": [], "record": "", "autoGain": True}
+        self.cfg = {"language": "auto", "pause": 0.5, "maxLen": 15.0, "sensitivity": 0.5,
+                    "provider": args.provider or "local", "keyterms": [], "record": "", "autoGain": True,
+                    "boost": None}                  # how strongly the lines on the screen are preferred (None: samehasr's default)
+        self.phrase_verses = []             # the lines on the screen, for the model on this PC to listen out for: the verses
+        self.phrase_songs = []              # on the screen and the next ones, always; the songs' lines while singing is
+        self.phrases = []                   # heard (use_phrases)
+        self.songs_on = False
+        self.force_cpu = False              # the graphics card failed: the model runs on the processor from then on
         self.gain = audio_io.AutoGain()     # evens out a quiet microphone (not a test recording played in)
         self.listening = False
         self.frames = queue.Queue(maxsize=2000)
@@ -120,6 +122,27 @@ class Engine:
         self.speech_p = 0.0
         self.last_level_emit = 0.0
         self.music = MusicMeter()          # is a band playing (for a song's slides when no words are heard)
+        self.music_on = False              # (and, without the sound kind, when the songs' lines are listened for)
+        # the sound's own clock: seconds of sound taken in (a test recording read at full speed runs far ahead of the wall
+        # clock; live, the two agree)
+        self.audio_t = 0.0
+        self.music_at = -1e9               # (the music meter looks every half second of sound)
+        self.music_off_at = -1e9           # when the music last stopped (the songs' lines for SONG_HOLD after)
+        # what is heard, twice a second (sound_kind.onnx beside this file; from the AI model test copy, since 3.4.30):
+        # singing over a band, which the voice detector mostly takes for no voice, counts as voice, so the songs reach
+        # the model on this computer, and a band playing alone does not (21 Dec 2026, against letting every sound over the
+        # music through: our church's singing 45.9 -> 19.9 % word errors, song videos 70.9 -> 24.6 %, a band before the
+        # singing 200 -> 30 %)
+        self.kind = None
+        self.sing_p = 0.0
+        self.sing_at = -1e9
+        self.kind_now = "quiet"
+        kp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound_kind.onnx")
+        if SoundKind is not None and os.path.isfile(kp):
+            try:
+                self.kind = SoundKind(kp)
+            except Exception as e:  # noqa: BLE001
+                log(f"Sound kind: {e}")
         self.last_music_emit = 0.0
         self.last_hb = 0.0
         self.behind_warned = False
@@ -149,7 +172,7 @@ class Engine:
         ev = {"ev": "status", "state": self.state, "message": self.message, "listening": self.listening}
         asr = self.asr
         if asr:
-            model = getattr(asr, "label", "") or (asr.p.label if hasattr(asr, "p") else "Cohere Transcribe 2")
+            model = getattr(asr, "label", "") or (asr.p.label if hasattr(asr, "p") else MODEL_LABEL)
             ev.update(device=asr.device, where=asr.describe, gpu=asr.gpu_name, model=model)
             if getattr(asr, "test_s", None) is not None:
                 ev.update(test=asr.test_s)      # (3 seconds of sound, timed when the model was loaded)
@@ -160,63 +183,61 @@ class Engine:
     def load_model(self):
         if self.cfg["provider"] in LIVE_NAMES:
             return self.load_live()
-        path = find_model(self.args.model, which=getattr(self.args, "local_model", None) or "t2")
+        path = find_model(self.args.model)
         if not path:
-            self.status("no-model", "The speech model isn't on this PC yet. Settings → Listening → On this PC "
-                                    "downloads it (or copy the engine\\models folder from another PC).")
+            self.status("no-model", f"{MODEL_LABEL} isn't on this computer yet. Settings → Speech recognition → On this "
+                                    "computer downloads it.")
             return
-        church = (getattr(self.args, "local_model", None) or "t2") == "nano"
         try:
-            if church:
-                # the church model: CrispASR on the processor (crisp.py), whatever graphics card there is; no PyTorch
-                from crisp import CrispTranscriber, usable
-                if not usable():
-                    raise RuntimeError("the church model needs a processor with AVX2 instructions (most PCs since 2013) and "
-                                       "engine\\crispasr\\crispasr.exe (Settings → Listening downloads it again)")
-                self.status("loading", "Loading the church model… (a few seconds)")
-                self.asr = CrispTranscriber(os.path.join(path, CHURCH_FILE), log=log)
-                self.seg.configure(partial_every=1.0)          # (the words still being said: every second)
-                self.load_tries = 0
-                self.status("listening" if self.listening else "ready", f"Ready — {self.asr.label} running on the {self.asr.describe}.")
-                return
-            self.status("loading", "Loading the speech model… (about 10–30 seconds)")
-            self.asr = Transcriber(path, device=self.cfg["device"], log=log)
-            # (the words still being said are looked at again: often on a fast card, less often on Intel graphics)
-            self.seg.configure(partial_every={"cuda": 0.7, "xpu": 1.0}.get(self.asr.device, 1.5))
+            # Sameh's AI Speech Model with SamehASR (samehasr.py): on the graphics card when there is one, else the processor
+            from samehasr import SamehTranscriber, usable
+            if not usable():
+                raise RuntimeError("SamehASR, which runs the model, is not beside the engine (downloading the model again "
+                                   "puts it back)")
+            self.status("loading", f"Loading {MODEL_LABEL}… (a few seconds)")
+            try:
+                self.asr = SamehTranscriber(os.path.join(path, CHURCH_FILE), device="cpu" if self.force_cpu else "auto", log=log)
+            except Exception as e:
+                if self.force_cpu:
+                    raise
+                # (the graphics card could not be used: the processor, from now on)
+                log(traceback.format_exc())
+                log(f"The graphics card could not be used ({e}); loading the model on the processor.")
+                self.force_cpu = True
+                self.asr = SamehTranscriber(os.path.join(path, CHURCH_FILE), device="cpu", log=log)
+            self.apply_decoding()
+            self.seg.configure(partial_every=1.0)          # (the words still being said: every second)
             self.load_tries = 0
-            self.status("listening" if self.listening else "ready",
-                        f"Ready — {getattr(self.asr, 'label', 'speech model')} running on the {self.asr.describe}.")
+            self.status("listening" if self.listening else "ready", f"Ready — {self.asr.label} running on the {self.asr.describe}.")
         except Exception as e:
             log(traceback.format_exc())
-            if not church and self.cfg["device"] != "cpu" and gpu_there():
-                self.fresh_start(f"The graphics card could not be used ({e}).")      # (once; it does not come back)
-                log("Trying again on the processor (CPU)…")
-                try:
-                    self.cfg["device"] = "cpu"
-                    self.asr = Transcriber(path, device="cpu", log=log)
-                    self.load_tries = 0
-                    self.status("listening" if self.listening else "ready",
-                                f"The graphics card could not be used ({e}). Running on the processor instead (slower).")
-                    return
-                except Exception as e2:
-                    e = e2
             self.status("error", f"Could not load the speech model: {e}")
             self.retry_load()
 
-    def fresh_start(self, why):
-        """The graphics card failed. A clean start of the engine often cures that, so the engine stops here and the app
-        starts it again, once: if the card fails again within ten minutes of that, the processor does the work instead."""
-        try:
-            last = float(os.environ.get("VF_GPU_RESTART_AT") or 0)
-        except ValueError:
-            last = 0.0
-        if not self.args.managed or time.time() - last < 600:
+    def use_phrases(self):
+        """The lines the model listens out for now: the verses' always, the songs' while singing is heard (and for
+        SONG_HOLD seconds after)."""
+        self.phrases = (self.phrase_verses + (self.phrase_songs if self.songs_on else []))[:400]
+        self.apply_decoding()
+
+    def apply_decoding(self):
+        """The lines on the screen and how strongly they are preferred (Settings), for the model on this PC."""
+        fn = getattr(self.asr, "set_decoding", None)
+        if fn:
+            try:
+                fn(1, self.phrases, self.cfg.get("boost"))
+            except Exception as e:
+                log(f"The lines on the screen: {e}")
+
+    def singing_now(self, on):
+        """Singing started or stopped being heard (with SONG_HOLD after): the songs' lines are listened for, or set aside."""
+        if on == self.songs_on:
             return
-        self.out({"ev": "warn", "message": f"{why} Restarting the speech engine to try the graphics card once more…"})
-        log(why, "Stopping, for the app to start the engine afresh.")
-        self.close_recorder()
-        time.sleep(0.3)
-        os._exit(42)
+        self.songs_on = on
+        if self.phrase_songs:
+            log("Singing heard: the song's lines are listened for too." if on else
+                f"No singing for {SONG_HOLD:g} s: the song's lines are set aside.")
+            self.use_phrases()
 
     def retry_load(self):
         """The model or the service could not be started: it is tried again after 30 seconds, 2 minutes and 5 minutes."""
@@ -278,17 +299,11 @@ class Engine:
         why = str(why).strip()
         if why[-1:] not in ".?!":
             why += "."
-        which = getattr(self.args, "local_model", None) or "t2"
-        have = bool(find_model(self.args.model, which=which))
-        if have and which == "nano":
+        have = bool(find_model(self.args.model))
+        if have:
             try:
-                from crisp import usable          # (the church model: CrispASR, no PyTorch)
+                from samehasr import usable          # (SamehASR, which runs the model, is there and can run here)
                 have = usable()
-            except Exception:
-                have = False
-        elif have:
-            try:
-                import torch  # noqa: F401  (the light install has no local model)
             except Exception:
                 have = False
         if not have:
@@ -337,12 +352,8 @@ class Engine:
                 old, self.asr = self.asr, None
                 self.cfg["provider"] = self.chosen
             try:
-                dev = getattr(old, "device", "")
-                if dev in ("cuda", "xpu"):
-                    del old
-                    import torch
-                    from asr import free_gpu
-                    free_gpu(torch, dev)
+                if not getattr(old, "streaming", False) and hasattr(old, "close"):
+                    old.close()                          # (the model's SamehASR server)
             except Exception:
                 pass
             self.load_model()
@@ -623,7 +634,7 @@ class Engine:
             if self.asr:
                 self.status("listening" if on else "ready")
         elif cmd == "config":
-            for k in ("language", "pause", "maxLen", "sensitivity", "device", "keyterms", "record", "autoGain"):
+            for k in ("language", "pause", "maxLen", "sensitivity", "keyterms", "record", "autoGain", "boost"):
                 if k in c and c[k] is not None:
                     self.cfg[k] = c[k]
             self.seg.configure(pause=self.pause(), max_len=self.cfg["maxLen"] if self.cfg["provider"] == "local" else 10.0, sensitivity=self.cfg["sensitivity"])
@@ -631,6 +642,13 @@ class Engine:
             if live:
                 live.configure(language=self.cfg["language"], sensitivity=self.cfg["sensitivity"], pause=self.cfg["pause"],
                                keyterms=self.cfg.get("keyterms"))
+            self.apply_decoding()
+        elif cmd == "phrases":
+            # the lines likely to be said now (server.js phraseList): the verses on the screen and the next ones, and the
+            # songs shown lately ([] when Settings has it off)
+            clean = lambda xs: [str(x)[:300] for x in (xs or []) if str(x).strip()][:400]  # noqa: E731
+            self.phrase_songs, self.phrase_verses = clean(c.get("songs")), clean(c.get("verses"))
+            self.use_phrases()
         elif cmd == "input":
             spec = {k: c[k] for k in ("kind", "name", "path", "play", "realtime", "t") if k in c}
             if spec.get("kind") == "file":
@@ -658,6 +676,8 @@ class Engine:
     # ---------------------------------------------------------------- transcribing
     def schedule(self, ev):
         kind, sid, audio, started = ev
+        if kind == "final" and os.environ.get("VF_SEG_LOG"):          # (tests: how much sound goes to the model)
+            log(f"sentence {sid}: {len(audio) / audio_io.RATE:.2f} s of sound, at {self.audio_t:.2f} s")
         job = (sid, audio, started, time.time(), self.asr is None)      # (… when it was heard, and whether a model was there)
         with self.lock:
             if kind == "final":
@@ -777,21 +797,23 @@ class Engine:
             self.out({"ev": "command-text", "id": cid, "error": str(e)})
 
     def recover(self, err):
-        """The graphics card failed several times in a row: a fresh start of the engine first (once), then the processor."""
+        """The model failed three sentences in a row: it is loaded again (its SamehASR server started afresh), on the
+        processor if it was on the graphics card (a card that fails once in a service tends to fail again)."""
         self.errors_in_row = 0
         asr = self.asr
-        if asr is None:
+        if asr is None or getattr(asr, "streaming", False):
             return
-        from asr import free_gpu
-        free_gpu(asr.torch, asr.device)
-        if asr.device in ("cuda", "xpu"):
-            self.fresh_start(f"The graphics card had a problem ({err}).")
-            self.out({"ev": "warn", "message": f"The graphics card had a problem ({err}). Switching the speech model to the processor."})
-            self.cfg["device"] = "cpu"
-            with self.asr_lock:
-                self.asr = None
-            del asr
-            self.load_model()
+        if getattr(asr, "device", "") == "gpu":
+            self.force_cpu = True
+        self.out({"ev": "warn", "message": f"The speech model had a problem ({err}). Starting it again" +
+                  (" on the processor." if self.force_cpu and getattr(asr, "device", "") == "gpu" else ".")})
+        with self.asr_lock:
+            self.asr = None
+        try:
+            asr.close()
+        except Exception:
+            pass
+        self.load_model()
 
     # ---------------------------------------------------------------- main loop
     def first_commands(self, commands):
@@ -851,6 +873,7 @@ class Engine:
                 except queue.Empty:
                     frame = None
             if frame is not None:
+                self.audio_t += len(frame) / audio_io.RATE
                 power = float(np.mean(frame * frame))
                 rms_acc += power
                 n_acc += 1
@@ -871,6 +894,21 @@ class Engine:
                 except Exception as e:  # (never the reason the engine stops)
                     log(f"Music meter: {e}")
                     self.music = MusicMeter()
+                if self.kind is not None:
+                    try:
+                        k = self.kind.feed(raw)
+                        if k:
+                            self.sing_p, self.kind_now = k["p"][2], k["kind"]
+                            if k["kind"] == "singing":
+                                self.sing_at = self.audio_t
+                    except Exception as e:  # (never the reason the engine stops)
+                        log(f"Sound kind: {e}")
+                        self.kind, self.sing_p = None, 0.0
+                # the songs' lines while singing is heard, and SONG_HOLD seconds after
+                if self.kind is not None:
+                    self.singing_now(self.audio_t - self.sing_at < SONG_HOLD)
+                else:
+                    self.singing_now(self.music_on or self.audio_t - self.music_off_at < SONG_HOLD)
                 if self.listening:
                     p = self.vad(frame)
                     self.speech_p = max(p, self.speech_p * 0.8)
@@ -879,6 +917,17 @@ class Engine:
                         if live:                         # (while it starts, the sound isn't kept for later)
                             live.level = power           # (its pause in silence goes by the sound as it came in)
                             live.feed(frame, p, now)
+                    elif self.kind is not None:
+                        # singing counts as voice (else the songs never reach the model), and the band playing between
+                        # the lines of a song keeps the sentence open for 3 s, so a sung line reaches the model whole
+                        if self.sing_p >= 0.5:
+                            p_seg = max(p, self.sing_p)
+                        elif self.audio_t - self.sing_at < 3.0 and self.kind_now in ("singing", "music"):
+                            p_seg = max(p, 0.6)
+                        else:
+                            p_seg = p
+                        for ev in self.seg.feed(frame, p_seg, now):
+                            self.schedule(ev)
                     else:
                         for ev in self.seg.feed(frame, p, now):
                             self.schedule(ev)
@@ -906,12 +955,20 @@ class Engine:
                 self.out({"ev": "level", "db": round(float(db), 1), "speech": round(self.speech_p, 2)})
                 rms_acc, n_acc, self.last_level_emit = 0.0, 0, now
                 self.speech_p *= 0.5
-            if now - self.last_music_emit >= 0.5 and self.listening:
-                self.last_music_emit = now
+            # (every half second of sound, by the sound's own clock: a test recording read at full speed is looked at as
+            # often as live sound)
+            if self.audio_t - self.music_at >= 0.5 and self.listening:
+                self.music_at = self.audio_t
                 try:
                     m = self.music.analyze()
                     if m:
-                        self.out({"ev": "music", "music": round(float(m["music"]), 2), "bpm": round(float(m["bpm"] or 0))})
+                        level = float(m["music"])
+                        on = level >= 0.5 or (self.music_on and level >= 0.3)
+                        if on != self.music_on:
+                            self.music_on = on
+                            if not on:
+                                self.music_off_at = self.audio_t
+                        self.out({"ev": "music", "music": round(level, 2), "bpm": round(float(m["bpm"] or 0))})
                 except Exception as e:
                     log(f"Music meter: {e}")
             if now - self.last_hb >= 2.0:
@@ -952,13 +1009,13 @@ def main():
     ap.add_argument("--fast", action="store_true", help="with --file: as fast as possible, without playing it")
     ap.add_argument("--quiet", action="store_true", help="with --file: in real time, without playing it on the speakers")
     ap.add_argument("--list-devices", action="store_true")
-    ap.add_argument("--model", help="folder of the speech model")
-    ap.add_argument("--local-model", default="t2", choices=["t2", "nano"],
-                    help="the model on this PC: t2 (Cohere Transcribe 2) or nano (Cohere Transcribe 2 Nano)")
-    ap.add_argument("--device", choices=["auto", "cuda", "xpu", "cpu"])
+    ap.add_argument("--model", help="the speech model's folder (default: models\\" + "sameh-speech-model-v3 beside this file)")
     ap.add_argument("--language", default="auto", choices=["auto", "ar", "en"])
     ap.add_argument("--provider", default="local", help="local; google (through Chrome, free); or soniox (paid, key in VF_STT_KEY)")
     ap.add_argument("--managed", action="store_true", help="started by the app (JSON on stdin/stdout)")
+    ap.add_argument("--phrases", help="with --file: a file of songs' lines to listen out for while singing is heard, one a line")
+    ap.add_argument("--verse-phrases", help="with --file: a file of verses' lines to listen out for (always), one a line")
+    ap.add_argument("--boost", type=float, help="how strongly the lines are preferred (default: samehasr.BOOST_DEFAULT)")
     args = ap.parse_args()
 
     if args.list_devices:
@@ -974,6 +1031,12 @@ def main():
     out = Out(json_mode=args.managed)
     eng = Engine(out, args)
     eng.cfg["language"] = args.language
+    eng.cfg["boost"] = args.boost
+    for name, attr in (("phrases", "phrase_songs"), ("verse_phrases", "phrase_verses")):
+        f = getattr(args, name)
+        if f:
+            setattr(eng, attr, [l.strip() for l in open(f, encoding="utf-8") if l.strip()][:400])
+    eng.phrases = list(eng.phrase_verses)
     commands = queue.Queue()
     if args.managed:
         threading.Thread(target=read_commands, args=(commands,), daemon=True, name="stdin").start()

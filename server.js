@@ -232,18 +232,20 @@ const DEFAULT_SETTINGS = {
   pause: 0.5,                 // seconds of quiet that end a sentence
   sensitivity: 0.5,           // voice detection: higher hears quieter speech, lower ignores more noise
   autoGain: true,             // a quiet microphone made louder for the speech service and the recording (engine AutoGain)
-  speechDevice: 'auto',       // 'auto' (graphics card if there is one) | 'cuda' | 'cpu'
-  speechProvider: IS_MAC ? 'google' : 'auto',   // 'auto' (the default since 10 Dec 2026, Google before: the church model
-                              // on this PC where it can run it, downloaded by itself, otherwise Google; Transcribe 2 only
-                              // with a good NVIDIA card) | 'google' (through Chrome, free) | 'local' (the model on this PC,
-                              // free; downloaded when it is chosen) | 'soniox' (paid)
-  localModel: 'nano',         // the model "On this PC" uses: 'nano' (since 3.4.26 the church model, 0.3 GB, on the processor:
-                              // the default; 3.4.25: the stock Cohere Transcribe 2 Nano) | 't2' (Cohere Transcribe 2, 4.3 GB:
-                              // needs an NVIDIA card; downloaded only when chosen). (Before 10 Dec 2026: Cohere Transcribe
-                              // Arabic, which no longer runs: such a PC gets the church model.)
+  speechProvider: 'auto',     // 'auto' (the default: Sameh's AI Speech Model on this computer where it can run it,
+                              // downloaded by itself, otherwise Google; on a Mac too since 3.4.30) | 'google' (through
+                              // Chrome, free) | 'local' (the model on this computer, free; downloaded when it is chosen) |
+                              // 'soniox' (paid)
+  localModel: 'nano',         // the model "On this PC" uses: only 'nano', Sameh's AI Speech Model since 3.4.30 (0.3 GB, on
+                              // the processor; 3.4.26 to 3.4.29 the church model, 3.4.25 the stock Cohere Transcribe 2 Nano).
+                              // Until 3.4.30 it could also be 't2', Cohere Transcribe 2 (4.3 GB, for an NVIDIA card): such
+                              // a PC gets Sameh's model. (Before 10 Dec 2026: Cohere Transcribe Arabic.)
   nanoAsked: false,           // a PC listening with Google, the default until 10 Dec 2026, was moved to Automatic once (nanoCheck)
-  nanoSlow: 0,                // the church model's 3-second test on this PC, in seconds, when it was too slow (0: not)
+  macModelAsked: false,       // a Mac listening with Google, its only free choice until 3.4.30, was moved to Automatic once
+  nanoSlow: 0,                // the model's 3-second test on this computer, in seconds, when it was too slow (0: not)
   speechHints: true,          // the cloud services that take hints are told the Bible book names and hymn titles to expect
+  speechPhrases: true,        // the model on this computer listens out for the words on the screen (phraseList; since 3.4.30)
+  speechBoost: 1.5,           // … how strongly (engine\samehasr.py BOOST_DEFAULT; the user, 21 Dec 2026: on, at 1.5)
   // detection
   autoShow: true,             // a reference said goes on screen without clicking Show
   autoShowQuotes: false,     // verses recognized from a quote (no reference said) go on screen by themselves too
@@ -296,17 +298,16 @@ const DEFAULT_SETTINGS = {
 const ALLOWED = {
   listenLang: ['ar', 'en', 'auto'],
   inputKind: ['mic', 'loopback'],
-  speechDevice: ['auto', 'cuda', 'cpu'],
   uiLang: ['', 'en', 'ar'],
   speechProvider: ['auto', 'local', 'google', 'soniox'],
-  localModel: ['t2', 'nano'],
+  localModel: ['nano'],
   englishVersion: ['kjv', 'bsb', 'web', 'asv', 'esv', 'apibible'],
   font: ['naskh', 'cairo', 'tajawal', 'kufi', 'readex', 'amiri', 'scheherazade'],
   layout: ['full', 'lower'],
   transition: ['rise', 'fade', 'slideup', 'slide', 'zoom', 'none'],
   background: ['dark', 'black', 'light', 'transparent', 'green'],
 };
-const RANGES = { textSize: [0.5, 2, 1], lineSpacing: [0.7, 1.3, 1], transitionMs: [0, 3000, 450], pause: [0.25, 1.5, 0.5], sensitivity: [0.1, 0.9, 0.5], recordKeepWeeks: [1, 52, 8], readLead: [0, 3, 1] };
+const RANGES = { textSize: [0.5, 2, 1], lineSpacing: [0.7, 1.3, 1], transitionMs: [0, 3000, 450], pause: [0.25, 1.5, 0.5], sensitivity: [0.1, 0.9, 0.5], recordKeepWeeks: [1, 52, 8], readLead: [0, 3, 1], speechBoost: [0.25, 3, 1.5] };
 function cleanSettings(input) {
   const out = {};
   if (!input || typeof input !== 'object') return out;
@@ -341,7 +342,7 @@ function migrate(raw) {
   m.settingsVersion = 5;
   return m;
 }
-let secrets = { esvKey: '', apiBibleKey: '', sonioxKey: '', hfToken: '' };
+let secrets = { esvKey: '', apiBibleKey: '', sonioxKey: '' };
 // Bible keys that come with the app (bible-keys.json, part of the download), so the ESV and the API.Bible translations
 // work straight away. A church's own key in Settings is used instead when there is one. The paid speech services'
 // keys are never part of the download: they are only in settings.json.
@@ -371,11 +372,7 @@ function loadSettings() {
   try { txt = fs.readFileSync(SETTINGS_FILE, 'utf8'); } catch {
     // a new install. The offline download carries the speech model, and without internet Google can't listen: listen on this PC
     const fresh = { remotePin: newPin() };
-    const t2Here = fs.existsSync(path.join(ROOT, 'engine', 'models', 'cohere-transcribe-2.0', 'model.safetensors'));
-    if (t2Here || fs.existsSync(path.join(ROOT, 'engine', 'models', 'church-model-4', 'model-q4_k.gguf'))) {
-      fresh.speechProvider = 'local';
-      if (!t2Here) fresh.localModel = 'nano';
-    }
+    if (!IS_MAC && fs.existsSync(path.join(ROOT, 'engine', 'models', 'sameh-speech-model-v2', 'model-q4_k.gguf'))) fresh.speechProvider = 'local';
     return Object.assign({}, DEFAULT_SETTINGS, fresh);
   }
   let raw = null;
@@ -407,7 +404,6 @@ function publicSettings() {
   const s = Object.assign({}, settings, { esvKeySet: !!bibleKey('esvKey'), apiBibleKeySet: !!bibleKey('apiBibleKey'),
     esvKeyHint: hint(secrets.esvKey), apiBibleKeyHint: hint(secrets.apiBibleKey),
     esvKeyBuiltIn: !secrets.esvKey && !!BUILT_IN_KEYS.esvKey, apiBibleKeyBuiltIn: !secrets.apiBibleKey && !!BUILT_IN_KEYS.apiBibleKey,
-    hfTokenSet: !!secrets.hfToken,
     sonioxKeySet: !!secrets.sonioxKey, sonioxKeyHint: hint(secrets.sonioxKey) });
   delete s.remotePin;                        // displays on other PCs must not learn it
   return s;
@@ -431,16 +427,14 @@ let reporter = null;          // reports to the developer (made with the speech 
 let updater = null;           // updates from GitHub (made when the server starts)
 function settingsChanged(before) {
   broadcast('settings', publicSettings());
-  const modelSwitched = before.localModel !== settings.localModel;
-  if (modelSwitched) { refreshHardware(); modelChanged(); }      // (whether the other model is here)
   applySpeechSettings(before);
   if (reporter) reporter.settingChanged(before, settings);
-  // "On this PC" chosen, or its other model: that model is downloaded now (Google listens until it is ready)
-  if (settings.speechProvider === 'local' && (before.speechProvider !== 'local' || modelSwitched) && !hardware.localReady)
-    installModel(modelSwitched ? localModel().label + ' was chosen' : 'On this PC was chosen');
-  else if (settings.speechProvider === 'auto' && (before.speechProvider !== 'auto' || modelSwitched) && nanoAuto() && !hardware.localReady)
-    installModel('Automatic was chosen, and this PC can run the church model', { auto: true });
-  if (before.speechProvider !== settings.speechProvider || modelSwitched) modelChanged();
+  // "On this PC" chosen: the model is downloaded now (Google listens until it is ready)
+  if (settings.speechProvider === 'local' && before.speechProvider !== 'local' && !hardware.localReady)
+    installModel('On this PC was chosen');
+  else if (settings.speechProvider === 'auto' && before.speechProvider !== 'auto' && nanoAuto() && !hardware.localReady)
+    installModel(`Automatic was chosen, and this computer can run ${MODEL.label}`, { auto: true });
+  if (before.speechProvider !== settings.speechProvider) modelChanged();
   if (before.font !== settings.font) cacheFont(settings.font);
   hub.emit('settings', settings, before);
 }
@@ -479,6 +473,7 @@ function setScreen(next, why) {
   broadcast('screen', screen);
   recordScreen(why || '');
   try { liveVerse(screen); } catch { /* (at start, before the Live view is set up) */ }
+  sendPhrases();
 }
 function recordScreen(why) {
   const s = screen;
@@ -502,7 +497,73 @@ function screenBack() {
   if (screen.type === 'show' && screen.fumsToken) fumsReport(screen.fumsToken);
   broadcast('screen', screen);
   recordScreen('back');
+  sendPhrases();
   return true;
+}
+// ---- Listening for the words on the screen (Settings, on by default since 3.4.30; from the AI model test copy, 19-20 Dec
+// 2026): the model on this computer is told the lines likely to be said now and prefers them when they are said. The
+// lines: every slide of the song on the screen and of the one shown before it (none on the screen: the last two shown in
+// the last 2 hours), which the engine uses only while singing is heard; and the verses shown in the last 10 minutes with
+// the next five, in pieces of 12 words, always. (The test copy's measures, the v2 blend: song videos 19.3 -> 7.9 % word
+// errors with the song's lines, Bible readings 0.8 -> 0.6 %; a song's lines left on over a sermon pulled its words, hence
+// songs only while singing.)
+const shownSongs = new Map();       // song id -> { title, lines, t }: the songs shown lately, every line (from the console)
+let shownVerses = null;             // { sc, t }: the verses on the screen last
+function rememberSong(id, title, lines) {
+  const clean = [...new Set((Array.isArray(lines) ? lines : []).map(l => String(l).replace(/\s*×\d+\s*$/, '').trim()).filter(Boolean))].slice(0, 300);
+  if (!id || !clean.length) return;
+  shownSongs.delete(id);
+  shownSongs.set(id, { title: String(title || ''), lines: clean, t: Date.now() });
+  while (shownSongs.size > 20) shownSongs.delete(shownSongs.keys().next().value);
+}
+// the verses on the screen and the five after them (from the Arabic Bible the phone's picker reads), in pieces of 12 words
+function versePieces(sc) {
+  const r = sc.ref || {}, verses = Array.isArray(sc.verses) ? sc.verses : [];
+  const texts = verses.map(v => String(v.text || ''));
+  const last = verses.reduce((m, v) => Math.max(m, +v.n || 0), 0) || +r.verseEnd || +r.verse || 0;
+  const rb = remoteBible();
+  if (rb && r.book != null && r.chapter != null && last) {
+    for (let v = last + 1; v <= last + 5; v++) {
+      const t = rb.bible.verse(r.book, r.chapter, v);
+      if (t == null) break;
+      texts.push(String(t));
+    }
+  }
+  const pieces = text => {
+    const w = String(text).replace(/[\u064B-\u0652\u0670]/g, '').split(/\s+/).filter(Boolean), out = [];
+    for (let i = 0; i < w.length; i += 12) out.push(w.slice(i, i + 12).join(' '));
+    return out;
+  };
+  const out = pieces(texts.join(' '));
+  // (its English on the screen too, when the service may be in English)
+  if (settings.listenLang !== 'ar' && Array.isArray(sc.en)) out.push(...pieces(sc.en.map(v => String(v.text || '')).join(' ')));
+  return out;
+}
+function phraseList() {
+  const now = Date.now(), seen = new Set();
+  const take = (lines, out) => { for (const l of lines) { const k = String(l).trim(); if (k && !seen.has(k)) { seen.add(k); out.push(k); } } };
+  const sc = screen || {};
+  if (sc.type === 'show' && Array.isArray(sc.verses) && sc.verses.length) shownVerses = { sc, t: now };
+  const verses = [], songs = [];
+  if (shownVerses && now - shownVerses.t < 10 * 60e3) take(versePieces(shownVerses.sc), verses);
+  const list = [...shownSongs.entries()].filter(([, s]) => now - s.t < 2 * 3600e3).reverse();     // newest first
+  const on = sc.type === 'lyrics' && sc.song && shownSongs.get(sc.song.id);
+  if (on) list.unshift([sc.song.id, on]);                                                         // the song on the screen first
+  const done = new Set();
+  for (const [id, s] of list) { if (done.has(id)) continue; if (done.size >= 2) break; done.add(id); take(s.lines, songs); }
+  return { verses: verses.slice(0, 200), songs: songs.slice(0, 400 - Math.min(200, verses.length)), nSongs: done.size };
+}
+let phrasesSent = null;
+function sendPhrases() {
+  const p = settings.speechPhrases !== false ? phraseList() : { verses: [], songs: [], nSongs: 0 };
+  const key = p.verses.join('\n') + '\n--\n' + p.songs.join('\n');
+  if (key === phrasesSent) return;
+  phrasesSent = key;
+  speech.setPhrases({ songs: p.songs, verses: p.verses });
+  const parts = [];
+  if (p.songs.length) parts.push(`${p.songs.length} lines of ${p.nSongs === 1 ? 'the song' : p.nSongs + ' songs'} (while singing is heard)`);
+  if (p.verses.length) parts.push(`${p.verses.length} pieces of the verses on the screen and the next ones`);
+  logLine('speech', parts.length ? 'Listening out for ' + parts.join(' and ') : 'No lines to listen out for');
 }
 function setHold(on, by) {
   if (hold === !!on) return;
@@ -624,7 +685,7 @@ let plan = (() => { try { const p = JSON.parse(fs.readFileSync(PLAN_FILE, 'utf8'
 function savePlan() { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(PLAN_FILE, JSON.stringify(plan, null, 1)); } catch { /* ignore */ } }
 
 // =====================================================================================
-// Speech engine: the model on this PC (Cohere Transcribe 2, or its Nano), Google through Chrome, or a paid cloud service
+// Speech engine: Sameh's AI Speech Model on this computer, Google through Chrome, or a paid cloud service
 // =====================================================================================
 const speech = new Speech(ROOT);
 const liveInput = () => (settings.inputKind === 'loopback' ? { kind: 'loopback', name: settings.speakerName || '' } : { kind: 'mic', name: settings.micName || '' });
@@ -632,10 +693,10 @@ const liveInput = () => (settings.inputKind === 'loopback' ? { kind: 'loopback',
 const PRICES = { soniox: 0.12, google: 0 };
 const PAID = ['soniox'];
 
-// What this PC has for listening. Google speech through Chrome (free, needs internet) is the default. "On this PC" uses
-// the model on this PC; it is downloaded when that is chosen (installModel), and Google listens until it is ready.
-// "Automatic" uses the model when it is installed and the graphics card is good enough for it, otherwise Google.
-const hardware = { gpu: null, gpuGood: false, gpuChecked: false, chrome: '', localReady: false, torchGpu: true, nano: null };
+// What this computer has for listening. "On this PC" listens with Sameh's AI Speech Model on this computer: it is
+// downloaded when that is chosen, or by itself where Automatic finds the computer can run it (installModel), and Google
+// listens until it is ready. "Automatic" uses the model once it is here and fast enough here, otherwise Google.
+const hardware = { checked: false, chrome: '', localReady: false, nano: null };
 const modelJob = { state: 'idle', step: '', error: '', startedAt: 0, proc: null, switchWhenIdle: false, timer: null, auto: false };
 function findChrome() {
   const env = process.env;
@@ -661,123 +722,78 @@ function findChrome() {
   }
   return '';
 }
-// The models "On this PC" can use (Settings -> Listening). "nano", since 3.4.26 the church model: Cohere Transcribe 2 Nano
-// trained on Arabic church services and worship (round four, 11 Dec 2026; the user, 12 Dec: "make it the default which the
-// program uses… We are using the round 4 blended model", "We will only be using the 4 bit version"), in 4 bits (284 MB),
-// run by CrispASR on the processor (engine\crisp.py): no PyTorch. Against Soniox on three services 12.1 / 17.1 / 53.8 %
-// different words (Transcribe 2 12.9 / 18.7 / 56.7; stock Nano 16.3 / 21.6 / 65.4), and singing far better. Downloaded
-// from the 3.4.26 release on GitHub (engine\church-model.json) with CrispASR, about 290 MB. "t2": Cohere Transcribe 2 (2B,
-// Apache-2.0) with PyTorch, for an NVIDIA card; it needs a newer transformers, which Setup and its download put in.
-// (Before: Nano was the stock Cohere Transcribe 2 Nano with PyTorch, 3.4.25; Cohere Transcribe Arabic, until 10 Dec.)
+// The model on this computer (Settings -> Speech recognition -> On this PC): Sameh's AI Speech Model, since 3.4.30 (the
+// user, 15 Dec 2026: «name this model "Sameh's AI Speech Model" and remove the other option for the full AI model. This will
+// be the one running by default if the computer can handle it. Also I need this to work for Macs too.»). It is Cohere
+// Transcribe 2 Nano trained further on Arabic and English church speech whose words people typed or the slides give
+// (My AI Model\from-scratch, "v3" of 21 Dec 2026), in 4 bits (284 MB), run by SamehASR (engine\samehasr.py) on the
+// graphics card when there is one, else the processor. On the test recordings held back from its training it wrote fewer
+// words wrong than Soniox on church singing (19.7 % against 40.2), worship songs (4.2 against 38.1), Egyptian sermons (4.2
+// against 5.4) and Bible readings (0.6 against 3.9). It is downloaded from the app's release on GitHub
+// (engine\church-model.json): on Windows the zip's model and SamehASR go into engine\ (engine\setup.ps1 -Nano); a Mac
+// carries SamehASR inside the app and keeps the model in Application Support (engine/get_model.py), as nothing may be
+// written inside a signed app. (Until 3.4.30 Settings also offered Cohere Transcribe 2, the 2B model with PyTorch for an
+// NVIDIA card, and the model "On this PC" was the church model of 3.4.26, round four.)
 const CHURCH = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'engine', 'church-model.json'), 'utf8')); } catch { return {}; } })();
-const LOCAL_MODELS = {
-  t2: { name: 'cohere-transcribe-2.0', label: 'Cohere Transcribe 2', mb: 4100 },
-  nano: { name: CHURCH.name || 'church-model-4', label: 'Church model', mb: CHURCH.size ? Math.round(CHURCH.size / 1048576) : 290, church: true },
-};
-const localModel = () => LOCAL_MODELS[settings.localModel] || LOCAL_MODELS.t2;
-const modelDir = () => path.join(ROOT, 'engine', 'models', localModel().name);
-function localModelReady() {
-  if (IS_MAC) return false;
-  // the church model: its file and CrispASR to run it (no PyTorch)
-  if (localModel().church) return modelFilesHere() && fs.existsSync(path.join(ROOT, 'engine', 'crispasr', 'crispasr.exe'));
-  const pkgs = enginePython(path.join(ROOT, 'engine')).packages;
-  if (!fs.existsSync(path.join(pkgs, 'torch', '__init__.py'))) return false;   // the light install
-  if (!fs.existsSync(path.join(pkgs, 'transformers', 'models', 'cohere_asr_v2'))) return false;   // (set up before 10 Dec 2026)
-  return modelFilesHere();
-}
-// the model's files: in engine\models, or in the Hugging Face cache of this Windows user
-function modelFilesHere() {
-  if (localModel().church) return fs.existsSync(path.join(modelDir(), CHURCH.file || 'model-q4_k.gguf'));
-  if (fs.existsSync(path.join(modelDir(), 'model.safetensors'))) return true;
-  try {
-    const hub = process.env.HF_HUB_CACHE || path.join(process.env.HF_HOME || path.join(os.homedir(), '.cache', 'huggingface'), 'hub');
-    const snaps = path.join(hub, 'models--CohereLabs--' + localModel().name, 'snapshots');
-    return fs.readdirSync(snaps).some(d => fs.existsSync(path.join(snaps, d, 'model.safetensors')));
-  } catch { return false; }
-}
-// The model runs on NVIDIA cards (CUDA) in half precision and takes about 4.6 GB of the card's memory while it works
-// (measured on an RTX 4070): so 6 GB or more, and a card that is fast at half precision (GeForce 16 / RTX 20 series or
-// newer, compute capability 7.0+; the GTX 10 series and older are very slow at it).
-function gpuGood(g) {
-  return !!g && g.memMB >= 5800 && (g.cc != null ? g.cc >= 7 : /\bRTX\b|GTX 16|TITAN V|Tesla [TV]|Quadro (?:RTX|T)\d*|\b[AHL]\d{1,4}\b/i.test(g.name));
-}
-// Setup writes ready.txt (in engine\python, or engine\.venv for older installs) from what PyTorch can use:
-// "cuda 2.x …", "xpu 2.x …" (Intel Arc graphics) or "cpu 2.x …" (perhaps after warnings).
-// "cpu" with a good card means the card can't be used (setup before the driver, a driver too old, Setup.bat -Cpu).
-function torchUsesGpu() {
-  try { const m = /^(cuda|xpu|cpu) \d/m.exec(fs.readFileSync(path.join(enginePython(path.join(ROOT, 'engine')).home, 'ready.txt'), 'utf8')); return !m || m[1] !== 'cpu'; }
-  catch { return true; }
-}
-// Intel Arc graphics (Core Ultra laptops, Arc cards): the model runs there too (PyTorch's Intel build, which Setup installs).
-// Not chosen by "Automatic" (its speed depends on the laptop): "On this PC" uses it.
-function checkIntelArc() {
-  return new Promise(resolve => execFile('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController).Name'],
-    { timeout: 10000, windowsHide: true }, (err, out) => {
-      const name = err ? null : String(out).split(/\r?\n/).map(s => s.trim()).find(s => /Intel/i.test(s) && /\bArc\b/i.test(s));
-      resolve(name ? { name, memMB: 0, intel: true } : null);
-    }));
-}
-function checkGpu() {
-  const exe = [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'nvidia-smi.exe'),
-    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'NVIDIA Corporation', 'NVSMI', 'nvidia-smi.exe')].find(f => fs.existsSync(f));
-  if (!exe) return IS_MAC ? Promise.resolve(null) : checkIntelArc();
-  const query = fields => new Promise(resolve => execFile(exe, ['--query-gpu=' + fields, '--format=csv,noheader,nounits'],
-    { timeout: 8000, windowsHide: true }, (err, out) => resolve(err ? null : String(out))));
-  const parse = out => (out || '').split(/\r?\n/).map(l => l.split(',').map(x => x.trim())).filter(a => a[0])
-    .map(([name, mem, cc]) => ({ name, memMB: parseInt(mem, 10) || 0, cc: Number.isFinite(parseFloat(cc)) ? parseFloat(cc) : null }))
-    .sort((a, b) => gpuGood(b) - gpuGood(a) || b.memMB - a.memMB)[0] || null;
-  // drivers from before 2022 don't know compute_cap: then the card's name decides
-  return query('name,memory.total,compute_cap').then(out => out || query('name,memory.total')).then(parse);
-}
-// Can this PC listen with the church model? (10 Dec 2026, the user: «I want nano 2 to be the default voice model if the user
-// has a system that can handle it… do research and simulate what systems truly can handle it».) Measured on a Ryzen 9
-// 9950X3D held back to look like smaller PCs (AVX2 only, 2 or 4 shared cores, a laptop's memory speed), Nano with PyTorch
-// did a 12-second sentence in 1.3 s like a 4-core 15 W laptop and 1.6 s like a 2-core one, in about 2.5 GB. Since 3.4.26 it
-// runs in 4 bits with CrispASR, measured on 4 cores at 34x real time in 0.6 GB (PyTorch 10x in 2.8 GB): lighter still. Its
-// Windows build needs AVX2 (Celeron, Pentium Silver and Atom have none, and mostly 4 GB). So: a processor with AVX2 and FMA,
-// and 6 GB of memory; the graphics card plays no part. Once it is set up, its own 3-second test on this PC has the last word
-// (NANO_SLOW).
+const MODEL = { name: CHURCH.name || 'sameh-speech-model-v3', file: CHURCH.file || 'model-q4_k.gguf', label: "Sameh's AI Speech Model",
+  mb: CHURCH.size ? Math.round(CHURCH.size / 1048576) : 290 };
+const localModel = () => MODEL;
+const MODELS_DIR = IS_MAC ? path.join(path.dirname(DATA), 'models') : path.join(ROOT, 'engine', 'models');
+const SAMEHASR_EXE = path.join(ROOT, 'engine', 'SamehASR', IS_MAC ? 'SamehASR' : 'SamehASR.exe');
+const modelDir = () => path.join(MODELS_DIR, MODEL.name);
+const modelFilesHere = () => fs.existsSync(path.join(modelDir(), MODEL.file));
+// the model's file, and SamehASR to run it
+const localModelReady = () => modelFilesHere() && fs.existsSync(SAMEHASR_EXE);
+// Can this computer listen with the model? (10 Dec 2026, the user: «I want nano 2 to be the default voice model if the user
+// has a system that can handle it… do research and simulate what systems truly can handle it».) In 4 bits on the processor
+// it ran at 34x real time on 4 desktop cores in 0.6 GB (the runtime before SamehASR; SamehASR is faster, and uses the graphics card
+// when there is one). On the processor it wants AVX2 (Celeron, Pentium Silver and Atom have none, and mostly 4 GB); every
+// Apple chip runs it. So: such a processor and 6 GB of memory. Once it is set up, its own 3-second test on this computer
+// has the last word (NANO_SLOW).
 const NANO_SLOW = 0.8;        // (seconds for the engine's 3-second test: sentences then take about a third of their length)
 async function nanoCheck() {
-  const g = hardware.gpu, ramGB = os.totalmem() / 1073741824, threads = os.cpus().length, cpuName = ((os.cpus()[0] || {}).model || '').trim();
+  const ramGB = os.totalmem() / 1073741824, threads = os.cpus().length, cpuName = ((os.cpus()[0] || {}).model || '').trim();
+  const apple = IS_MAC && process.arch === 'arm64';
   let feat = null;                        // the processor's instructions, as numpy in the speech engine sees them
   const py = enginePython(path.join(ROOT, 'engine')).exe;
-  if (!IS_MAC && fs.existsSync(py)) {
-    feat = await new Promise(resolve => execFile(py, ['-I', '-s', '-c', 'from numpy._core._multiarray_umath import __cpu_features__ as f; import json; print(json.dumps({k: bool(f.get(k)) for k in ("AVX2", "FMA3")}))'],
-      { timeout: 15000, windowsHide: true }, (err, out) => { try { resolve(err ? null : JSON.parse(String(out).trim().split(/\r?\n/).pop())); } catch { resolve(null); } }));
+  if (!apple && fs.existsSync(py)) {
+    // (-B: on a Mac nothing may be written inside the signed app, and -I leaves out PYTHONDONTWRITEBYTECODE)
+    feat = await new Promise(resolve => execFile(py, ['-I', '-B', '-s', '-c', 'from numpy._core._multiarray_umath import __cpu_features__ as f; import json; print(json.dumps({k: bool(f.get(k)) for k in ("AVX2", "FMA3")}))'],
+      { timeout: 15000, windowsHide: true, env: Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: '1' }) },
+      (err, out) => { try { resolve(err ? null : JSON.parse(String(out).trim().split(/\r?\n/).pop())); } catch { resolve(null); } }));
   }
   // (no answer from the engine: the processor's name; these lines have no AVX2, or too little speed for it)
   const weakName = /\b(Celeron|Pentium|Atom|Athlon|Sempron)\b|\bA\d{1,2}-\d{4}|\bE\d?-\d{3,4}\b|Core\(TM\) ?m\d|\bCore m\d/i.test(cpuName);
-  const avx2 = feat ? feat.AVX2 && feat.FMA3 : !weakName;
+  const avx2 = apple || (feat ? feat.AVX2 && feat.FMA3 : !weakName);
   const why = ramGB < 5.5 ? `${Math.round(ramGB)} GB of memory (6 GB needed)`
-    : !avx2 ? 'a processor without AVX2 instructions (a Celeron, Pentium or Atom, or an older one)' : '';
-  hardware.nano = { fits: !IS_MAC && !why, cpu: !IS_MAC && !why, card: false, why, ramGB: Math.round(ramGB * 10) / 10, threads, cpuName, avx2, gpu: g ? g.name : '' };
+    : !avx2 ? (IS_MAC ? 'an Intel processor without AVX2 instructions' : 'a processor without AVX2 instructions (a Celeron, Pentium or Atom, or an older one)') : '';
+  hardware.nano = { fits: !why, why, ramGB: Math.round(ramGB * 10) / 10, threads, cpuName, avx2, apple };
   return hardware.nano;
 }
-// Automatic with Nano: it runs here, and it was not found too slow here
-const nanoAuto = () => !IS_MAC && settings.localModel === 'nano' && !!hardware.nano && hardware.nano.fits && !(settings.nanoSlow > 0);
-// (while the model is being downloaded it is not ready, even when PyTorch and the model's file are already there)
-function refreshHardware() { hardware.chrome = findChrome(); hardware.localReady = modelJob.state !== 'running' && localModelReady(); hardware.torchGpu = torchUsesGpu(); }
-// Automatic: Nano on this PC where it runs, or Transcribe 2 where it is chosen and the NVIDIA card is good enough for it,
-// once its model is here; otherwise Google
-const autoProvider = () => (IS_MAC ? 'google' : hardware.localReady && (settings.localModel === 'nano' ? nanoAuto() : hardware.gpuGood && hardware.torchGpu)
-  ? 'local' : hardware.chrome ? 'google' : 'local');
-// "On this PC" before its model is ready: Google listens meanwhile (when Chrome is there). On a Mac: Google.
+// Automatic with the model: it runs here, and it was not found too slow here
+const nanoAuto = () => settings.localModel === 'nano' && !!hardware.nano && hardware.nano.fits && !(settings.nanoSlow > 0);
+// (while the model is being downloaded it is not ready, even when its file is already there)
+function refreshHardware() { hardware.chrome = findChrome(); hardware.localReady = modelJob.state !== 'running' && localModelReady(); }
+// Automatic: the model on this computer where it runs, once it is here; otherwise Google
+const autoProvider = () => (hardware.localReady && nanoAuto() ? 'local' : hardware.chrome ? 'google' : 'local');
+// "On this PC" before its model is ready: Google listens meanwhile (when Chrome is there)
 const speechProvider = () => {
   const p = settings.speechProvider === 'auto' ? autoProvider() : settings.speechProvider;
-  return p === 'local' && (IS_MAC || (!hardware.localReady && hardware.chrome)) ? 'google' : p;
+  return p === 'local' && !hardware.localReady && hardware.chrome ? 'google' : p;
 };
-// Nano's own 3-second test on this PC's processor, each time it is loaded there: over NANO_SLOW, sentences would take more
-// than a third of their length (and the words still being said longer), so Automatic listens with Google from then on and the
-// console says why; On this PC, chosen, still uses it. A later test that is fast enough (the PC plugged in, say) undoes it.
+const here = () => (IS_MAC ? 'Mac' : 'PC');
+// The model's own 3-second test on this computer's processor, each time it is loaded there: over NANO_SLOW, sentences would
+// take more than a third of their length (and the words still being said longer), so Automatic listens with Google from then
+// on and the console says why; On this PC, chosen, still uses it. A later test that is fast enough (the PC plugged in, say)
+// undoes it.
 function nanoTested(secs) {
   const slow = secs > NANO_SLOW ? Math.round(secs * 100) / 100 : 0;
   if (slow === (settings.nanoSlow || 0) || (!slow && !settings.nanoSlow)) return;
   settings = Object.assign({}, settings, { nanoSlow: slow });
   try { saveSettings(settings); } catch { /* kept for this time */ }
-  logLine('speech', slow ? `The church model: its 3-second test took ${slow} s on this PC's processor: too slow for Automatic` : 'The church model: fast enough on this PC now');
+  logLine('speech', slow ? `${MODEL.label}: its 3-second test took ${slow} s on this ${here()}'s processor: too slow for Automatic` : `${MODEL.label}: fast enough on this ${here()} now`);
   if (slow && settings.speechProvider === 'auto') {
-    notice('nanoSlow', `This PC turned out too slow for the speech model (3 seconds of sound took ${slow} s), so Google listens. Settings → Speech recognition → On this PC uses it anyway.`, null, 30000);
+    notice('nanoSlow', `This ${here()} turned out too slow for the speech model (3 seconds of sound took ${slow} s), so Google listens. Settings → Speech recognition → On this PC uses it anyway.`, null, 30000);
     if (!speech.listening) applySpeechSettings(); else modelJob.switchWhenIdle = true;
   }
   modelChanged();
@@ -785,9 +801,9 @@ function nanoTested(secs) {
 function hardwareInfo() {
   refreshHardware();
   // Chrome installed or the model set up since: an automatic choice follows (not in the middle of listening)
-  if (hardware.gpuChecked && settings.speechProvider === 'auto' && autoProvider() !== speech.config.provider && !speech.listening) applySpeechSettings();
-  return { gpu: hardware.gpu, gpuGood: hardware.gpuGood, gpuChecked: hardware.gpuChecked, chrome: !!hardware.chrome,
-    localReady: hardware.localReady, torchGpu: hardware.torchGpu, auto: autoProvider(), provider: speechProvider(), platform: process.platform, nano: hardware.nano };
+  if (hardware.checked && settings.speechProvider === 'auto' && autoProvider() !== speech.config.provider && !speech.listening) applySpeechSettings();
+  return { checked: hardware.checked, chrome: !!hardware.chrome, localReady: hardware.localReady, auto: autoProvider(), provider: speechProvider(),
+    platform: process.platform, nano: hardware.nano, model: MODEL.label };
 }
 const cloudKey = () => (PAID.includes(speechProvider()) ? secrets[speechProvider() + 'Key'] || '' : '');
 // words to listen out for (cloud services that take a hint list): the words that name a hymn, the books of the Bible and
@@ -801,15 +817,15 @@ function keyterms() {
 }
 function applySpeechSettings(before) {
   const provider = speechProvider(), was = speech.config.provider;
-  const wasModel = speech.config.localModel;
-  const cfg = { language: settings.listenLang, pause: settings.pause, sensitivity: settings.sensitivity, device: settings.speechDevice,
-    provider, localModel: settings.localModel, keyterms: PAID.includes(provider) && settings.speechHints !== false ? keyterms() : [], record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false };
+  const cfg = { language: settings.listenLang, pause: settings.pause, sensitivity: settings.sensitivity, provider, modelDir: modelDir(),
+    keyterms: PAID.includes(provider) && settings.speechHints !== false ? keyterms() : [], record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false,
+    boost: +settings.speechBoost || 1.5 };
   const key = cloudKey(), keyChanged = key !== speech.cloudKey;      // (a key pasted into settings.json in Notepad, too)
   speech.cloudKey = key;
   speech.chrome = hardware.chrome;
   speech.setConfig(cfg);
-  if (speech.child && (was !== provider || keyChanged || (before && before.speechDevice !== settings.speechDevice)
-    || (provider === 'local' && wasModel !== settings.localModel))) speech.restart();
+  if (speech.child && (was !== provider || keyChanged)) speech.restart();
+  sendPhrases();                                   // (Listen for the words on the screen turned on or off)
   if (speech.input.kind !== 'file') {
     const want = liveInput();
     if (want.kind !== speech.input.kind || want.name !== speech.input.name) speech.setInput(want);
@@ -817,58 +833,44 @@ function applySpeechSettings(before) {
 }
 refreshHardware();
 speech.input = liveInput();
-speech.config = { language: settings.listenLang, pause: settings.pause, maxLen: 15, sensitivity: settings.sensitivity, device: settings.speechDevice,
-  provider: speechProvider(), localModel: settings.localModel, record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false };
+speech.config = { language: settings.listenLang, pause: settings.pause, maxLen: 15, sensitivity: settings.sensitivity,
+  provider: speechProvider(), modelDir: modelDir(), record: settings.recordService ? RECORD_DIR : '', autoGain: settings.autoGain !== false,
+  boost: +settings.speechBoost || 1.5 };
 speech.chrome = hardware.chrome;
 speech.cloudKey = '';
 setImmediate(() => { speech.cloudKey = cloudKey(); });
-// the engine starts once the graphics card has been looked at (for "Automatic"); it takes a moment
-speech.gate = checkGpu().catch(() => null).then(async g => {
-  hardware.gpu = g; hardware.gpuGood = gpuGood(g); hardware.gpuChecked = true;
+// the engine starts once this computer has been looked at (for "Automatic"); it takes a moment
+speech.gate = nanoCheck().catch(() => null).then(() => {
+  hardware.checked = true;
   refreshHardware();
-  await nanoCheck().catch(() => null);
   const nano = hardware.nano || {};
-  // (a graphics card the speech engine was installed without matters to Transcribe 2; Nano runs on the processor too)
-  const noCard = settings.localModel === 't2' && settings.speechProvider !== 'google';
-  const card = g && g.intel ? `${g.name} (${hardware.torchGpu ? 'the speech model on this PC can use it' : 'the speech engine was installed without its support' + (noCard ? ': run Setup again to let the speech model use it' : '')})`
-    : g ? `${g.name}, ${Math.round(g.memMB / 1024)} GB${!hardware.gpuGood ? ' (not suited to Transcribe 2)'
-      : !hardware.torchGpu && noCard ? ' (the speech engine was installed without graphics-card support: run Setup again)' : ''}` : 'no NVIDIA graphics card';
-  if (IS_MAC) speech.addLog(`This Mac: Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
-  else {
-    speech.addLog(`This PC: ${card}; ${nano.cpuName || 'a processor'}, ${nano.threads} threads${nano.avx2 ? '' : ', no AVX2'}, ${nano.ramGB} GB of memory; ` +
-      `${localModel().label} ${hardware.localReady ? 'installed' : 'not installed'}; Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
-    speech.addLog(nano.fits ? 'The church model can run here (on the processor, with CrispASR)' +
-      (settings.nanoSlow > 0 ? `, but its 3-second test took ${settings.nanoSlow} s here: too slow, so Automatic uses Google.` : '.')
-      : `The church model is not for this PC: ${nano.why}. Automatic uses Google.`);
-  }
-  // Nano the default where it runs (10 Dec 2026): a PC listening with Google, the default until then, goes to Automatic once
-  // (its corner card says so, with a button back to Google). A new one starts on Automatic.
-  if (!settings.nanoAsked) {
+  speech.addLog(`This ${here()}: ${nano.cpuName || 'a processor'}, ${nano.threads} threads${nano.avx2 ? '' : ', no AVX2'}, ${nano.ramGB} GB of memory; ` +
+    `${MODEL.label} ${hardware.localReady ? 'installed' : 'not installed'}; Google Chrome ${hardware.chrome ? 'found' : 'not found'}.`);
+  speech.addLog(nano.fits ? `${MODEL.label} can run here (with SamehASR, on the graphics card when there is one)` +
+    (settings.nanoSlow > 0 ? `, but its 3-second test took ${settings.nanoSlow} s here: too slow, so Automatic uses Google.` : '.')
+    : `${MODEL.label} is not for this ${here()}: ${nano.why}. Automatic uses Google.`);
+  // The model the default where it runs: a computer listening with Google goes to Automatic once (its corner card says so,
+  // with a button back to Google): a PC since 10 Dec 2026, a Mac since 3.4.30 (Google was its only free choice before).
+  // A new one starts on Automatic.
+  const asked = IS_MAC ? 'macModelAsked' : 'nanoAsked';
+  if (!settings[asked]) {
     const move = settings.speechProvider === 'google' && nanoAuto();
-    settings = Object.assign({}, settings, { nanoAsked: true }, move ? { speechProvider: 'auto' } : {});
+    settings = Object.assign({}, settings, { [asked]: true }, move ? { speechProvider: 'auto' } : {});
     try { saveSettings(settings); } catch { /* asked again next time */ }
-    if (move) { speech.addLog('Speech recognition: Google → Automatic, which listens with the church model on this PC' + (hardware.localReady ? '.' : ' once it is downloaded.')); broadcast('settings', publicSettings()); }
+    if (move) { speech.addLog(`Speech recognition: Google → Automatic, which listens with ${MODEL.label} on this ${here()}` + (hardware.localReady ? '.' : ' once it is downloaded.')); broadcast('settings', publicSettings()); }
   }
-  modelChanged();                              // (the console: whether Nano runs here, for the tutorial and the corner card)
-  if (settings.speechProvider === 'auto') speech.addLog('Speech recognition: Automatic → ' + (autoProvider() === 'local' ? `${localModel().label} on this PC.` : 'Google, through Chrome' + (nanoAuto() ? ' until the church model is here.' : '.')));
+  modelChanged();                              // (the console: whether the model runs here, for the tutorial and the corner card)
+  if (settings.speechProvider === 'auto') speech.addLog('Speech recognition: Automatic → ' + (autoProvider() === 'local' ? `${MODEL.label} on this ${here()}.` : 'Google, through Chrome' + (nanoAuto() ? ` until ${MODEL.label} is here.` : '.')));
   applySpeechSettings();
-  // the model downloaded by itself: Nano, for Automatic where it runs, or for On this PC (a PC that had Cohere Transcribe
-  // Arabic gets it in its place). Transcribe 2 only when it is chosen in Settings.
-  if (!hardware.localReady && settings.localModel === 'nano' && (settings.speechProvider === 'local' || (settings.speechProvider === 'auto' && nanoAuto())))
-    installModel(settings.speechProvider === 'local' ? 'On this PC is chosen and its model is not here yet' : 'this PC can run the church model', { auto: true });
+  // the model downloaded by itself: for Automatic where it runs, or for On this PC (a PC that had another model gets it in
+  // its place)
+  if (!hardware.localReady && (settings.speechProvider === 'local' || (settings.speechProvider === 'auto' && nanoAuto())))
+    installModel(settings.speechProvider === 'local' ? 'On this PC is chosen and its model is not here yet' : `this ${here()} can run ${MODEL.label}`, { auto: true });
 });
 
-// ---- the speech model for this PC: downloaded only when "On this PC" is chosen (Settings -> Listening). engine\setup.ps1
-// adds PyTorch (about 3 GB with an NVIDIA card, 0.2 GB without) and the model (4 GB, straight into engine\models).
-// The Hugging Face key for the model's download. The download zip carries a read-only one (engine\hf-token.json, never
-// part of the code on GitHub), so the model downloads without signing in; a token saved in Settings is used first.
-// It is kept reversed and in base64, so leak checkers that look for "hf_..." don't switch it off. It can only download.
-const BUILT_IN_HF = (() => {
-  try { const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'engine', 'hf-token.json'), 'utf8').replace(/^﻿/, ''));
-    return cleanKey(j.token || [...Buffer.from(j.key || '', 'base64').toString('utf8')].reverse().join('')); }
-  catch { return ''; }
-})();
-const hfToken = () => secrets.hfToken || BUILT_IN_HF;
+// ---- the model for this computer: downloaded by itself where Automatic finds the computer can run it, or when "On this
+// PC" is chosen. Windows: engine\setup.ps1 -Nano (the light engine's packages, then engine\get_model.py: the model and
+// SamehASR into engine\). A Mac: engine/get_model.py with the app's own Python, the model only, into Application Support.
 function folderMB(dir) {
   let n = 0;
   const walk = d => {
@@ -880,56 +882,49 @@ function folderMB(dir) {
 }
 function modelInfo() {
   return { state: modelJob.state, step: modelJob.step, error: modelJob.error, startedAt: modelJob.startedAt, ready: hardware.localReady,
-    modelMB: modelJob.state === 'running' ? folderMB(modelJob.dir || modelDir()) : 0, hfTokenSet: !!secrets.hfToken,
-    which: settings.localModel === 'nano' ? 'nano' : 't2', label: localModel().label, expectMB: localModel().mb, auto: !!modelJob.auto,
+    modelMB: modelJob.state === 'running' ? folderMB(modelJob.dir || modelDir()) : 0,
+    which: 'nano', label: MODEL.label, expectMB: MODEL.mb, auto: !!modelJob.auto,
     nano: hardware.nano ? { fits: hardware.nano.fits, why: hardware.nano.why, slow: settings.nanoSlow || 0, auto: nanoAuto() } : null,
-    provider: settings.speechProvider };
+    provider: settings.speechProvider, mac: IS_MAC };
 }
 const modelChanged = () => broadcast('model', modelInfo());
-// The model's page on Hugging Face lets anyone download it once they have signed in and accepted its terms (accepted
-// straight away). This is asked before PyTorch is downloaded, so a refusal costs nothing.
+// the model's zip on GitHub can be reached (a redirect to GitHub's file store is fine); asked before the download starts
 async function modelAccess() {
-  // the church model: its zip on GitHub (a redirect to GitHub's file store is fine)
-  if (localModel().church) {
-    if (!CHURCH.url) return 'The church model has no download address (engine\\church-model.json).';
-    try {
-      const r = await fetchWithTimeout(CHURCH.url, 15000, { method: 'HEAD', redirect: 'manual' });
-      return r.status < 400 ? 'ok' : 'GitHub answered with error ' + r.status + '.';
-    } catch { return 'No internet connection.'; }
-  }
+  if (!CHURCH.url) return 'The model has no download address (engine\\church-model.json).';
+  if (IS_MAC && !fs.existsSync(SAMEHASR_EXE)) return 'This copy of the app has no SamehASR, which runs the model: download the app again.';
   try {
-    const r = await fetchWithTimeout(`https://huggingface.co/CohereLabs/${localModel().name}/resolve/main/config.json`, 15000,
-      { method: 'HEAD', redirect: 'manual', headers: hfToken() ? { Authorization: 'Bearer ' + hfToken() } : {} });
-    if (r.status === 401 || r.status === 403) return 'token';
-    return r.status < 400 ? 'ok' : 'Hugging Face answered with error ' + r.status + '.';
+    const r = await fetchWithTimeout(CHURCH.url, 15000, { method: 'HEAD', redirect: 'manual' });
+    return r.status < 400 ? 'ok' : 'GitHub answered with error ' + r.status + '.';
   } catch { return 'No internet connection.'; }
 }
-// o.auto: started by itself (Nano where it runs), not from Settings: the console's corner card says so
+// o.auto: started by itself (the model where it runs), not from Settings: the console's corner card says so
 async function installModel(why, o) {
-  if (modelJob.state === 'running' || IS_MAC) return;
+  if (modelJob.state === 'running') return;
   refreshHardware();
   if (hardware.localReady) { modelChanged(); return; }
   Object.assign(modelJob, { state: 'running', step: 'Checking that the model can be downloaded…', error: '', startedAt: Date.now(), dir: modelDir(), auto: !!(o && o.auto) });
   modelChanged();
-  const access = modelFilesHere() ? 'ok' : await modelAccess();
+  const access = modelFilesHere() && !IS_MAC ? 'ok' : await modelAccess();
   if (access !== 'ok') {
-    Object.assign(modelJob, { state: access === 'token' ? 'needs-token' : 'failed', step: '', error: access === 'token' ? '' : access });
+    Object.assign(modelJob, { state: 'failed', step: '', error: access });
     refreshHardware();
-    speech.addLog(access === 'token' ? 'Speech model for this PC: Hugging Face asks for a sign-in token first (Settings → Listening). Google listens meanwhile.'
-      : 'Speech model for this PC: could not download it. ' + access);
+    speech.addLog('Speech model for this computer: could not download it. ' + access);
     modelChanged();
     return;
   }
-  speech.addLog(`Speech model for this PC: downloading ${localModel().label} (${why}). Google listens until it is ready.`);
+  speech.addLog(`Speech model for this computer: downloading ${MODEL.label} (${why}). Google listens until it is ready.`);
   logLine('model', 'download started: ' + why);
-  const env = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' });
-  if (hfToken()) env.HF_TOKEN = hfToken();
-  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   let proc;
   try {
-    // (the church model: its zip with CrispASR, no PyTorch: setup.ps1 -Nano)
-    proc = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'engine', 'setup.ps1'), '-App'].concat(settings.localModel === 'nano' ? ['-Nano'] : []),
-      { cwd: path.join(ROOT, 'engine'), env, windowsHide: true });
+    if (IS_MAC) {
+      fs.mkdirSync(MODELS_DIR, { recursive: true });
+      proc = spawn(enginePython(path.join(ROOT, 'engine')).exe, ['-I', '-B', path.join(ROOT, 'engine', 'get_model.py'), path.join(ROOT, 'engine'), '--models-into', MODELS_DIR],
+        { cwd: MODELS_DIR, env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' }) });
+    } else {
+      const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      proc = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'engine', 'setup.ps1'), '-App', '-Nano'],
+        { cwd: path.join(ROOT, 'engine'), env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8' }), windowsHide: true });
+    }
   } catch (e) {
     Object.assign(modelJob, { state: 'failed', step: '', error: 'Could not start the download: ' + e.message });
     refreshHardware(); modelChanged(); return;
@@ -941,7 +936,7 @@ async function installModel(why, o) {
       line = line.trim();
       if (!line || /^\[notice\]|^Requirement already satisfied|^Using cached|━|\d+%\|/.test(line)) continue;
       logLine('model', line);
-      if (/^(Downloading|Installing|Getting|Successfully installed|NVIDIA|PyTorch|Speech engine ready|Model download failed)/i.test(line)) {
+      if (/^(Downloading|Installing|Getting|Removing|Removed|Successfully installed|Speech engine ready|Model download failed)/i.test(line)) {
         modelJob.step = line.replace(/\s*\(\S+\)\s*$/, '').slice(0, 160);
         modelChanged();
       }
@@ -960,15 +955,12 @@ async function installModel(why, o) {
     if (stopped) { /* already said */ }
     else if (code === 0 && hardware.localReady) {
       Object.assign(modelJob, { state: 'done', step: '', error: '' });
-      speech.addLog('Speech model for this PC: ready.');
+      speech.addLog('Speech model for this computer: ready.');
       if (speech.listening) { modelJob.switchWhenIdle = true; speech.addLog('It is used once listening stops.'); }
       else applySpeechSettings();
-    } else if (code === 3) {
-      Object.assign(modelJob, { state: 'needs-token', step: '', error: '' });
-      speech.addLog('Speech model for this PC: Hugging Face asks for a sign-in token first (Settings → Listening).');
     } else {
-      Object.assign(modelJob, { state: 'failed', step: '', error: `The download stopped (code ${code}). Try again carries on from where it stopped; data\\logs has the details.` });
-      speech.addLog('Speech model for this PC: ' + modelJob.error);
+      Object.assign(modelJob, { state: 'failed', step: '', error: `The download stopped (code ${code}). Try again carries on from where it stopped; the log has the details.` });
+      speech.addLog('Speech model for this computer: ' + modelJob.error);
     }
     modelChanged();
   });
@@ -1013,8 +1005,8 @@ reporter = require('./reports.js').createReporter({
     return {
       speech: { provider: speechProvider(), setting: settings.speechProvider, language: settings.listenLang,
         input: { kind: settings.inputKind, name: settings.inputKind === 'loopback' ? settings.speakerName : settings.micName },
-        gpu: hardware.gpu, gpuGood: hardware.gpuGood, chrome: !!hardware.chrome, localReady: hardware.localReady,
-        device: settings.speechDevice, hints: settings.speechHints !== false,
+        chrome: !!hardware.chrome, localReady: hardware.localReady, model: hardware.localReady ? MODEL.label : '',
+        hints: settings.speechHints !== false,
         // the engine's own word on what listens: its model, the device it runs on, and how it stands now
         engine: Object.assign({}, speech.info, { state: speech.state, message: speech.message }),
         // which services have a key on this PC (whether, never the key)
@@ -1032,7 +1024,7 @@ speech.on('status', st => {
     wasListening = listening;
   }
   broadcast('speech', st); hub.emit('speech', st);
-  if (st && st.test != null && st.device === 'cpu' && /Church model/.test(st.model || '')) nanoTested(st.test);
+  if (st && st.test != null && st.device === 'cpu' && st.model === MODEL.label) nanoTested(st.test);
   const line = `${st.state}${st.message ? ': ' + st.message : ''}${st.inputState && st.inputState.name ? `  [${st.inputState.kind}: ${st.inputState.name}${st.inputState.ok === false ? ' NOT OPEN' : ''}]` : ''}`;
   if (line !== lastSpeechLine) { lastSpeechLine = line; logLine('speech', line); }
 });
@@ -2044,6 +2036,8 @@ const routes = {
     if (!lines.length) return json(res, 400, { error: 'No words to show.' });
     // (next: the first lines of the slide after it, for the phone's "Next" and its Translate tab)
     const next = (Array.isArray(b.next) ? b.next : []).map(x => String(x).slice(0, 300)).filter(Boolean).slice(0, 12);
+    // (all: every line of the song, for the model on this computer to listen out for: phraseList)
+    if (Array.isArray(b.all)) rememberSong(b.id, b.title, b.all.map(x => String(x).slice(0, 300)));
     setScreen({ type: 'lyrics', song: { id: b.id, title: String(b.title || '').slice(0, 200), slide: Math.max(0, +b.slide || 0), total: Math.max(0, +b.total || 0),
       tag: String(b.tag || '').slice(0, 40), lines, next } }, String(b.why || 'operator').slice(0, 30));
     json(res, 200, { ok: true });
@@ -2332,11 +2326,6 @@ const routes = {
   'GET /api/model': (req, res) => { refreshHardware(); json(res, 200, modelInfo()); },
   'POST /api/model/install': async (req, res) => {
     if (!isLocal(req)) return json(res, 403, { error: 'The model can only be downloaded from this PC.' });
-    const b = await readBody(req);
-    if (typeof b.hfToken === 'string' && b.hfToken.trim()) {
-      secrets.hfToken = cleanKey(b.hfToken);
-      try { saveSettings(settings); } catch { /* kept for this time */ }
-    }
     installModel('asked for in Settings');
     json(res, 200, modelInfo());
   },

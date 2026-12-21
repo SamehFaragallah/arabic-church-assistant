@@ -3,8 +3,8 @@
 # Nothing has to be installed on the PC first (no Python, no Node.js): everything goes into this folder.
 #   1. the desktop app itself (bin\Arabic Church Assistant.exe, built on Electron; downloaded once, about 150 MB)
 #   2. the speech engine for Google speech and the paid services (engine\python: a Python of its own, about 80 MB to
-#      download). The speech model that runs on this PC (3 to 7 GB more) is downloaded only when it is chosen in
-#      Settings -> Listening -> On this PC, or with Setup.bat -Model.
+#      download). Sameh's AI Speech Model, which runs on this PC (about 0.3 GB more), comes by itself where the PC can
+#      run it (Automatic), or with Settings -> Speech recognition -> On this PC, or with Setup.bat -Model.
 #   3. "Arabic Church Assistant" shortcuts on the desktop and in the Start menu
 param([switch]$Cpu, [switch]$Repair, [switch]$NoEngine, [switch]$Model)
 $ErrorActionPreference = 'Continue'
@@ -81,21 +81,18 @@ if (-not (Test-Path $stamp) -or (Get-Content $stamp -Raw).Trim() -ne $want) {
 if (-not $NoEngine) {
   Write-Host ""
   $args2 = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'engine\setup.ps1'))
-  if ($Cpu) { $args2 += '-Cpu' }
   if ($Repair) { $args2 += '-Repair' }
-  # (a PC that has the model already keeps it, with what it needs)
-  # (the model is the church model, since 3.4.26: Cohere Transcribe 2 Nano trained on Arabic church services, in 4 bits,
-  #  run by CrispASR, no PyTorch; Transcribe 2 stays where it is already. A PC with the models before, Cohere Transcribe 2
-  #  Nano as it came or Cohere Transcribe Arabic, gets the church model)
+  # (a PC that has a model on it already gets Sameh's AI Speech Model, since 3.4.30, in its place: the church model of
+  #  3.4.26, Cohere Transcribe 2 (the large model, which is no longer offered), Cohere Transcribe 2 Nano as it came, or
+  #  Cohere Transcribe Arabic)
   $m = Join-Path $root 'engine\models'
-  $hasT2 = Test-Path (Join-Path $m 'cohere-transcribe-2.0\model.safetensors')
-  $hasModel = $hasT2 -or (Test-Path (Join-Path $m 'church-model-4\model-q4_k.gguf')) -or (Test-Path (Join-Path $m 'cohere-transcribe-2.0-nano\model.safetensors')) -or (Test-Path (Join-Path $m 'cohere-transcribe-arabic-07-2026\model.safetensors'))
-  if (-not $hasT2) { $args2 += '-Nano' }
+  $hasModel = (Test-Path (Join-Path $m 'sameh-speech-model-v2\model-q4_k.gguf')) -or (Test-Path (Join-Path $m 'church-model-4\model-q4_k.gguf')) -or (Test-Path (Join-Path $m 'cohere-transcribe-2.0\model.safetensors')) -or (Test-Path (Join-Path $m 'cohere-transcribe-2.0-nano\model.safetensors')) -or (Test-Path (Join-Path $m 'cohere-transcribe-arabic-07-2026\model.safetensors'))
+  $args2 += '-Nano'
   if ($Model -or $hasModel) {
-    Say "Setting up the speech engine with the model for this PC (the first time takes a few minutes and downloads about 0.3 GB; Transcribe 2 with an NVIDIA card 4 GB)..." Cyan
+    Say "Setting up the speech engine with Sameh's AI Speech Model (the first time takes a few minutes and downloads about 0.3 GB)..." Cyan
   } else {
     $args2 += '-Light'
-    Say "Setting up the speech engine for Google speech (about 80 MB). The model for this PC is downloaded only if it is chosen in Settings." Cyan
+    Say "Setting up the speech engine for Google speech (about 80 MB). Sameh's AI Speech Model comes by itself where this PC can run it." Cyan
   }
   & powershell @args2
   if ($LASTEXITCODE -ne 0) { Say "!! The speech engine is not ready yet (see above). $Name opens anyway; run Setup again to finish it." Yellow }
