@@ -15,6 +15,7 @@ on:
   push:
     branches: [mac-build]
 jobs:
+  # built for both on an Intel Mac: GitHub's Apple chips are often all taken (24 Dec 2026)
   mac:
     name: ${{ matrix.label }}
     if: ${{ !contains(github.event.head_commit.message, '[runtime]') }}
@@ -22,9 +23,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { label: AppleSilicon, arch: arm64, on: macos-15 }
-          - { label: Intel, arch: x64, on: macos-15-intel }
-    runs-on: ${{ matrix.on }}
+          - { label: AppleSilicon, arch: arm64 }
+          - { label: Intel, arch: x64 }
+    runs-on: macos-15-intel
     timeout-minutes: 120
     env:
       PROFILE: ${{ inputs.release && 'ship' || 'fast' }}
@@ -33,18 +34,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
-        id: kept
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target/mac
-          key: mac-${{ matrix.arch }}-${{ env.PROFILE }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: mac-${{ matrix.arch }}-${{ env.PROFILE }}-
-      # (a microphone that is not there: what the Mac plays goes into it)
-      - name: Made-up microphone
-        continue-on-error: true
-        run: brew install --quiet blackhole-2ch switchaudio-osx && sudo killall coreaudiod
+          key: mac-on-intel-${{ matrix.arch }}-${{ env.PROFILE }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            mac-on-intel-${{ matrix.arch }}-${{ env.PROFILE }}-
+            mac-${{ matrix.arch }}-${{ env.PROFILE }}-
       - run: rustup update stable --no-self-update && rustc --version
       - name: The app
         run: bash tools/build-mac.sh ${{ matrix.arch }}
@@ -54,30 +52,21 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target/mac
-          key: mac-${{ matrix.arch }}-${{ env.PROFILE }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
-      - name: Used
-        run: python3 tools/mac-look.py
+          key: mac-on-intel-${{ matrix.arch }}-${{ env.PROFILE }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: mac-look-${{ matrix.label }}
-          path: target/mac-look
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        if: ${{ inputs.release }}
-        with:
-          name: mac-app-${{ matrix.label }}
+          name: ${{ inputs.release && 'mac-app' || 'mac-quick' }}-${{ matrix.label }}
           path: dist/release/*.zip
           compression-level: 0
-  # the same app on an older and a newer macOS
-  others:
-    name: on ${{ matrix.on }}
-    if: ${{ inputs.release }}
+          retention-days: ${{ inputs.release && 30 || 3 }}
+  used:
+    name: ${{ matrix.app }} on ${{ matrix.on }}
     needs: mac
     strategy:
       fail-fast: false
       matrix:
-        on: [macos-14, macos-26]
+        # (a release: on an older and a newer macOS too)
+        include: ${{ fromJSON(inputs.release && '[{"app":"Intel","on":"macos-15-intel"},{"app":"AppleSilicon","on":"macos-14"},{"app":"AppleSilicon","on":"macos-15"},{"app":"AppleSilicon","on":"macos-26"}]' || '[{"app":"Intel","on":"macos-15-intel"},{"app":"AppleSilicon","on":"macos-15"}]') }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 30
     env:
@@ -85,17 +74,20 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@v4
-      - continue-on-error: true
+      # (a microphone that is not there: what the Mac plays goes into it)
+      - name: Made-up microphone
+        continue-on-error: true
         run: brew install --quiet blackhole-2ch switchaudio-osx && sudo killall coreaudiod
       - uses: actions/download-artifact@v4
         with:
-          name: mac-app-AppleSilicon
+          name: ${{ inputs.release && 'mac-app' || 'mac-quick' }}-${{ matrix.app }}
           path: dist/release
-      - run: python3 tools/mac-look.py
+      - name: Used
+        run: python3 tools/mac-look.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-look-${{ matrix.on }}
+          name: mac-look-${{ matrix.app }}-${{ matrix.on }}
           path: target/mac-look
           if-no-files-found: ignore
   tests:

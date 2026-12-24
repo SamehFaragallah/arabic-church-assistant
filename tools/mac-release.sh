@@ -18,7 +18,7 @@ xcrun notarytool history --keychain-profile "$MAC_NOTARY_PROFILE" >/dev/null 2>&
   { echo "Apple's notary does not know the profile $MAC_NOTARY_PROFILE on this Mac. Run this, then start again:  xcrun notarytool store-credentials $MAC_NOTARY_PROFILE" >&2; exit 1; }
 gh release view "$TAG" --repo "$REPO" --json tagName >/dev/null || { echo "There is no release $TAG yet." >&2; exit 1; }
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
-# (GitHub keeps an app only when it passed tools/mac-look.py there: the newest run that kept both)
+# (the newest release build there: look first that its jobs "… on macos-…" are green)
 RUN="${1:-$(gh api "repos/$REPO/actions/artifacts?name=mac-app-Intel&per_page=1" --jq '.artifacts[0].workflow_run.id // empty')}"
 [ -n "$RUN" ] || { echo "GitHub has no Mac apps yet: Actions, Mac, Run workflow, on GitHub." >&2; exit 1; }
 echo "== Arabic Church Assistant $VERSION for the Mac, built by GitHub (run $RUN), signed by: $(echo "$FOUND" | sed 's/.*"\(.*\)".*/\1/')"
