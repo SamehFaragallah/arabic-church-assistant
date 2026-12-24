@@ -61,4 +61,4 @@ if __name__ == '__main__':
     one, many = icon(256), ico(SIZES)
     for f in ('assets/icon.png', 'crates/shell/assets/icon.png', 'docs/img/icon.png'): put(f, one)
     for f in ('assets/icon.ico', 'crates/shell/assets/icon.ico'): put(f, many)
-    put('assets/icon-mac.png', mac(1024)); put('assets/logo.svg', svg()); put('crates/ui/assets/logo-small.svg', svg(24))
+    put('assets/icon-mac.png', mac(1024)); put('assets/logo.svg', svg()); put('crates/ui/assets/logo-small.svg', svg(24)); put('docs/img/logo-small.svg', svg(24))
