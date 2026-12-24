@@ -19,7 +19,7 @@ xcrun notarytool history --keychain-profile "$MAC_NOTARY_PROFILE" >/dev/null 2>&
 gh release view "$TAG" --repo "$REPO" --json tagName >/dev/null || { echo "There is no release $TAG yet." >&2; exit 1; }
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 RUN="${1:-$(gh run list --repo "$REPO" --workflow mac.yml --event workflow_dispatch --status success --limit 1 --json databaseId --jq '.[0].databaseId')}"
-echo "== Arabic Church Assistant $VERSION for the Mac, built by GitHub (run $RUN), signed by: ${FOUND#*) }"
+echo "== Arabic Church Assistant $VERSION for the Mac, built by GitHub (run $RUN), signed by: $(echo "$FOUND" | sed 's/.*"\(.*\)".*/\1/')"
 gh run download "$RUN" --repo "$REPO" --name mac-app-AppleSilicon --name mac-app-Intel --dir "$W/built"
 for LABEL in AppleSilicon Intel; do
   echo "-- $LABEL"

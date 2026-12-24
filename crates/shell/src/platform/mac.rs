@@ -508,8 +508,11 @@ impl Platform for Mac {
             p.setCanChooseDirectories(false);
             p.setAllowsMultipleSelection(many);
             let kinds: Vec<_> = kinds.split(' ').map(ns).collect();
-            #[allow(deprecated)] // (its successor needs macOS 11, and knows no mkv or opus)
-            p.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&kinds)));
+            // (old, but its successor needs macOS 11 and knows no mkv or opus; without it every file can be chosen)
+            #[allow(deprecated)]
+            if p.respondsToSelector(sel!(setAllowedFileTypes:)) {
+                p.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&kinds)));
+            }
             if p.runModal() != NSModalResponseOK {
                 return vec![];
             }

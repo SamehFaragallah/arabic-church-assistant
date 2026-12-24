@@ -42,7 +42,7 @@ if [ ! -f "$SRC/engine/models/$(json name)/$(json file)" ]; then
   unzip -q -o "$M/model.zip" 'models/*' -d "$SRC/engine"
   rm -rf "$M"
 fi
-for f in web/remote.html engine/church-model.json data/en_kjv.json assets/fonts assets/icon.png; do
+for f in web/remote.html engine/church-model.json data/en_kjv.json assets/fonts assets/icon-mac.png; do
   [ -e "$SRC/$f" ] || { echo "Missing from the workspace: $f" >&2; exit 1; }
 done
 
@@ -94,12 +94,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
-# ---- the icon (from assets/icon.png, the old app's electron/icon.png)
+# ---- the icon (assets/icon-mac.png: assets/icon.png in the shape of a Mac's icons)
 ICONSET="$WORK/icon.iconset"
 mkdir "$ICONSET"
 for s in 16 32 128 256 512; do
-  sips -z "$s" "$s" "$SRC/assets/icon.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s * 2)) $((s * 2)) "$SRC/assets/icon.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z "$s" "$s" "$SRC/assets/icon-mac.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s * 2)) $((s * 2)) "$SRC/assets/icon-mac.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/icon.icns"
 
