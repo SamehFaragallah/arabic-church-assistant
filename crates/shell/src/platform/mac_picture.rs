@@ -67,7 +67,8 @@ struct Follow {
     wide: Cell<f64>,
     seen: Cell<bool>,
     gone: Cell<bool>,
-    asked: Cell<bool>,
+    /// which of its times in sight this is: the pictures of an earlier one stop
+    turn: Cell<u32>,
 }
 struct Live(Rc<Follow>);
 
@@ -79,7 +80,7 @@ pub fn mirror(display: isize, console: isize) -> Option<Box<dyn Mirror>> {
     view.setLayerContentsRedrawPolicy(NSViewLayerContentsRedrawPolicy::Never);
     view.setHidden(true);
     console.addSubview(&view);
-    Some(Box::new(Live(Rc::new(Follow { page, view, wide: Cell::new(0.0), seen: Cell::default(), gone: Cell::default(), asked: Cell::default() }))))
+    Some(Box::new(Live(Rc::new(Follow { page, view, wide: Cell::new(0.0), seen: Cell::default(), gone: Cell::default(), turn: Cell::default() }))))
 }
 impl Mirror for Live {
     fn show(&self, at: Option<(Rect, Rect)>) {
@@ -103,7 +104,8 @@ impl Mirror for Live {
         f.wide.set((at.width as f64 * w / of.width.max(1) as f64).round());
         f.view.setHidden(false);
         if !f.seen.replace(true) {
-            next(f.clone());
+            f.turn.set(f.turn.get() + 1);
+            next(f.clone(), f.turn.get());
         }
     }
 }
@@ -123,13 +125,12 @@ impl<T> Mine<T> {
     }
 }
 /// One picture, and the next after it, for as long as the preview is seen.
-fn next(f: Rc<Follow>) {
-    if f.gone.get() || !f.seen.get() || f.asked.replace(true) {
+fn next(f: Rc<Follow>, turn: u32) {
+    if f.gone.get() || !f.seen.get() || f.turn.get() != turn {
         return;
     }
     let (t, me) = (Instant::now(), f.clone());
     snapshot(&f.page, f.wide.get(), move |image| {
-        me.asked.set(false);
         if me.gone.get() {
             return;
         }
@@ -139,7 +140,7 @@ fn next(f: Rc<Follow>) {
         let took = t.elapsed();
         let (wait, again) = (EACH.saturating_sub(took).max(took * 2), Mine(me.clone()));
         if let Ok(when) = wait.try_into() {
-            let _ = DispatchQueue::main().after(when, move || next(again.take()));
+            let _ = DispatchQueue::main().after(when, move || next(again.take(), turn));
         }
     });
 }

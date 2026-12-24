@@ -461,7 +461,8 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
         .with_url(&o.url)
         .with_background_color((0, 0, 0, 255))
         .with_visible(true)
-        .with_focused(false)
+        // (a person types in the sign-in)
+        .with_focused(sign_in)
         .with_autoplay(o.autoplay)
         .with_devtools(false)
         .with_hotkeys_zoom(false)
@@ -483,6 +484,8 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
             if sign_in {
                 if matches!(e, wry::PageLoadEvent::Finished) && signed_in(&url) {
                     load(VideoEvent::SignedIn);
+                } else if matches!(e, wry::PageLoadEvent::Finished) && refused(&url) {
+                    load(VideoEvent::Note("Google does not let this window sign in".into()));
                 }
                 return;
             }
@@ -500,6 +503,11 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
         });
     if let Some(s) = &o.extra_script {
         b = b.with_initialization_script(s.as_str());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use wry::WebViewBuilderExtDarwin;
+        b = b.with_on_web_content_process_terminate_handler(move || on(VideoEvent::Crashed("the page's process stopped".into())));
     }
     #[cfg(windows)]
     let made = {

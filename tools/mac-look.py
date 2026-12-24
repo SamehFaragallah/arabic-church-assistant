@@ -187,7 +187,7 @@ if hole:
 
 # ---- at rest
 p = pid(); time.sleep(4)
-print('     at rest:', run('ps', '-o', '%cpu=,rss=', '-p', p)[1], '(% of one core, KB);', run('footprint', p, t=30)[1].split('\n')[0][:160])
+print('     at rest:', run('ps', '-o', '%cpu=,rss=', '-p', p)[1], '(% of one core, KB);', ' '.join(l.strip() for l in run('footprint', p, t=30)[1].split('\n') if 'ootprint' in l)[:200])
 
 # ---- the menu bar: Settings, and Quit asks first
 print('settings:', key('keystroke ","', 'command')); time.sleep(3); shot('settings'); key('keystroke "w"', 'command'); time.sleep(1)
