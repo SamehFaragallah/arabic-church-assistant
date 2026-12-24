@@ -4,7 +4,7 @@
 //! tests/shots/ (console with the live preview, Settings with the preview, the display, a screen number).
 use aca_client::Event;
 use aca_shell::platform::Fake;
-use aca_shell::rules::{DisplayWay, Kind, Rect, Screen};
+use aca_shell::rules::{DisplayWay, Kind, Rect, Screen, matching};
 use aca_shell::{App, Cmd, Msg, Options};
 use iced::advanced::renderer::{self, Headless};
 use iced::window;
@@ -514,8 +514,17 @@ fn whatever_the_screens_do_the_display_is_seen() {
             match any(14) {
                 n @ 0..=3 => {
                     let s = any(sets.len());
-                    did.push(format!("screens {s}{}", if n == 0 { ", said by the system" } else { "" }));
+                    // the console's screen gone, and now and then for no reason: the system puts the console on the main one,
+                    // before the program has read the screens again
+                    let at = a.crec.map(|r| r.win.rect).unwrap_or_default();
+                    let moved = n == 0 || matching(&sets[s], &at).is_none();
+                    did.push(format!("screens {s}{}", if moved { ", the console moved" } else { "" }));
                     fake.set_screens(sets[s].clone());
+                    if let Some(m) = sets[s].iter().find(|x| x.primary).filter(|_| moved) {
+                        let w = m.work_area;
+                        let _ = a.update(Msg::Read(c, Some(win(Rect::new(w.x - 8, w.y - 8, w.width + 16, w.height + 16), true, (w.width, w.height)))));
+                    }
+                    let _ = a.update(Msg::Cmd(Cmd::ScreenMessage("WM_DISPLAYCHANGE".into())));
                     let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
                 }
                 4..=6 => {
@@ -556,6 +565,7 @@ fn whatever_the_screens_do_the_display_is_seen() {
         screen(&mut a, json!({ "type": "clear" }));
         // both screens there, for good
         fake.set_screens(two());
+        let _ = a.update(Msg::Cmd(Cmd::ScreenMessage("WM_DISPLAYCHANGE".into())));
         let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
         let _ = a.update(Msg::Cmd(Cmd::OpenDisplay));
         for _ in 0..40 {
@@ -573,7 +583,15 @@ fn whatever_the_screens_do_the_display_is_seen() {
         let screens = two();
         let other = screens.iter().find(|s| Some(s.id) != on).expect("another screen");
         let fills = a.d_own && a.d_full && d.win.rect == aca_shell::rules::composed_rect(other, &screens);
-        assert!(shown && fills, "evening {evening}: shown {shown}, console on {on:?}, display {:?} own {} full {}\n{did:?}\n{seen:#?}", d.win.rect, a.d_own, a.d_full);
+        let at = a.crec.map(|r| r.win.rect).unwrap_or_default();
+        let home = matching(&screens, &at).map(|s| s.id) == on;
+        assert!(
+            shown && fills && home,
+            "evening {evening}: shown {shown}, console at {at:?} (its screen: {on:?}), display {:?} own {} full {}\n{did:?}\n{seen:#?}",
+            d.win.rect,
+            a.d_own,
+            a.d_full
+        );
     }
 }
 

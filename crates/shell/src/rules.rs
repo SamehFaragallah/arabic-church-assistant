@@ -543,6 +543,16 @@ impl ScreenWatch {
     pub fn again(&mut self, now: Instant) {
         self.calm = Some(now + CALM);
     }
+    /// The screens are as they were, but a window is not where it belongs: whether it is put back now, or once they have
+    /// settled. (Counted like a change: whatever moves it, this does not go round.)
+    pub fn put_back(&mut self, now: Instant) -> bool {
+        self.placed.push(now);
+        let still = !self.storming(now);
+        if !still {
+            self.again(now);
+        }
+        still
+    }
     /// The screens are changing over and over (more than four times in 20 s): things are left where they are.
     pub fn storming(&self, now: Instant) -> bool {
         self.placed.iter().filter(|t| now.saturating_duration_since(**t) < CHANGES_WINDOW).count() > MOST_CHANGES

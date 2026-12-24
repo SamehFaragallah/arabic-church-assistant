@@ -1387,6 +1387,8 @@ impl App {
             Cmd::Video(e) => self.video_event(e),
             Cmd::ScreenMessage(m) => {
                 (self.log)(&format!("Windows said the screens changed: {m}."));
+                // (looked at once it has settled, also when the screens are as they were by then: `astray`)
+                self.watch.report(Instant::now(), &m);
                 Task::none()
             }
             Cmd::Sleep(going) => {
@@ -1640,6 +1642,13 @@ impl App {
                     }
                     t.push(self.notify());
                 }
+                // (a screen that was gone and back within the second: the windows may have been moved off it)
+                Watch::Nothing if self.astray() && self.watch.put_back(now) => {
+                    let on = self.console_on();
+                    let s = self.keeper.settled(now, &screens, on);
+                    t.push(self.settled(s));
+                    t.push(self.notify());
+                }
                 Watch::Nothing => {}
             }
         }
@@ -1885,6 +1894,13 @@ impl App {
                 Task::batch([t, self.display_on_top(true)])
             }
         }
+    }
+    /// The screens are as they were, but the console is not on the screen it belongs on, or a display that filled the
+    /// projector no longer does: the system moves the windows off a screen that goes, also when it is back within the second.
+    fn astray(&self) -> bool {
+        let home = self.keeper.console().filter(|id| self.screens.iter().any(|s| s.id == *id));
+        self.console_on().zip(home).is_some_and(|(on, home)| on != home)
+            || (self.d_full && self.d_own && self.world(|w| !w.place_display().is_empty()))
     }
     /// the screen the console is on now (none: not open, or minimized)
     fn console_on(&self) -> Option<i64> {
