@@ -125,7 +125,23 @@ fn mac_update_at_quit(folders: &Folders, exe: Option<&Path>, restart: bool) -> b
     true
 }
 
+/// A Mac lets a program have 256 files and connections open (2,560 with windows) unless it asks for more; every phone that
+/// follows takes two at least.
+#[cfg(unix)]
+fn more_open_files() {
+    // SAFETY: both only read and write the one structure given
+    unsafe {
+        let mut l: libc::rlimit = std::mem::zeroed();
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut l) == 0 && l.rlim_cur < 10_240 {
+            l.rlim_cur = l.rlim_max.min(10_240);
+            libc::setrlimit(libc::RLIMIT_NOFILE, &l);
+        }
+    }
+}
+
 fn main() {
+    #[cfg(unix)]
+    more_open_files();
     let args: Vec<String> = std::env::args().skip(1).collect();
     // the reports' sender, first thing (the running app starts this program again for it, detached and hidden)
     if args.iter().any(|a| a == "--send-reports") {

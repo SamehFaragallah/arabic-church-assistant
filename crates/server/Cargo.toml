@@ -26,3 +26,6 @@ percent-encoding = "2"
 if-addrs = "0.13"
 # the phone's small pictures (Electron's nativeImage did it before)
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"

@@ -338,10 +338,12 @@ impl Server {
                         }));
                     }
 
+                    // (the original ended here for good: after one connection that was given up before it was taken, or a
+                    // moment with too many files open, nothing was answered any more until the program was started again.
+                    // Found on a Mac, 24 Dec 2026)
                     Err(e) => {
                         log::error!("Error accepting new client: {}", e);
-                        inside_messages.push(e.into());
-                        break;
+                        thread::sleep(std::time::Duration::from_millis(50));
                     }
                 }
             }

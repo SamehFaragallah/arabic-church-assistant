@@ -1,12 +1,17 @@
 # Every crate's tests: built once, then run side by side (about 5 minutes): python tools/alltests.py. What fails is written to
-# target/rel/failed-<crate>-<test>.txt.
+# target/rel/failed-<crate>-<test>.txt. On a Mac as well (python3; the tests' programs may then have more files open than the
+# 256 a Mac's Terminal gives them).
 import json,os,subprocess,sys,time,re
 from concurrent.futures import ThreadPoolExecutor
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
-CARGO=os.path.join(os.environ['USERPROFILE'],'.cargo','bin','cargo.exe')
-env=dict(os.environ,PATH=os.environ['PATH']+';'+os.path.dirname(CARGO))
+WIN=os.name=='nt'; LOW={'creationflags':0x4000} if WIN else {}
+CARGO=os.path.join(os.path.expanduser('~'),'.cargo','bin','cargo.exe' if WIN else 'cargo')
+env=dict(os.environ,PATH=os.environ['PATH']+os.pathsep+os.path.dirname(CARGO))
+if not WIN:
+    import resource
+    resource.setrlimit(resource.RLIMIT_NOFILE,(8192,resource.getrlimit(resource.RLIMIT_NOFILE)[1])); os.nice(5)
 t=time.time()
-b=subprocess.run([CARGO,'test','--profile','fast','--workspace','--no-run','--message-format=json','--target-dir','target/rel'],env=env,capture_output=True,text=True,encoding='utf-8',errors='replace',creationflags=0x4000)
+b=subprocess.run([CARGO,'test','--profile','fast','--workspace','--no-run','--message-format=json','--target-dir','target/rel'],env=env,capture_output=True,text=True,encoding='utf-8',errors='replace',**LOW)
 if b.returncode: print(b.stderr[-3000:]); sys.exit(1)
 ex=[]
 for l in b.stdout.splitlines():
@@ -16,7 +21,7 @@ for l in b.stdout.splitlines():
 print('built %d test programs in %.0f s'%(len(ex),time.time()-t),flush=True); t=time.time()
 def run(x):
     s=time.time()
-    try: r=subprocess.run([x[0],'--test-threads','4'],cwd=x[1],env=dict(env,CARGO_MANIFEST_DIR=x[1]),capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=540,creationflags=0x4000)
+    try: r=subprocess.run([x[0],'--test-threads','4'],cwd=x[1],env=dict(env,CARGO_MANIFEST_DIR=x[1]),capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=540,**LOW)
     except subprocess.TimeoutExpired: return x,None,'',540
     return x,r.returncode,r.stdout+r.stderr,time.time()-s
 ok=bad=ign=0

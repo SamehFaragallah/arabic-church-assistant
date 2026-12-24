@@ -204,7 +204,8 @@ fn listen(server: &Server, l: TcpListener, tunnel: bool, proxied: Arc<Mutex<Hash
     std::thread::spawn(move || {
         for rq in h.incoming_requests() {
             let (me, proxied) = (me.clone(), proxied.clone());
-            std::thread::spawn(move || {
+            // (no thread left on this computer: this one request is not answered, the next ones are)
+            let _ = std::thread::Builder::new().spawn(move || {
                 if let Some(s) = me.upgrade() {
                     serve(&s, rq, tunnel, &proxied);
                 }
@@ -362,9 +363,13 @@ impl Server {
                 if stop.load(Ordering::Relaxed) {
                     return;
                 }
-                let Ok(c) = c else { continue };
+                let Ok(c) = c else {
+                    // (no room for it just now: not asked again at once)
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    continue;
+                };
                 let (cfg, proxied) = (cfg.clone(), proxied.clone());
-                std::thread::spawn(move || tls_connection(c, cfg, http_port, &proxied));
+                let _ = std::thread::Builder::new().spawn(move || tls_connection(c, cfg, http_port, &proxied));
             }
         });
         Ok(addr.port())
