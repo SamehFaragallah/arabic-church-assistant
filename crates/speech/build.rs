@@ -3,6 +3,8 @@
 fn main() {
     let f = "tests/data/church_cut.wav";
     println!("cargo:rerun-if-changed={f}");
+    // (its folder too: the file put back with its old date is seen)
+    println!("cargo:rerun-if-changed=tests/data");
     println!("cargo:rustc-check-cfg=cfg(church_recording)");
     if std::path::Path::new(f).is_file() {
         println!("cargo:rustc-cfg=church_recording");
