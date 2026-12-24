@@ -196,6 +196,8 @@ pub struct App {
     keep_keys: bool,
     /// the console's own screen and the screens it was arranged for; a screen that drops out for a moment
     pub keeper: Keeper,
+    /// a Mac: the console filled its screen's whole room while the screens were as they are
+    console_fills: bool,
     /// until then a move of the console off this screen is Windows', still putting windows back after a change
     settling: Option<(Instant, i64)>,
     /// the smallest size the console's and Settings' windows were told (`least_sizes`)
@@ -355,6 +357,7 @@ impl App {
             started: Instant::now(),
             way: o.display_way.unwrap_or_else(|| DisplayWay::from_env(std::env::var("ACA_DISPLAY_WINDOW").ok().as_deref())),
             keeper: Keeper::new(),
+            console_fills: false,
             settling: None,
             least: [None, None],
             zoom: 1.0,
@@ -626,6 +629,20 @@ impl App {
                         }
                         self.leaving.push((id, Leaving::new(k, then, Instant::now())));
                         tasks.push(window::set_mode(id, Mode::Windowed));
+                    }
+                }
+                // (a Mac's own way goes to and fro between two sizes it remembers, and did nothing for a window as large as its
+                // screen already: the window is given its screen's whole room, 24 Dec 2026)
+                Act::Maximize(k, on) if self.platform.name() == "darwin" => {
+                    let Some(r) = self.rec(k).map(|r| r.win.rect) else { continue };
+                    let room = rules::matching(&self.screens, &r).map(|s| s.work_area).filter(|_| on);
+                    if let Some(rec) = self.rec(k) {
+                        rec.win.maximized = on;
+                        if let Some(room) = room {
+                            rec.win.rect = room;
+                            let id = rec.id;
+                            tasks.push(self.place(id, room));
+                        }
                     }
                 }
                 Act::Maximize(k, on) => {
@@ -1168,6 +1185,10 @@ impl App {
                     rec.win = Win { full_screen: if k == Some(Kind::Display) { full } else if mac { w.full_screen } else { rec.win.full_screen }, ..w };
                 }
                 if k == Some(Kind::Console) {
+                    // (what the Mac makes of the window while its screens change is not what a person made of it)
+                    if mac && self.watch.due().is_none() && rules::screens_key(&screens(&*self.platform)) == rules::screens_key(&self.screens) {
+                        self.console_fills = rules::matching(&self.screens, &w.rect).is_some_and(|s| rules::fills(&w.rect, &s.work_area));
+                    }
                     let back = self.console_moved(w);
                     self.console_zoom(w);
                     if let Some(acts) = back {
@@ -1837,7 +1858,9 @@ impl App {
                 self.note(&note);
                 let mut acts = Vec::new();
                 self.settling = self.keeper.console().map(|own| (Instant::now() + Duration::from_secs(3), own));
-                if let Some(id) = console_to {
+                // (a Mac leaves a window as it is when its screen takes another resolution)
+                let again = self.keeper.console().filter(|_| self.console_fills);
+                if let Some(id) = console_to.or(again) {
                     acts.extend(self.world(|w| w.return_console(id)).unwrap_or_default());
                 }
                 acts.push(Act::PlaceDisplay);

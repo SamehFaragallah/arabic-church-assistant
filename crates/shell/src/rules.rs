@@ -728,7 +728,7 @@ impl DisplayWay {
 }
 
 /// The window fills the screen (a pixel more or less on a side: `composed_rect`).
-fn fills(w: &Rect, screen: &Rect) -> bool {
+pub(crate) fn fills(w: &Rect, screen: &Rect) -> bool {
     let near = |a: i32, b: i32| (a - b).abs() <= 1;
     near(w.x, screen.x) && near(w.y, screen.y) && near(w.x + w.width, screen.x + screen.width) && near(w.y + w.height, screen.y + screen.height)
 }
