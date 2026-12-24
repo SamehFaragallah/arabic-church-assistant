@@ -37,8 +37,8 @@ def icon(size):
     bg.paste(g, (0, 0), m); q = Image.new('L', (n, n), 0); ImageDraw.Draw(q).rounded_rectangle([0, 0, n - 1, n - 1], radius=round(n * 220 / 1024), fill=255); out = bg.convert('RGBA'); out.putalpha(q)
     return out.resize((size, size), Image.BOX if size <= 64 else Image.LANCZOS)
 def mac(size):
-    """as Apple's icons stand: 824 of 1024, with room around"""
-    w = round(size * 824 / 2048) * 2; c = Image.new('RGBA', (size, size), (0, 0, 0, 0)); c.paste(icon(w), ((size - w) // 2,) * 2); return c
+    """as Apple's icons stand: 824 of 1024, with room around (small: a little more of it, for whole pixels)"""
+    w = {16: 14, 32: 28, 64: 52}.get(size) or round(size * 824 / 2048) * 2; c = Image.new('RGBA', (size, size), (0, 0, 0, 0)); c.paste(icon(w), ((size - w) // 2,) * 2); return c
 def ico(sizes):
     pics = []
     for s in sizes: b = io.BytesIO(); icon(s).save(b, 'PNG', optimize=True); pics.append(b.getvalue())
@@ -61,4 +61,5 @@ if __name__ == '__main__':
     one, many = icon(256), ico(SIZES)
     for f in ('assets/icon.png', 'crates/shell/assets/icon.png', 'docs/img/icon.png'): put(f, one)
     for f in ('assets/icon.ico', 'crates/shell/assets/icon.ico'): put(f, many)
+    for s in (16, 32, 64): put('assets/icon-mac-%d.png' % s, mac(s))   # (scaled down by the Mac, their fine lines went soft)
     put('assets/icon-mac.png', mac(1024)); put('assets/logo.svg', svg()); put('crates/ui/assets/logo-small.svg', svg(24)); put('docs/img/logo-small.svg', svg(24))

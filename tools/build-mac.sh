@@ -101,6 +101,11 @@ for s in 16 32 128 256 512; do
   sips -z "$s" "$s" "$SRC/assets/icon-mac.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
   sips -z $((s * 2)) $((s * 2)) "$SRC/assets/icon-mac.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
+# (the small ones as tools/logo.py draws them, every edge on a whole pixel)
+cp "$SRC/assets/icon-mac-16.png" "$ICONSET/icon_16x16.png"
+cp "$SRC/assets/icon-mac-32.png" "$ICONSET/icon_16x16@2x.png"
+cp "$SRC/assets/icon-mac-32.png" "$ICONSET/icon_32x32.png"
+cp "$SRC/assets/icon-mac-64.png" "$ICONSET/icon_32x32@2x.png"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/icon.icns"
 
 # ---- the app's files (as in the Windows package: never web-dev/, nothing the church keeps)
