@@ -65,8 +65,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # (a release: on an older and a newer macOS too)
-        include: ${{ fromJSON(inputs.release && '[{"app":"Intel","on":"macos-15-intel"},{"app":"AppleSilicon","on":"macos-14"},{"app":"AppleSilicon","on":"macos-15"},{"app":"AppleSilicon","on":"macos-26"}]' || '[{"app":"Intel","on":"macos-15-intel"},{"app":"AppleSilicon","on":"macos-15"}]') }}
+        # (a release: on a newer macOS too; GitHub has no macOS 14 any more, 24 Dec 2026)
+        include: ${{ fromJSON(inputs.release && '[{"app":"Intel","on":"macos-15-intel"},{"app":"AppleSilicon","on":"macos-15"},{"app":"AppleSilicon","on":"macos-26"}]' || '[{"app":"Intel","on":"macos-15-intel"},{"app":"AppleSilicon","on":"macos-15"}]') }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 30
     env:

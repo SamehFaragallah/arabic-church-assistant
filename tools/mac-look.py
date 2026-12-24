@@ -2,11 +2,16 @@
 """On a Mac: the app out of dist/release's zip, opened as a person opens it but with its own scratch data, used, and looked
 at (pictures in target/mac-look): does it open, hear (a sentence spoken by the Mac, through a microphone that is not there),
 put the verse up, cover a second screen, play a video and come back from it, ask before it quits, and quit.
-GitHub's Mac runs it (.github/workflows/mac.yml). python3 tools/mac-look.py [<zip>]"""
-import functools, glob, http.server, json, os, platform, re, shutil, socketserver, subprocess, sys, threading, time, urllib.request
+GitHub's Mac runs it (.github/workflows/mac.yml). python3 tools/mac-look.py [<zip>]
+On a person's own Mac:  python3 tools/mac-look.py --here [--screen] <zip>
+Nothing of theirs is changed then (their sound, what they allowed, their own copy of the app and its data), the video is a real
+one from YouTube, no key is pressed, and the second screen that is not there only comes with --screen."""
+import atexit, functools, glob, http.server, json, os, platform, re, shutil, socketserver, subprocess, sys, threading, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT, PORT = os.path.join(ROOT, 'target', 'mac-look'), 5050
+HERE = '--here' in sys.argv
+OUT, PORT = os.path.join(ROOT, 'target', 'mac-look'), 5071 if HERE else 5050
+T0 = time.time()
 A = 'http://127.0.0.1:%d' % PORT
 ID = 'io.github.samehfaragallah.arabicchurchassistant'
 bad, shots = [], 0
@@ -43,7 +48,7 @@ def shot(name):
     run('screencapture', '-x', *files)
 def key(k, *mods):
     return run('osascript', '-e', 'tell application "System Events" to %s%s' % (k, ' using {%s}' % ', '.join(m + ' down' for m in mods) if mods else ''))
-def pid(): return run('pgrep', '-f', 'Contents/MacOS/Arabic Church Assistant')[1].split('\n')[0]
+def pid(): return run('pgrep', '-f', re.escape(APP) + '/Contents/MacOS/')[1].split('\n')[0]
 events, second = [], None
 def listen():
     try:
@@ -57,10 +62,12 @@ def verse(): return get('/api/state').get('labelEn') or ''
 def start(lang='en'):
     os.makedirs(DATA, exist_ok=True)
     json.dump({'settingsVersion': 5, 'uiLang': lang, 'welcomeSeen': True, 'sendReports': False, 'autoUpdate': False, 'recordService': False, 'remoteTunnel': False,
-               'showEnglish': True, 'displayAutoOpen': True, 'listenLang': 'auto'}, open(DATA + '/settings.json', 'w'))
+               'showEnglish': True, 'displayAutoOpen': True, 'listenLang': 'auto',
+               # (a Mac cannot hear itself, so the microphone is never asked for: a person was asked again for every build)
+               **({'inputKind': 'loopback'} if HERE else {})}, open(DATA + '/settings.json', 'w'))
     t = time.time()
     # (as the Finder does, so what the Mac allows is asked of this app and not of the terminal)
-    print(run('open', '-n', '--env', 'ACA_VIDEO_PLAYER=http://localhost:8123/iframe_api.js', '--stdout', OUT + '/said.txt', '--stderr', OUT + '/said.txt', APP, '--args', '--data', DATA, '--port', str(PORT), '--host', '127.0.0.1')[1])
+    print(run('open', '-n', *([] if HERE else ['--env', 'ACA_VIDEO_PLAYER=http://localhost:8123/iframe_api.js']), '--stdout', OUT + '/said.txt', '--stderr', OUT + '/said.txt', APP, '--args', '--data', DATA, '--port', str(PORT), '--host', '127.0.0.1')[1])
     return until(lambda: get('/api/state') != {}, 60), t
 
 # a stand-in for YouTube, which asks GitHub's computers to sign in: a player with the calls web/display.html uses, and a file
@@ -104,14 +111,14 @@ def tv(n):
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 DATA = OUT + '/data'
 arch = 'AppleSilicon' if platform.machine() == 'arm64' else 'Intel'
-zips = sys.argv[1:] or glob.glob(ROOT + '/dist/release/Arabic-Church-Assistant-*-macOS-%s.zip' % arch)
-subprocess.run(['ditto', '-x', '-k', zips[0], OUT + '/app'], check=True)
+zips = [a for a in sys.argv[1:] if not a.startswith('--')] or glob.glob(ROOT + '/dist/release/Arabic-Church-Assistant-*-macOS-%s.zip' % arch)
 APP = OUT + '/app/Arabic Church Assistant.app'
+subprocess.run(['ditto', zips[0], APP] if zips[0].rstrip('/').endswith('.app') else ['ditto', '-x', '-k', zips[0], OUT + '/app'], check=True)
 print(os.path.basename(zips[0]), os.path.getsize(zips[0]), 'bytes ·', run('sw_vers', '-productVersion')[1], platform.machine())
 ok('its signature is right', run('codesign', '--verify', '--deep', '--strict', APP)[0] == 0)
 
 # a microphone that is not there: what is played goes into it (BlackHole), and the leave to hear it, as a person gives it
-devices = run('SwitchAudioSource', '-a')[1]
+devices = '(a person\'s own Mac)' if HERE else run('SwitchAudioSource', '-a')[1]
 hole = 'BlackHole 2ch' in devices
 if hole:
     for t in ('output', 'input'): run('SwitchAudioSource', '-t', t, '-s', 'BlackHole 2ch')
@@ -119,8 +126,13 @@ if hole:
     print('leave for the microphone:', run('sqlite3', db, "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) VALUES('kTCCServiceMicrophone','%s',0,2,3,1,0,'UNUSED',0);" % ID)[1] or 'given')
 else: print('no made-up microphone here:', devices[:200])
 
-stand_in()
+if not HERE: stand_in()
 s, t0 = start()
+def leave():
+    """the app is not left open on a person's Mac when this script stops halfway"""
+    try: call('/api/app/quit', {})
+    except OSError: pass
+if HERE: atexit.register(leave)
 if not ok('it opens, its server answers', s is not None, '%.1f s' % s if s else ''):
     print(open(OUT + '/said.txt').read()[:3000]); shot('not-open'); sys.exit(1)
 threading.Thread(target=listen, daemon=True).start()
@@ -141,9 +153,10 @@ time.sleep(1.5); shot('verse')
 
 # ---- a second screen: the display covers it, and goes back when it is taken away
 exe = OUT + '/second-screen'
-print(run('clang', '-fobjc-arc', '-framework', 'Foundation', '-framework', 'CoreGraphics', '-framework', 'AppKit', '-o', exe, ROOT + '/tools/mac-second-screen.m')[1][-600:])
+if not HERE or '--screen' in sys.argv: print(run('clang', '-fobjc-arc', '-framework', 'Foundation', '-framework', 'CoreGraphics', '-framework', 'AppKit', '-o', exe, ROOT + '/tools/mac-second-screen.m')[1][-600:])
 if os.path.exists(exe):
     second = subprocess.Popen([exe], stdout=open(OUT + '/second.txt', 'w'), stderr=subprocess.STDOUT)
+    atexit.register(second.kill)   # (whatever happens: it would stay on the Mac)
     s = until(lambda: 'full screen on its own screen' in log(), 20)
     ok('the display covers a second screen that is plugged in', s is not None, open(OUT + '/second.txt').read().strip())
     time.sleep(3); shot('two-screens')
@@ -154,12 +167,15 @@ if os.path.exists(exe):
 try: call('/api/video', {'action': 'play', 'id': 'aqz-KE-bpKQ', 'title': 'A moving picture'})
 except OSError as e: print('video:', e)
 playing = lambda: [json.loads(d) for n, d in list(events) if n == 'video-status' and '"playing"' in d]
-s = until(lambda: len(playing()) > 1, 25)
-ok('a video starts by itself, with its sound', s is not None and not playing()[-1].get('muted'), playing()[-1:] or [d[:200] for n, d in events if n == 'video-status'][-2:])
+asks = lambda: any('"signIn":true' in d for n, d in list(events) if n == 'video-status')
+s = until(lambda: len(playing()) > 1 or asks(), 25)
+if asks(): print('     YouTube asks for a sign-in here: Settings in the app, then again')
+ok('a video starts by itself, with its sound', bool(playing()) and s is not None and not playing()[-1].get('muted'), playing()[-1:] or [d[:200] for n, d in events if n == 'video-status'][-2:])
 time.sleep(1); shot('video')
 a, rate = tv(30)
 ok('a TV gets its moving picture', len(a) > 10 and a[0] != a[-1], '%s pictures a second, %d bytes each' % (rate if isinstance(rate, str) else '%.0f' % rate, sum(map(len, a)) / max(1, len(a))))
 for i, b in enumerate(a[:1] + a[-1:]): open('%s/tv-%d.jpg' % (OUT, i), 'wb').write(b)
+print('     the video:', '\n                '.join(l[:220] for l in log().split('\n') if re.search('  video |ideo\'s view|YouTube', l))[:2500])
 print('     meanwhile:', run('ps', '-o', '%cpu=', '-p', pid())[1], '% of one core;', [l for l in log().split('\n') if 'he preview' in l][-1:])
 shot('video-later')
 try: call('/api/video', {'action': 'stop'}); time.sleep(1); call('/api/clear', {}); call('/api/speech/input', {'kind': 'file', 'path': OUT + '/say.wav', 'play': False})
@@ -171,6 +187,16 @@ if second:
     s = until(lambda: log().count('in a window: there is one screen') > 1, 20)
     ok('the second screen taken away: the display is a window again', s is not None)
     time.sleep(2); shot('one-screen')
+# ---- one screen, and the main window over the display: a video draws all the same (Safari's engine does not draw a page
+# that is covered: the preview stood still and the video began again after 8 s, 24 Dec 2026)
+drew = lambda: log().count("'s view drew")
+try: call('/api/app/second-instance', {}); time.sleep(1.5); n = drew(); events.clear(); call('/api/video', {'action': 'play', 'id': 'aqz-KE-bpKQ', 'title': 'A moving picture'})
+except OSError as e: print('video:', e)
+s = until(lambda: drew() > n, 12)
+ok('a video draws behind the main window', s is not None and s < 4, '%.1f s' % s if s is not None else 'not in 12 s')
+a, rate = tv(12); ok('and moves', len(set(a)) > 5, '%d pictures, %d different' % (len(a), len(set(a)))); shot('video-behind')
+try: call('/api/video', {'action': 'stop'}); time.sleep(1)
+except OSError as e: print('video:', e)
 print('     the screens:', '\n                  '.join(l[14:250] for l in log().split('\n') if re.search('screens|console', l))[:3000])
 
 # ---- the microphone (what the Mac plays goes into it)
@@ -190,11 +216,12 @@ p = pid(); time.sleep(4)
 print('     at rest:', run('ps', '-o', '%cpu=,rss=', '-p', p)[1], '(% of one core, KB);', ' '.join(l.strip() for l in run('footprint', p, t=30)[1].split('\n') if 'ootprint' in l)[:200])
 
 # ---- the menu bar: Settings, and Quit asks first
-print('settings:', key('keystroke ","', 'command')); time.sleep(3); shot('settings'); key('keystroke "w"', 'command'); time.sleep(1)
-print('quit:', key('keystroke "q"', 'command')); time.sleep(2)
-ok('⌘Q asks first', pid() == p and p != ''); shot('quit-asked')
-key('key code 53'); time.sleep(1)
-print('menus:', run('osascript', '-e', 'tell application "System Events" to tell process "Arabic Church Assistant" to get name of every menu bar item of every menu bar')[1])
+if not HERE:
+    print('settings:', key('keystroke ","', 'command')); time.sleep(3); shot('settings'); key('keystroke "w"', 'command'); time.sleep(1)
+    print('quit:', key('keystroke "q"', 'command')); time.sleep(2)
+    ok('⌘Q asks first', pid() == p and p != ''); shot('quit-asked')
+    key('key code 53'); time.sleep(1)
+    print('menus:', run('osascript', '-e', 'tell application "System Events" to tell process "Arabic Church Assistant" to get name of every menu bar item of every menu bar')[1])
 
 try: call('/api/app/quit', {})
 except OSError: pass
@@ -207,7 +234,9 @@ if hole:
     except OSError: pass
     until(lambda: pid() == '', 15)
     print('--- the second start\'s log'); print('\n'.join(l[:200] for l in log().split('\n') if re.search('icrophone|nput', l))[:1500])
-for f in glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReports/*Arabic*')): bad.append('a crash report'); shutil.copy(f, OUT); print('CRASH', open(f, errors='replace').read()[:3000])
+for f in glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReports/*Arabic*')):
+    if os.path.getmtime(f) < T0: continue
+    bad.append('a crash report'); shutil.copy(f, OUT); print('CRASH', open(f, errors='replace').read()[:3000])
 print('--- what it said'); print(open(OUT + '/said.txt', errors='replace').read()[:1500])
 shutil.rmtree(OUT + '/app')
 print('== %s' % ('all well' if not bad else 'NOT: ' + '; '.join(bad))); sys.exit(1 if bad else 0)

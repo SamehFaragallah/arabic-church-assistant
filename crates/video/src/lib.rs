@@ -451,8 +451,42 @@ fn origin(url: &str) -> String {
     }
 }
 
+/// A Mac: YouTube's player stands in a frame of our own page, and Safari's engine takes the cookies of a site in a frame for
+/// a tracker's and keeps them back. So the sign-in never reached the player, and YouTube asked for it again after every
+/// sign-in (24 Dec 2026, on a real Mac). It is turned off for the app's own web store, which only ever opens YouTube; Safari's
+/// is another. There is no public name for it in a program that is not a browser: the store is asked whether it knows it.
+#[cfg(target_os = "macos")]
+fn let_the_sign_in_reach_the_player() -> bool {
+    use objc2::runtime::{AnyClass, NSObject, NSObjectProtocol};
+    use objc2::{msg_send, rc::Retained, sel};
+    let Some(class) = AnyClass::get(c"WKWebsiteDataStore") else { return false };
+    // SAFETY: on the interface thread, as the making is; both names take and give what WebKit's own headers say
+    unsafe {
+        let store: Option<Retained<NSObject>> = msg_send![class, defaultDataStore];
+        let Some(store) = store.filter(|s| s.respondsToSelector(sel!(_setResourceLoadStatisticsEnabled:))) else { return false };
+        let _: () = msg_send![&*store, _setResourceLoadStatisticsEnabled: false];
+    }
+    true
+}
+
+/// A Mac: Safari's engine stops drawing a page whose window is covered. With one screen the console covers the display, so
+/// the video never said that it drew: no live preview, and after 8 s the view was made again and the video began again
+/// (24 Dec 2026). On Windows it is a switch (`--disable-backgrounding-occluded-windows` above); this is WebKit's.
+#[cfg(target_os = "macos")]
+fn keep_drawing_when_covered(view: &objc2_app_kit::NSView) {
+    use objc2::{msg_send, runtime::NSObjectProtocol, sel};
+    if view.respondsToSelector(sel!(_setWindowOcclusionDetectionEnabled:)) {
+        // SAFETY: WebKit's own setting of this view, which says that it knows it
+        let _: () = unsafe { msg_send![view, _setWindowOcclusionDetectionEnabled: false] };
+    }
+}
+
 #[cfg(not(windows))]
 fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<dyn Fn(VideoEvent)>, started: Instant) -> Result<wry::WebView, VideoError> {
+    #[cfg(target_os = "macos")]
+    if !let_the_sign_in_reach_the_player() {
+        on(VideoEvent::Note("this Mac keeps YouTube's sign-in from its player".into()));
+    }
     let mut ctx = wry::WebContext::new(Some(o.data_dir.clone()));
     let sign_in = o.sign_in;
     let home = if sign_in { "https://".to_string() } else { origin(&o.url) };
@@ -502,7 +536,9 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
             _ => wry::PermissionResponse::Deny,
         });
     if let Some(s) = &o.extra_script {
-        b = b.with_initialization_script(s.as_str());
+        // (in YouTube's frame, which is where it does something: on a Mac only when asked, on Windows always. A video's sound
+        // never came on a Mac, 24 Dec 2026)
+        b = b.with_initialization_script_for_main_only(s.as_str(), false);
     }
     #[cfg(target_os = "macos")]
     {
@@ -534,6 +570,7 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
                 use wry::WebViewExtMacOS;
                 let v = v.webview();
                 let v: &NSView = &v;
+                keep_drawing_when_covered(v);
                 // SAFETY: on the interface thread, as the making is
                 if let Some(whole) = unsafe { v.superview() } {
                     v.setFrame(whole.bounds());

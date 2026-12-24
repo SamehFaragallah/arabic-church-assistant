@@ -259,6 +259,8 @@ pub struct Engine {
     recorder: Option<Recorder>,
     /// whether the input gives a microphone's raw sound, as the app was told (None: it is still being opened)
     raw_told: Option<bool>,
+    /// why an input could not be opened, as it was last written down
+    open_told: String,
     /// how the sound was while it was recorded, a line for the log
     check: crate::check::SoundCheck,
     rec: RecShared,
@@ -323,6 +325,7 @@ impl Engine {
             silence_reopened: 0.0,
             recorder: None,
             raw_told: None,
+            open_told: String::new(),
             check: Default::default(),
             rec,
             last_hb: 0.0,
@@ -499,6 +502,7 @@ impl Engine {
         let spec = InputSpec { raw: self.cfg.raw_mic, ..InputSpec::from_json(&self.want_input) };
         match self.parts.host.open(&spec, self.frames.clone(), self.emit.clone()) {
             Ok(inp) => {
+                self.open_told.clear();
                 self.pipe.file_input = inp.core().kind == "file";
                 std::thread::sleep(Duration::from_millis(150));
                 let (label, err) = (inp.core().label(), inp.core().error());
@@ -508,7 +512,10 @@ impl Engine {
             }
             Err(e) => {
                 self.out.input_state(json!({"kind": spec.kind, "name": spec.name, "ok": false, "message": e}));
-                self.log(&format!("Could not open the input: {e}"));
+                if self.open_told != e {
+                    self.log(&format!("Could not open the input: {e}"));
+                    self.open_told = e;
+                }
             }
         }
     }
@@ -529,6 +536,11 @@ impl Engine {
         let Some(inp) = self.input.as_ref() else {
             if now >= self.input_retry_at {
                 self.open_input();
+                if self.input.is_none() {
+                    // (no at once, as a Mac says to "this PC's sound" in settings that came from Windows: not asked, and not
+                    // written down, twenty times a second)
+                    self.input_retry_at = now + 5.0;
+                }
             }
             return;
         };

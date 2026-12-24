@@ -464,7 +464,9 @@ fn three_sender_runs_send_what_the_js_sent() {
             assert_eq!(h.header("x-aca-key").map(str::to_string), w["key"].as_str().map(str::to_string), "{what}");
             assert_eq!(h.header("x-upload-token").map(str::to_string), w["token"].as_str().map(str::to_string), "{what}");
             assert_eq!(h.header("content-type").map(str::to_string), w["type"].as_str().map(str::to_string), "{what}");
-            assert_eq!(h.header("user-agent").map(str::to_string), w["agent"].as_str().map(str::to_string), "{what}");
+            // (recorded on Windows; only a Mac on the recording's clock comes this far: the first one did on 24 Dec 2026)
+            let here = if cfg!(target_os = "macos") { "(darwin)" } else if cfg!(windows) { "(win32)" } else { "(linux)" };
+            assert_eq!(h.header("user-agent").map(str::to_string), w["agent"].as_str().map(|a| a.replace("(win32)", here)), "{what}");
             // (gzip's own bytes differ from zlib's: what they hold is compared below)
             let packed = |v: &mut Value| {
                 for f in v.get_mut("files").and_then(Value::as_array_mut).into_iter().flatten() {
