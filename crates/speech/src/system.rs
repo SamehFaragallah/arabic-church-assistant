@@ -33,6 +33,12 @@ pub fn devices() -> (Vec<(String, bool)>, Vec<(String, bool)>, String) {
         Ok(Ok((mics, speakers))) => return (mics, speakers, String::new()),
         Ok(Err(_)) | Err(_) => {}
     }
+    // (and a Mac's: mac.rs says why. Its own sound can't be listened to without extra software: no speakers)
+    #[cfg(target_os = "macos")]
+    match catch_unwind(crate::mac::microphones) {
+        Ok(Ok(mics)) => return (mics, vec![], String::new()),
+        Ok(Err(_)) | Err(_) => {}
+    }
     let r = catch_unwind(|| {
         let host = cpal::default_host();
         let mut err = String::new();

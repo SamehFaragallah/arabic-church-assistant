@@ -230,6 +230,9 @@ ok('it quits', until(lambda: pid() == '', 15) is not None)
 # ---- the Mac's own question about the microphone, at a first start
 if hole:
     run('tccutil', 'reset', 'Microphone', ID); DATA = OUT + '/data-2'; s, _ = start('ar'); time.sleep(9); shot('microphone-asked')
+    # (its question left without an answer: the engine goes on, is not taken for dead, and nobody is asked twice)
+    time.sleep(24); dead = log().count('no answer from the speech engine')
+    ok('the engine goes on while the question waits', dead == 0 and get('/api/speech').get('state') in ('ready', 'listening'), 'asked %d times' % log().count('The Mac asks whether'))
     try: call('/api/app/quit', {})
     except OSError: pass
     until(lambda: pid() == '', 15)
