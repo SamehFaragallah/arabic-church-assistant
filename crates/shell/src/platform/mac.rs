@@ -469,6 +469,9 @@ impl Platform for Mac {
     fn raise(&self, window: RawWindowHandle) -> bool {
         ns_window(window).map(|(w, _)| w.orderFrontRegardless()).is_some()
     }
+    fn seen(&self, window: RawWindowHandle) -> Option<bool> {
+        ns_window(window).map(|(w, _)| w.isVisible() || w.isMiniaturized())
+    }
     /// (Only while this program is in front: another one is never pushed away.)
     fn bring_forward(&self, window: RawWindowHandle) -> bool {
         let Some((w, mtm)) = ns_window(window) else { return false };

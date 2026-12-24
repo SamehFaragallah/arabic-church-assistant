@@ -190,9 +190,14 @@ pub trait Platform: Send + Sync {
     fn bring_forward(&self, _window: RawWindowHandle) -> bool {
         false
     }
-    /// The window to the top of the ordinary windows without the keyboard (Windows: HWND_TOP, SWP_NOACTIVATE).
+    /// The window to the top of the ordinary windows without the keyboard (Windows: HWND_TOP, SWP_NOACTIVATE), shown if it
+    /// was hidden.
     fn raise(&self, _window: RawWindowHandle) -> bool {
         false
+    }
+    /// Whether the window is there to be seen, not hidden (a covered or a minimized one is there). None: not known.
+    fn seen(&self, _window: RawWindowHandle) -> Option<bool> {
+        None
     }
     /// The system's own word that the screens changed (Windows: WM_DISPLAYCHANGE, a work area changed), as it comes,
     /// from a thread of its own. False: none (the screens are still read every 1.5 s).

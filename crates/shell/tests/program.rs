@@ -438,6 +438,145 @@ fn the_display_asked_again_while_it_opens() {
     assert_eq!(&j[..3], ["Bounds(Display, Rect { x: 3840, y: 535, width: 1920, height: 1080 })", "FullScreen(Display, true)", "Focus(Console)"]);
 }
 
+/// The screens change again while the display is being made (24 Dec 2026, 2:14 AM: two screens that came back one after the
+/// other, half a second apart). It is made again at once, and the new one is the one that is shown: it stayed hidden for
+/// good, the projector dark and the console as if all were well.
+#[test]
+fn the_screens_change_while_the_display_is_made() {
+    let fake = Arc::new(Fake::with(vec![vg(0, 0, 1920, 1080, 1032, true)]));
+    let (mut a, log) = at_the_two_screens(fake.clone(), DisplayWay::Composed, "while-made");
+    let _ = a.update(Msg::Cmd(Cmd::CloseDisplay));
+    let old = a.drec.expect("display").id;
+    let _ = a.update(Msg::Win(old, window::Event::Closed));
+    assert!(a.drec.is_none());
+    let _ = a.update(Msg::Cmd(Cmd::OpenDisplay));
+    let first = a.drec.expect("display").id;
+    fake.set_screens(vec![oled(2088), vg(3840, 535, 1920, 1080, 1032, false)]);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+    journal(&mut a);
+    let _ = a.update(Msg::Opened(Kind::Display, first));
+    let second = a.drec.expect("display").id;
+    assert_ne!(first, second, "made again: it has a screen of its own now");
+    let _ = a.update(Msg::Opened(Kind::Display, first));
+    let _ = a.update(Msg::Opened(Kind::Display, second));
+    let j = journal(&mut a);
+    assert!(has(&j, &format!("display shown {second:?}")), "{j:?}");
+    assert!(a.d_full && a.d_own, "{:?}", log.lock().expect("log"));
+}
+
+/// Whatever the screens do, and whenever (24 Dec 2026): made-up evenings of screens that come and go while the display is
+/// made, closed, taken out of full screen and has a video. Once the screens are at rest, a display that is open was shown,
+/// and fills the screen that is not the console's.
+#[test]
+fn whatever_the_screens_do_the_display_is_seen() {
+    let two = || vec![oled(2088), vg(3840, 535, 1920, 1080, 1032, false)];
+    let sets = [
+        two(),
+        vec![vg(0, 0, 1920, 1080, 1032, true)],
+        vec![vg(0, 0, 1024, 768, 768, true)],
+        vec![oled(2088)],
+        vec![oled(2160), vg(3840, 535, 1024, 768, 768, false)],
+        vec![vg(0, 0, 1920, 1080, 1032, true), named(3084952784, "MAG321UX OLED", Rect::new(1920, 0, 3840, 2160), 2160, 1.5, false)],
+    ];
+    // (the same evenings each time: xorshift)
+    let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut any = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 20) as usize % n
+    };
+    let data = scratch("evenings");
+    let screen = |a: &mut App, data: Value| ev(a, "screen", data);
+    // (EVENINGS=20000: more of them, now and then)
+    let evenings = std::env::var("EVENINGS").ok().and_then(|n| n.parse().ok()).unwrap_or(600);
+    for evening in 0..evenings {
+        let fake = Arc::new(Fake::with(sets[any(sets.len())].clone()));
+        let mut o = Options::new("http://127.0.0.1:9", data.clone(), data.clone(), Box::new(aca_console::NoBrain));
+        o.platform = Some(fake.clone());
+        (o.no_events, o.offline, o.display_way) = (true, true, Some(DisplayWay::Composed));
+        let mut a = App::new(o).0;
+        ev(&mut a, "settings", json!({ "displayAutoOpen": true, "displayId": "", "consoleDisplayId": "" }));
+        let c = a.crec.expect("console").id;
+        let _ = a.update(Msg::Opened(Kind::Console, c));
+        // each window opens once, some time after it was asked for
+        let mut made = Vec::new();
+        let mut opens = |a: &mut App| {
+            if let Some(d) = a.drec.filter(|d| !made.contains(&d.id)) {
+                made.push(d.id);
+                let _ = a.update(Msg::Opened(Kind::Display, d.id));
+            }
+            made.clone()
+        };
+        let (from, mut at, mut did, mut seen) = (Instant::now(), 0, Vec::new(), Vec::new());
+        let mut made_now = Vec::new();
+        for _ in 0..any(24) + 4 {
+            match any(14) {
+                n @ 0..=3 => {
+                    let s = any(sets.len());
+                    did.push(format!("screens {s}{}", if n == 0 { ", said by the system" } else { "" }));
+                    fake.set_screens(sets[s].clone());
+                    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+                }
+                4..=6 => {
+                    at += 50 + any(1800) as u64;
+                    did.push(format!("at {at}"));
+                    let _ = a.update(Msg::Tick(from + Duration::from_millis(at)));
+                }
+                7 | 8 => {
+                    did.push("opens".into());
+                    made_now = opens(&mut a);
+                }
+                9 => {
+                    did.push("asked for".into());
+                    let _ = a.update(Msg::Cmd(Cmd::OpenDisplay));
+                }
+                10 => {
+                    if let Some(d) = a.drec.filter(|d| made_now.contains(&d.id)) {
+                        did.push("closed".into());
+                        let _ = a.update(Msg::Cmd(Cmd::CloseDisplay));
+                        let _ = a.update(Msg::Win(d.id, window::Event::Closed));
+                    }
+                }
+                11 => {
+                    did.push("double-click".into());
+                    let _ = a.update(Msg::Cmd(Cmd::ToggleFullScreen));
+                }
+                12 => {
+                    did.push("a video".into());
+                    screen(&mut a, json!({ "type": "video", "at": 0, "video": { "id": "abcdefghijk", "title": "A song" } }));
+                }
+                _ => {
+                    did.push("no video".into());
+                    screen(&mut a, json!({ "type": "clear" }));
+                }
+            }
+            seen.extend(journal(&mut a));
+        }
+        screen(&mut a, json!({ "type": "clear" }));
+        // both screens there, for good
+        fake.set_screens(two());
+        let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+        let _ = a.update(Msg::Cmd(Cmd::OpenDisplay));
+        for _ in 0..40 {
+            at += 1000;
+            let _ = a.update(Msg::Tick(from + Duration::from_millis(at)));
+            opens(&mut a);
+        }
+        if !a.d_full {
+            let _ = a.update(Msg::Cmd(Cmd::ToggleFullScreen));
+        }
+        seen.extend(journal(&mut a));
+        let d = a.drec.expect("the display was asked for");
+        let shown = has(&seen, &format!("display shown {:?}", d.id));
+        let on = a.keeper.console();
+        let screens = two();
+        let other = screens.iter().find(|s| Some(s.id) != on).expect("another screen");
+        let fills = a.d_own && a.d_full && d.win.rect == aca_shell::rules::composed_rect(other, &screens);
+        assert!(shown && fills, "evening {evening}: shown {shown}, console on {on:?}, display {:?} own {} full {}\n{did:?}\n{seen:#?}", d.win.rect, a.d_own, a.d_full);
+    }
+}
+
 /// This PC's screens waking up, 23 Dec 2026, 1:26 AM: the program had put the console back on its own screen, and Windows
 /// moved it off again 0.4 s later. That is not somebody's hand: back once more; a second move is.
 #[test]

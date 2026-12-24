@@ -499,17 +499,22 @@ pub const SETTLE: Duration = Duration::from_millis(800);
 /// More than `MOST_CHANGES` changes in this: the display is left where it is until they settle.
 pub const CHANGES_WINDOW: Duration = Duration::from_secs(20);
 pub const MOST_CHANGES: usize = 4;
+/// Quiet for this long after them, and they have settled: the display is placed once more (24 Dec 2026: nothing did, and it
+/// stayed where the last change had left it until the next one; the old app's rule too).
+pub const CALM: Duration = Duration::from_secs(5);
 
 /// The display follows the projector being plugged in or out, only when the screens themselves changed: one plugged in
 /// or out, moved, or another size or scale. A Mac also tells of a change when only a screen's work area changes, as
 /// when a full-screen window hides that screen's menu bar: the display's own full screen then set this going round
 /// every second (13 Dec 2026). Reports that come together are taken as one; and if the screens still change over and
-/// over (more than four times in 20 seconds), the display is left where it is until they settle.
+/// over (more than four times in 20 seconds), the display is left where it is until they settle: `CALM` after the last.
 #[derive(Debug, Clone)]
 pub struct ScreenWatch {
     last: String,
     due: Option<(Instant, String)>,
     placed: Vec<Instant>,
+    /// after many changes: when they count as settled
+    calm: Option<Instant>,
 }
 
 /// What a settled report comes to.
@@ -525,14 +530,18 @@ pub enum Watch {
 
 impl ScreenWatch {
     pub fn new(screens: &[Screen]) -> ScreenWatch {
-        ScreenWatch { last: screens_key(screens), due: None, placed: Vec::new() }
+        ScreenWatch { last: screens_key(screens), due: None, placed: Vec::new(), calm: None }
     }
     /// replace(why): clearTimeout + setTimeout(800 ms)
     pub fn report(&mut self, now: Instant, why: &str) {
         self.due = Some((now + SETTLE, why.to_string()));
     }
     pub fn due(&self) -> Option<Instant> {
-        self.due.as_ref().map(|d| d.0)
+        self.due.as_ref().map(|d| d.0).or(self.calm)
+    }
+    /// Something else was left because of them (the console's screen given up on): looked at again once they have settled.
+    pub fn again(&mut self, now: Instant) {
+        self.calm = Some(now + CALM);
     }
     /// The screens are changing over and over (more than four times in 20 s): things are left where they are.
     pub fn storming(&self, now: Instant) -> bool {
@@ -540,7 +549,13 @@ impl ScreenWatch {
     }
     /// The timer: once due, the screens as they are now.
     pub fn fire(&mut self, now: Instant, screens: &[Screen]) -> Watch {
-        let Some((at, why)) = self.due.clone() else { return Watch::Nothing };
+        let Some((at, why)) = self.due.clone() else {
+            if self.calm.is_some_and(|c| c <= now) {
+                self.calm = None;
+                return Watch::Changed("The screens have settled: the display goes where it should.".to_string());
+            }
+            return Watch::Nothing;
+        };
         if now < at {
             return Watch::Nothing;
         }
@@ -552,7 +567,9 @@ impl ScreenWatch {
         self.last = k;
         self.placed.retain(|t| now.saturating_duration_since(*t) < CHANGES_WINDOW);
         self.placed.push(now);
+        self.calm = None;
         if self.placed.len() > MOST_CHANGES {
+            self.again(now);
             let note = (self.placed.len() == MOST_CHANGES + 1)
                 .then(|| "The screens keep changing: the display is left where it is until they settle.".to_string());
             return Watch::Settling(note);

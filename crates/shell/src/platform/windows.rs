@@ -396,11 +396,14 @@ impl Platform for Windows {
     fn raise(&self, window: RawWindowHandle) -> bool {
         // (HWND_TOP alone left another window above it on the hidden desktop, 21 Dec 2026: put in the always-on-top
         // band and straight back out, it lands at the top of the ordinary windows; still never activated)
-        let f = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        let f = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
         hwnd_of(window).is_some_and(|h| unsafe {
             SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, f);
             SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, f) != 0
         })
+    }
+    fn seen(&self, window: RawWindowHandle) -> Option<bool> {
+        hwnd_of(window).map(|h| unsafe { IsWindowVisible(h) != 0 })
     }
     fn redraw(&self, window: RawWindowHandle) {
         if let Some(h) = hwnd_of(window) {

@@ -27,11 +27,13 @@ fn same_as_the_old_file() {
     let mut bad = Vec::new();
     for c in j["cases"].as_array().expect("cases") {
         let (inp, want) = (c[0].as_str().unwrap_or(""), c[1].as_str().unwrap_or(""));
+        // (on a Mac "this PC" is "this Mac", in English and where there is no Arabic)
+        let here = |s: &str| if cfg!(target_os = "macos") { i18n::on_a_mac(s) } else { s.to_string() };
         let got = i18n::t_in(Lang::Ar, inp);
-        if got != want {
+        if got != want && got != here(want) {
             bad.push(format!("{inp:?}\n  js:   {want:?}\n  rust: {got:?}"));
         }
-        assert_eq!(i18n::t_in(Lang::En, inp), inp);
+        assert_eq!(i18n::t_in(Lang::En, inp), here(inp));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
     assert_eq!(i18n::arabic_digits("3:16"), "٣:١٦");

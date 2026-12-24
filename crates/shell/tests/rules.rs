@@ -246,6 +246,11 @@ fn screens_that_keep_changing_wait_until_they_settle() {
         });
     }
     assert_eq!(got, vec!["placed", "placed", "placed", "placed", "settling, noted", "settling", "settling"]);
+    // quiet for 5 s after the last (12.8 s): placed once more, and that is all
+    assert_eq!(w.due(), Some(s(17) + Duration::from_millis(800)));
+    assert_eq!(w.fire(s(17), &two), Watch::Nothing);
+    assert_eq!(w.fire(s(18), &two), Watch::Changed("The screens have settled: the display goes where it should.".into()));
+    assert_eq!((w.due(), w.fire(s(19), &two)), (None, Watch::Nothing));
     // quiet for 20 s: the next change is followed again
     w.report(s(40), "one taken out");
     assert!(matches!(w.fire(s(40) + Duration::from_millis(800), &one), Watch::Changed(_)));
@@ -574,7 +579,9 @@ impl Sim {
             if !self.old && self.keeper.due().is_some_and(|d| d <= now) {
                 let screens = self.screens.clone();
                 if let Some(s) = self.keeper.expired(now, &screens) {
-                    if !self.watch.storming(now) {
+                    if self.watch.storming(now) {
+                        self.watch.again(now);
+                    } else {
                         self.settled(s, t);
                     }
                 }
@@ -716,8 +723,21 @@ fn a_flaky_main_screen_is_left_until_it_settles() {
     // in and out three times: held, back (the console was never moved), held, back, then the storm: nothing more
     assert!(s.done.iter().all(|d| d.1 == "the display placed"), "{:?}", s.done);
     assert!(s.watch.storming(s.at(12.0)));
+    let before = s.done.len();
     s.run(13.0, 40.0);
     assert!(s.done.iter().all(|d| d.1 == "the display placed"), "{:?}", s.done);
+    // once they have settled the display is where it should be
+    assert_eq!(s.done.len(), before + 1, "{:?}", s.done);
+    assert_eq!((s.console_on(), s.display_on()), (Some(11), Some((22, true))));
+    // the same, ending with the console's screen gone: held, given up on, and the display off the operator's screen
+    let mut s = Sim::new(vec![laptop(), projector()], false);
+    for i in 0..7 {
+        let t = 1.0 + 2.0 * i as f64;
+        s.system(t, if i % 2 == 0 { gone.clone() } else { vec![laptop(), projector()] }, Some(if i % 2 == 0 { Rect::new(0, 0, 1280, 680) } else { ON_LAPTOP }));
+        s.run(t, t + 1.9);
+    }
+    s.run(15.0, 60.0);
+    assert_eq!((s.console_on(), s.display_on()), (Some(22), Some((22, false))), "{:?} {:?}", s.done, s.notes);
 }
 
 #[test]

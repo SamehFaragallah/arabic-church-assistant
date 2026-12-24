@@ -478,9 +478,10 @@ impl App {
             let said = platform.screen_messages(Arc::new(move |m| {
                 let _ = wake.send(m);
             }));
+            let every = Duration::from_millis(if test_screens().is_some() { 3 } else { 1500 });
             let _ = std::thread::Builder::new().name("aca-screens".into()).spawn(move || {
                 while !tx.is_closed() {
-                    match woken.recv_timeout(Duration::from_millis(1500)) {
+                    match woken.recv_timeout(every) {
                         Ok(m) => {
                             let _ = tx.unbounded_send(Cmd::ScreenMessage(m));
                         }
@@ -1475,10 +1476,18 @@ impl App {
                 self.d_opened = true;
                 let acts = self.world(|w| w.place_display());
                 let placed = self.acts(acts);
+                // The screens changed while it was being made, and the rules had it made again: the rest is for the new one,
+                // when that opens. (It went on here for the old one and noted the new one as shown: it stayed hidden for
+                // good, the projector dark and the console as if all were well. 4.0.0; seen on 24 Dec 2026, 2:14 AM, when
+                // this PC's two screens came back one half a second after the other.)
+                if self.drec.is_none_or(|r| r.id != id) {
+                    return placed;
+                }
                 let show = if self.d_shown {
                     Task::none()
                 } else {
                     self.d_shown = true;
+                    self.jot(format!("display shown {id:?}"));
                     window::set_mode(id, Mode::Windowed)
                 };
                 let focus = self.acts(vec![Act::Focus(Kind::Console)]);
@@ -1639,6 +1648,7 @@ impl App {
             if let Some(s) = self.keeper.expired(now, &screens) {
                 if self.watch.storming(now) {
                     self.note("The screens keep changing: the display is left where it is until they settle.");
+                    self.watch.again(now);
                 } else {
                     t.push(self.settled(s));
                     t.push(self.notify());
@@ -1737,9 +1747,13 @@ impl App {
     }
     fn raise_display(&mut self, id: Id) -> Task<Msg> {
         self.jot("display raised".into());
-        let p = self.platform.clone();
+        let (p, log) = (self.platform.clone(), self.log.clone());
         window::run(id, move |w| {
             if let Ok(h) = w.window_handle() {
+                // (never seen to happen since 4.0.1: but nothing is worse than a display that is open and hidden)
+                if p.seen(h.as_raw()) == Some(false) {
+                    log("The display window was hidden: it is shown.");
+                }
                 p.raise(h.as_raw());
             }
         })
@@ -2140,10 +2154,24 @@ fn test_scale() -> f32 {
         k.unwrap_or(1.0)
     })
 }
-/// The system's screens (with `test_scale`).
+/// For a test of screens that come and go (tools/screens-go.py): `ACA_TEST_SCREENS=<file>`, a file with the numbers of the
+/// screens, as the system lists them ("1 2"), that are taken to be plugged in.
+fn test_screens() -> Option<&'static std::path::Path> {
+    static F: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    F.get_or_init(|| std::env::var_os("ACA_TEST_SCREENS").map(Into::into)).as_deref()
+}
+/// The system's screens (with `test_scale` and `test_screens`).
 fn screens(p: &dyn crate::platform::Platform) -> Vec<Screen> {
     let k = test_scale() as f64;
     let mut s = p.screens();
+    if let Some(f) = test_screens() {
+        let on = std::fs::read_to_string(f).unwrap_or_default();
+        let mut n = 0;
+        s.retain(|_| {
+            n += 1;
+            on.split_whitespace().any(|x| x.parse() == Ok(n))
+        });
+    }
     if k != 1.0 {
         s.iter_mut().for_each(|s| (s.scale, s.dip) = (s.scale * k, s.dip * k));
     }

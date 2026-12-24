@@ -233,7 +233,7 @@ pub fn t_in(l: Lang, s: &str) -> String {
     let Some(v) = v else { return here(s) };
     let lead = &s[..s.len() - s.trim_start().len()];
     let trail = &s[s.trim_end().len()..];
-    format!("{lead}{v}{trail}")
+    here(&format!("{lead}{v}{trail}"))
 }
 
 /// The English as this computer has it.

@@ -19,7 +19,7 @@ if [ -n "$WELCOME" ]; then
   curl -s "$C/snap?w=console&name=5-welcome&scale=1" >/dev/null; curl -s "$C/key?w=console&k=enter" >/dev/null; sleep 1.5; curl -s "$C/snap?w=console&name=6-welcome-2&scale=1" >/dev/null
   post /api/app/quit '{}'; wait $h; tail -n 2 "$D/helper.txt" | head -1; exit
 fi
-post /api/show '{"ref":{"book":43,"chapter":3,"verse":16},"why":"search"}'
+post /api/show @tools/wincheck/verse.json
 # the settings button: at the right end of the top bar (its middle is 30 px from the edge, 24 px down, drawn at the zoom)
 at() { curl -s "$C/windows" | python -c "
 import sys,json; k=float('$k')

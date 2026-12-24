@@ -25,7 +25,7 @@ say() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "NOT  $1: $2 (wanted 
 for i in $(seq 1 80); do get /windows 2>/dev/null | grep -q '"title"' && break; sleep 0.5; done; sleep 4
 # the console's px per point of its screen (the robot counts in the second screen's own px: 100 %)
 X=1920
-post /api/show '{"ref":{"book":43,"chapter":3,"verse":16},"why":"search"}'
+post /api/show @tools/wincheck/verse.json
 post /api/app/display '{"action":"open"}'; sleep 2.5
 W=$(disp); say "the display opens in a window with a title bar" "$(echo $W | cut -d' ' -f5)" framed
 say "it is seen: in front of the console" "$(echo $W | cut -d' ' -f6)" 0
