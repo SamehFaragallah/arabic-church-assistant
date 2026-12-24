@@ -98,12 +98,12 @@ impl Desk {
     fn hear(&mut self, text: &str) -> i64 {
         self.seg += 1;
         self.t.sp.emit(SpeechEvent::Transcript(json!({ "text": text, "final": true, "lang": "ar", "seg": self.seg })));
-        std::thread::sleep(Duration::from_millis(60));
+        settle();
         self.seg
     }
     fn say(&self, text: &str) {
         self.t.sp.emit(SpeechEvent::Transcript(json!({ "text": text, "final": false, "lang": "ar", "seg": self.seg + 1 })));
-        std::thread::sleep(Duration::from_millis(60));
+        settle();
     }
     fn live(&self, more: Value) -> Value {
         let mut b = json!({ "action": "live", "since": 0 });
@@ -126,6 +126,10 @@ impl Desk {
     fn screen(&self) -> Value {
         self.t.post("/api/viewer", &json!({ "action": "screen-text" })).json()["screenText"].clone()
     }
+}
+/// What was said has gone through the server (GitHub's Macs are slow and shared: 60 ms were not enough there now and then).
+fn settle() {
+    std::thread::sleep(Duration::from_millis(if std::env::var_os("CI").is_some() { 400 } else { 60 }));
 }
 fn until(what: &str, f: impl Fn() -> bool) {
     let t0 = Instant::now();
@@ -268,7 +272,7 @@ fn a_songs_own_slides_on_the_screen() {
     l(json!({ "n": 1, "on": false, "slides": s }));
     // sung: what is heard is kept back; spoken: given
     d.t.sp.emit(SpeechEvent::Transcript(json!({ "text": "بنلجأ إليك", "final": true, "lang": "ar", "seg": 1 })));
-    std::thread::sleep(Duration::from_millis(60));
+    settle();
     l(json!({ "n": 2, "on": true, "seg": 1 }));
     assert_eq!(d.shown().len(), 1);
     std::thread::sleep(Duration::from_millis(1600));
@@ -276,7 +280,7 @@ fn a_songs_own_slides_on_the_screen() {
     assert_eq!(d.shown(), ["slide 3: بنلجأ إليك / على طول بنلاقيك", "slide 4: إله الأمانة / عظيم الصنيع"]);
     let words = |t: &str, seg: i64| {
         d.t.sp.emit(SpeechEvent::Transcript(json!({ "text": t, "final": true, "lang": "ar", "seg": seg })));
-        std::thread::sleep(Duration::from_millis(60));
+        settle();
     };
     words("النهارده هنتكلم عن الإيمان", 2);
     words("افتحوا معايا الكتاب المقدس", 3);

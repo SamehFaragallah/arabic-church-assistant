@@ -325,7 +325,10 @@ impl Decoder for Model {
         let alone = self.decode_raw(audio, lang, beams);
         (self.phrases, self.built) = (lines, built);
         Ok(match alone {
-            Ok((t, s)) if s > score + LINES_DOUBT => (t, s),
+            Ok((t, s)) if s > score + LINES_DOUBT => {
+                (self.log)(&format!("The lines on the screen had pulled a sentence out of shape: taken without them (sure {s:.2}, with them {score:.2})."));
+                (t, s)
+            }
             _ => (text, score),
         })
     }

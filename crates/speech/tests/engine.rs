@@ -120,6 +120,8 @@ impl ModelLoader for FakeLoader {
 #[derive(Default)]
 struct FakeHost {
     mics: Mutex<Vec<(String, bool)>>,
+    /// what the next look at the devices finds, that one time
+    once: Mutex<Option<Vec<(String, bool)>>>,
     /// (kind, the device opened, fallback)
     opened: Mutex<Vec<(String, String, bool)>>,
     /// the microphones give sound (else digital silence)
@@ -148,7 +150,10 @@ impl FakeHost {
 
 impl AudioHost for FakeHost {
     fn list(&self) -> Value {
-        list_json(&self.mics.lock().unwrap(), &[], "")
+        match self.once.lock().unwrap().take() {
+            Some(m) => list_json(&m, &[], ""),
+            None => list_json(&self.mics.lock().unwrap(), &[], ""),
+        }
     }
     fn open(&self, spec: &InputSpec, q: Arc<FrameQueue>, emit: Emit) -> Result<Box<dyn Input>, String> {
         if self.hang_next.swap(false, Ordering::SeqCst) {
@@ -393,9 +398,8 @@ fn devices_plugged_in_or_out() {
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(out.devices(), 1, "nothing plugged in: nothing sent");
     // a device there for a moment only (seen once): nothing is done
-    host.set(&[("Laptop mic", true), ("Phone (Bluetooth)", false)]);
-    std::thread::sleep(Duration::from_millis(120));
-    host.set(&[("Laptop mic", true)]);
+    *host.once.lock().unwrap() = Some(vec![("Laptop mic".into(), true), ("Phone (Bluetooth)".into(), false)]);
+    assert!(wait_for(2.0, || host.once.lock().unwrap().is_none()));
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!((out.devices(), host.opens()), (1, 1));
     host.set(&[("Laptop mic", true), ("USB Audio CODEC", false)]);
