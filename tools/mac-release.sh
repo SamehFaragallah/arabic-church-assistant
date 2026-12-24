@@ -3,6 +3,8 @@
 # signed with the Developer ID in this Mac's keychain, checked by Apple, and put into the draft release v<version>-mac.
 # Nothing is published. Needs gh (signed in) and Xcode's command line tools; no Rust.
 #   bash tools/mac-release.sh
+# or, with no copy of the repository on the Mac:
+#   D=$(mktemp -d) && git clone -q --depth 1 https://github.com/SamehFaragallah/arabic-church-assistant "$D/a" && bash "$D/a/tools/mac-release.sh"
 # Once, before the first time (it asks for the app-specific password and keeps it in the keychain, under the name ACA):
 #   xcrun notarytool store-credentials ACA
 set -euo pipefail
@@ -32,4 +34,8 @@ for LABEL in AppleSilicon Intel; do
 done
 echo "-- into the draft release"
 gh release upload "$TAG" --repo "$REPO" --clobber "dist/release/Arabic-Church-Assistant-$VERSION-macOS-AppleSilicon.zip" "dist/release/Arabic-Church-Assistant-$VERSION-macOS-Intel.zip"
-echo "== done: both are in the draft $TAG. It is not published yet."
+# (this Mac's own, to try before anybody gets it)
+MINE="$([ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && echo AppleSilicon || echo Intel)"
+cp "dist/release/Arabic-Church-Assistant-$VERSION-macOS-$MINE.zip" "$HOME/Downloads/"
+echo "== done: both are in the draft $TAG. Nothing is published yet."
+echo "   To try it on this Mac: Downloads, Arabic-Church-Assistant-$VERSION-macOS-$MINE.zip"
