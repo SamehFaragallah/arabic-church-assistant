@@ -14,7 +14,7 @@
   body { overflow-y: auto; }
   .cast { width: 100%; max-width: 780px; margin: 0 auto; padding: 34px 26px 60px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
   .cast-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
-  .logo { flex: none; width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center; background: var(--gold); color: var(--on-gold); font: 700 24px/1 "Noto Naskh Arabic", serif; }
+  .logo { flex: none; display: inline-flex; }
   .cast-head h1 { margin: 0; font-size: 22px; font-weight: 650; }
   .cast-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
   .way { border: 1px solid var(--line); border-radius: 12px; background: #141518; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -37,7 +37,7 @@
 <body>
 <main class="cast">
   <div class="cast-head">
-    <span class="logo" data-no-i18n>ع</span>
+    <span class="logo"><svg width="48" height="48" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2=".6"><stop offset="0" stop-color="#f3d897"/><stop offset=".5" stop-color="#d9b26a"/><stop offset="1" stop-color="#b98f4b"/></linearGradient><linearGradient id="logoD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f2129"/><stop offset="1" stop-color="#08080a"/></linearGradient></defs><rect width="24" height="24" rx="5.16" fill="url(#logoD)"/><g fill="url(#logoG)"><rect x="10" y="5" width="4" height="14.5"/><rect x="1" y="7" width="22" height="9" rx="0.56"/><rect x="8" y="19" width="8" height="1"/></g><g fill="#131419"><rect x="11" y="6" width="2" height="13"/><rect x="8" y="9" width="8" height="2"/></g></svg></span>
     <div>
       <h1>Cast the display to a TV</h1>
       <p>The verses, songs and pictures on a TV with no cable: a Chromecast, a smart TV or a wireless screen.</p>

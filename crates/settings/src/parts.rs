@@ -1175,7 +1175,7 @@ impl Settings {
                 .line_height(1.55),
         );
         let page = link(tx("The app’s page ↗", 13.0, GOLD, 600).shrink(), APP_URL);
-        let about = flow(vec![(Flex::Own, logo(34.0, 9.0, 18.0)), (Flex::Grow(1.0, 240.0), kc.into()), (Flex::Own, page)], 18.0, 10.0);
+        let about = flow(vec![(Flex::Own, logo(36.0)), (Flex::Grow(1.0, 240.0), kc.into()), (Flex::Own, page)], 18.0, 10.0);
         let mut groups = vec![Grp {
             id: None,
             title: "",

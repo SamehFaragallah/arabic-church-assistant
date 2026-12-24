@@ -5,7 +5,7 @@
 use crate::icons;
 use crate::snap::{MID, T, ico, line};
 use aca_ui::{Dir, Span};
-use aca_ui::fonts::{NASKH, PLEX, PLEX_ARABIC, font};
+use aca_ui::fonts::{PLEX, PLEX_ARABIC, font};
 use aca_ui::i18n::{is_rtl, t};
 pub use aca_ui::theme::{
     BAR, BG, CORAL, FIELD, GOLD, GOLD_HOVER, GOLD_LINE, GOLD_SOFT, GREEN, HOVER, LINE, LINE_2, MUTED, ON_GOLD, PANEL, PANEL_2, RED,
@@ -141,11 +141,9 @@ pub fn tile<'a, M: 'a>(k: &str, side: f32, radius: f32, ic: f32, on: bool) -> El
     let (bg, fg) = if on { (GOLD, ON_GOLD) } else { (GOLD_SOFT, GOLD) };
     container(icon(k, ic, fg)).width(side).height(side).center_x(side).center_y(side).style(fill(bg, radius)).into()
 }
-/// `.logo`: the app's letter on gold (`font: 600 <size> var(--ar)`: Noto Naskh, whose nearest weight is bold)
-pub fn logo<'a, M: 'a>(side: f32, radius: f32, size: f32) -> Element<'a, M> {
-    let f = font(NASKH, 700);
-    let lh = aca_ui::fonts::normal_line_height(f);
-    container(T::new("ع", f, size, lh, ON_GOLD).shrink()).width(side).height(side).center_x(side).center_y(side).style(fill(GOLD, radius)).into()
+/// The program's logo.
+pub fn logo<'a, M: 'a>(side: f32) -> Element<'a, M> {
+    iced::widget::svg(iced::widget::svg::Handle::from_memory(aca_ui::LOGO)).width(side).height(side).into()
 }
 /// `<i>`: a round dot
 pub fn dot<'a, M: 'a>(side: f32, c: Color) -> Element<'a, M> {

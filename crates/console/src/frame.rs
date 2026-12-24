@@ -938,7 +938,7 @@ impl Console {
     fn top_bar(&self) -> El<'_> {
         let fm = |m: FrameMsg| Some(Message::Frame(m));
         let full = Tone::FULL;
-        let mark = container(words("ع", 14.0, 700, th::ON_GOLD).line_height(1.0)).center_x(24).center_y(24).style(|_| th::boxed(th::GOLD, Color::TRANSPARENT, th::R));
+        let mark = iced::widget::svg(iced::widget::svg::Handle::from_memory(aca_ui::LOGO)).width(24).height(24);
         let name = container(words("Arabic Church Assistant", 13.0, 600, th::TEXT)).padding(Padding { left: 2.0, right: 4.0, ..Padding::ZERO });
         // listening: the dot, the words, the level
         let b = self.frame.button;

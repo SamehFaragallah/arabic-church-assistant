@@ -518,11 +518,11 @@ impl Settings {
 
     // ---- the tabs on the left ----
 
-    /// The app's letter, "Settings" and its name (`.rail-head`)
+    /// The logo, "Settings" and the program's name (`.rail-head`)
     fn name<'a>(&self) -> Element<'a, Message> {
         let (a, b) = (tx("Settings", 15.0, TEXT, 600).line_height(1.3).no_wrap(), tx("Arabic Church Assistant", 11.5, MUTED, 400).line_height(1.3).no_wrap());
         let w = a.natural().max(b.natural());
-        row![logo(30.0, 7.0, 17.0), column![a, b].width(w)].spacing(10).align_y(MID).into()
+        row![logo(30.0), column![a, b].width(w)].spacing(10).align_y(MID).into()
     }
     /// what the button that leaves Settings says
     fn back(&self) -> &'static str {
