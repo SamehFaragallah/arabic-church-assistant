@@ -39,11 +39,11 @@
     });
     document.querySelectorAll('[data-os-other]').forEach(function (a) { a.textContent = ar ? 'نسخة Windows' : 'Windows version'; });
     var sep = ar ? '، ' : ' · ';
-    var needs = intel ? (ar ? 'macOS 13.4 أو أحدث، معالج Intel' : 'macOS 13.4 or newer, Intel chip') : (ar ? 'macOS 14 أو أحدث، معالج Apple' : 'macOS 14 or newer, Apple chip');
+    var needs = intel ? (ar ? 'macOS 13 أو أحدث، معالج Intel' : 'macOS 13 or newer, Intel chip') : (ar ? 'macOS 13 أو أحدث، معالج Apple' : 'macOS 13 or newer, Apple chip');
     var otherName = intel ? (ar ? 'Mac بمعالج Apple؟' : 'A Mac with an Apple chip?') : (ar ? 'Mac بمعالج Intel؟' : 'A Mac with an Intel chip?');
     document.querySelectorAll('[data-main-fine]').forEach(function (p) {
       p.innerHTML = '<span data-ver="' + kind + '" data-prefix="' + (ar ? 'الإصدار ' : 'Version ') + '">' + (ar ? 'آخر إصدار' : 'Latest version') + '</span>' + sep +
-        '<span data-size="' + kind + '">' + (ar ? (intel ? 'نحو ٢٦٠ ميجابايت' : 'نحو ٢٢٠ ميجابايت') : (intel ? 'about 260 MB' : 'about 220 MB')) + '</span>' + sep +
+        '<span data-size="' + kind + '">' + (ar ? 'نحو ٢٩٠ ميجابايت' : 'about 290 MB') + '</span>' + sep +
         needs + sep + (ar ? 'مجاني' : 'free') + ' · <a data-dl="' + other + '" href="' + page + '">' + otherName + '</a>';
     });
     document.querySelectorAll('.downloads .btn.primary[data-dl="win"]').forEach(function (a) { a.classList.remove('primary'); });
