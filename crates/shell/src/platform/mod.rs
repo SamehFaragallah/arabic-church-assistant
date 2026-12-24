@@ -36,10 +36,10 @@ pub fn print_window(_hwnd: isize) -> Option<(u32, u32, Vec<u8>)> {
     None
 }
 /// The same, again and again (tv.rs): none elsewhere.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 #[derive(Default)]
 pub struct Grab;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl Grab {
     pub fn take(&mut self, _hwnd: isize) -> Option<(u32, u32, &[u8])> {
         None
@@ -47,6 +47,19 @@ impl Grab {
 }
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+mod mac_picture;
+#[cfg(target_os = "macos")]
+pub use mac_picture::Grab;
+
+/// A window's number, for the calls that take one (Windows: its HWND; a Mac: its content view).
+pub fn number_of(h: RawWindowHandle) -> Option<isize> {
+    match h {
+        RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
+        RawWindowHandle::AppKit(h) => Some(h.ns_view.as_ptr() as isize),
+        _ => None,
+    }
+}
 
 /// What a window kept from the keyboard tells the program (Windows: seen by the window itself).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,8 +170,9 @@ pub trait Platform: Send + Sync {
     /// A window with a web page a person types in is open (or no more): a Mac has cut, copy and paste there only from the
     /// menu bar's Edit.
     fn edit_menu(&self, _on: bool) {}
-    /// The window `source` shown live in the window `dest` (their handles; both the program's own): Windows' own picture of
-    /// a window (the taskbar's), drawn by the desktop over what `dest` draws. None: not here, or it could not.
+    /// The window `source` shown live in the window `dest` (`number_of`; both the program's own): Windows' own picture of
+    /// a window (the taskbar's), drawn by the desktop over what `dest` draws; a Mac: the video's page in it. None: it could
+    /// not.
     fn mirror(&self, _source: isize, _dest: isize) -> Option<Box<dyn Mirror>> {
         None
     }

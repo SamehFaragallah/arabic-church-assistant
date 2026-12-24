@@ -1,9 +1,10 @@
 //! The display live in the console's preview while a video plays (23 Dec 2026, the user: "I want this to show the live
 //! preview or the video, not just the first image"). Windows draws it itself: one window shown small inside another
 //! (`Platform::mirror`, DwmRegisterThumbnail), at the video's own pace and at no cost to the program, also when the
-//! display is behind the console on the only screen. It lies over everything the program draws in the window, so it is
-//! there only while nothing of ours is over the preview (`aca_console::cover`); under it, and where there is no such
-//! picture (a Mac, a minimized display, a menu open), the video's still picture stands as before.
+//! display is behind the console on the only screen; on a Mac the video's page is asked for its picture, 15 times a second
+//! (mac_picture.rs). It lies over everything the program draws in the window, so it is there only while nothing of ours is
+//! over the preview (`aca_console::cover`); under it, and where there is no such picture (a minimized display, a menu
+//! open), the video's still picture stands as before.
 use crate::platform::Mirror;
 use crate::rules::Rect;
 use iced::advanced::layout::{Layout, Limits, Node};

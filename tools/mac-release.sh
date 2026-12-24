@@ -10,14 +10,16 @@ cd "$(dirname "$0")/.."
 REPO=SamehFaragallah/arabic-church-assistant
 VERSION="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' crates/app/Cargo.toml | head -1)"; TAG="v$VERSION-mac"
 export MAC_NOTARY_PROFILE="${MAC_NOTARY_PROFILE:-ACA}"
-export MAC_SIGN_ID="${MAC_SIGN_ID:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
+# (by its fingerprint: two certificates may have the same name)
+FOUND="$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 || true)"
+export MAC_SIGN_ID="${MAC_SIGN_ID:-$(echo "$FOUND" | awk '{ print $2 }')}"
 [ -n "$MAC_SIGN_ID" ] || { echo "No Developer ID Application certificate is in this Mac's keychain." >&2; exit 1; }
 xcrun notarytool history --keychain-profile "$MAC_NOTARY_PROFILE" >/dev/null 2>&1 ||
   { echo "Apple's notary does not know the profile $MAC_NOTARY_PROFILE on this Mac. Run this, then start again:  xcrun notarytool store-credentials $MAC_NOTARY_PROFILE" >&2; exit 1; }
 gh release view "$TAG" --repo "$REPO" --json tagName >/dev/null || { echo "There is no release $TAG yet." >&2; exit 1; }
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 RUN="${1:-$(gh run list --repo "$REPO" --workflow mac.yml --event workflow_dispatch --status success --limit 1 --json databaseId --jq '.[0].databaseId')}"
-echo "== Arabic Church Assistant $VERSION for the Mac, built by GitHub (run $RUN), signed by: $MAC_SIGN_ID"
+echo "== Arabic Church Assistant $VERSION for the Mac, built by GitHub (run $RUN), signed by: ${FOUND#*) }"
 gh run download "$RUN" --repo "$REPO" --name mac-app-AppleSilicon --name mac-app-Intel --dir "$W/built"
 for LABEL in AppleSilicon Intel; do
   echo "-- $LABEL"

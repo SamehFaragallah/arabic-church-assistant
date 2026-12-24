@@ -8,7 +8,7 @@
 //! A running program can't be overwritten on Windows, but it can be renamed: the old one is moved aside
 //! (`<name>.old`) and removed at a later start.
 //!
-//! Mac (UNTESTED in this port: it needs a signed Mac app and macOS's own tools): a signed app can't have its files
+//! Mac (its test runs on GitHub's Mac: tests/updater.rs): a signed app can't have its files
 //! changed one by one, so the whole new app comes: the release's zip for this Mac's kind of chip (downloaded only while
 //! the app is not listening, and going on from where it stopped the next time). It is checked against the release's
 //! SHA-256, unpacked with ditto in data/updates and checked by macOS itself: signed and unchanged since, by the same
@@ -908,7 +908,7 @@ fn basename(p: &str) -> String {
     Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// UNTESTED (it needs a Mac). A new Mac app is downloaded and waiting to go in. `version`: this program's own.
+/// A new Mac app is downloaded and waiting to go in. `version`: this program's own.
 ///
 /// `main` asks it at start (only in the app as it is released: a `.app`) and as the app closes: see
 /// [`apply_staged_mac`].
@@ -922,7 +922,7 @@ pub fn mac_staged(data: &Path, version: &str) -> bool {
         && f.u.join(&v).join(basename(&tmpl(Some(&st["app"])))).join("Contents").join("Info.plist").exists()
 }
 
-/// UNTESTED (it needs a signed Mac app). The new Mac app takes this one's place: its Contents folder is swapped for
+/// The new Mac app takes this one's place: its Contents folder is swapped for
 /// the new one's (two moves on the same disk: a moment); the old one goes into data/updates (or next to the app,
 /// hidden, when the app is on another disk), and is put back if the new one can't go in. `bundle`: the `.app` this
 /// program runs in (`None`: found from the program's path). `version`: this program's own.
@@ -1728,7 +1728,7 @@ impl Updater {
         Ok(format!("{} files", files.len()))
     }
 
-    // UNTESTED (a Mac): the new app, unpacked in data/updates/<version> and checked
+    // a Mac: the new app, unpacked in data/updates/<version> and checked
     fn stage_mac(&self, rel: &Rel, p: &Plan) -> Result<String, String> {
         let f = &self.0.f;
         fs::create_dir_all(&f.u).map_err(|e| code_of(&e))?;
@@ -1776,7 +1776,7 @@ impl Updater {
         Ok("the whole app".into())
     }
 
-    // UNTESTED (a Mac's download): a big file into `file`, going on from where an earlier try stopped (GitHub's
+    // a Mac's download: a big file into `file`, going on from where an earlier try stopped (GitHub's
     // downloads take a range); it waits while the app listens, and gives up after two minutes with nothing coming.
     // Its SHA-256
     fn fetch_to(&self, url: &str, file: &Path, size: f64) -> Result<String, String> {
@@ -1901,7 +1901,7 @@ impl Updater {
         Ok(hex(&h.finalize()))
     }
 
-    // UNTESTED (a Mac): what is wrong with the new Mac app (None: nothing): its version, the same app, new enough for
+    // a Mac: what is wrong with the new Mac app (None: nothing): its version, the same app, new enough for
     // this Mac, and macOS's own checks (signed and unchanged since, by the same developer as this one, accepted by
     // Gatekeeper)
     fn mac_check(&self, fresh: &Path, version: &str) -> Option<String> {

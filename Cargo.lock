@@ -4805,7 +4805,6 @@ dependencies = [
 [[package]]
 name = "samehasr"
 version = "0.1.0"
-source = "git+https://github.com/SamehFaragallah/SamehASR?rev=c4f8b05#c4f8b0506768da0cea44012b31c7f68c0079dd42"
 dependencies = [
  "bytemuck",
  "half",

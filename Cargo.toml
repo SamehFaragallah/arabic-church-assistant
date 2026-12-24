@@ -11,6 +11,10 @@ iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
 iced_wgpu = { path = "vendor/iced_wgpu" }
 iced_widget = { path = "vendor/iced_widget" }
 
+# the speech model's runtime, with a fix for Macs (vendor/README.md)
+[patch."https://github.com/SamehFaragallah/SamehASR"]
+samehasr = { path = "vendor/samehasr" }
+
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

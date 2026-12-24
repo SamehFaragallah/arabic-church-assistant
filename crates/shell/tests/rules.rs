@@ -141,6 +141,9 @@ fn place_display_table() {
     let table: Vec<(&str, &[Screen], Option<DisplayWin>, bool, Vec<Act>)> = vec![
         ("nothing open", &two, None, false, vec![]),
         ("full screen on the projector already: left as it is", &two, Some(full_on(proj)), false, vec![]),
+        ("composed on it, a pixel past its bottom: left as it is", &two, Some(full_on(Rect::new(1920, 0, 1280, 721))), false, vec![]),
+        ("full screen on it as it was before its resolution changed", &two, Some(full_on(Rect::new(1920, 0, 1024, 769))), false,
+            vec![Act::LeaveFullScreen(Kind::Display, vec![Act::Bounds(Kind::Display, proj), Act::FullScreen(Kind::Display, true)])]),
         ("on the projector, not full screen", &two, Some(DisplayWin { win: win(proj), own: true }), false,
             vec![Act::Bounds(Kind::Display, proj), Act::FullScreen(Kind::Display, true)]),
         ("full screen on the wrong screen", &two, Some(full_on(ON_LAPTOP)), false,

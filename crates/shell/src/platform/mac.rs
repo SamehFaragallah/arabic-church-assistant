@@ -477,6 +477,9 @@ impl Platform for Mac {
         }
         true
     }
+    fn mirror(&self, source: isize, dest: isize) -> Option<Box<dyn super::Mirror>> {
+        super::mac_picture::mirror(source, dest)
+    }
     fn display_switch(&self, _arg: &str) -> bool {
         false
     }

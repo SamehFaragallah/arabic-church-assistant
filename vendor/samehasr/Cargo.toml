@@ -1,0 +1,39 @@
+[package]
+name = "samehasr"
+version = "0.1.0"
+edition = "2024"
+description = "Small, fast runtime for speech models in GGUF files (Sameh's AI Speech Model, Nemotron streaming, and their families)"
+license = "MIT"
+repository = "https://github.com/SamehFaragallah/SamehASR"
+
+[[bin]]
+name = "SamehASR"
+path = "src/main.rs"
+
+[features]
+default = ["gpu"]
+gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
+
+[dependencies]
+memmap2 = "0.9"
+half = "2.4"
+serde_json = "1"
+sha1_smol = "1"
+wgpu = { version = "31", optional = true, default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
+pollster = { version = "0.4", optional = true }
+bytemuck = { version = "1", optional = true, features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_System_SystemInformation"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 1

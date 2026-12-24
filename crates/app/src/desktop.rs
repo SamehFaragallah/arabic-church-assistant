@@ -134,7 +134,6 @@ pub fn error_box(text: &str) {
     }
     #[cfg(target_os = "macos")]
     {
-        // (not checked on a Mac)
         let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
         let script = format!("display alert \"Arabic Church Assistant\" message \"{}\" as critical", q(text));
         let _ = std::process::Command::new("osascript").arg("-e").arg(script).status();

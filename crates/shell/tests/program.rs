@@ -392,6 +392,30 @@ fn the_composed_display() {
     let _ = c;
 }
 
+/// The projector takes another resolution while the display fills it (24 Dec 2026): the display fills it again, straight
+/// away, without its frame in between; and once it does, it is left alone.
+#[test]
+fn the_projector_takes_another_resolution() {
+    let fake = Arc::new(Fake::with(vec![oled(2088), vg(3840, 535, 1024, 768, 768, false)]));
+    let (mut a, log) = at_the_two_screens(fake.clone(), DisplayWay::Composed, "resolution");
+    assert_eq!(a.drec.map(|r| r.win.rect), Some(Rect::new(3840, 535, 1024, 769)));
+    journal(&mut a);
+    fake.set_screens(vec![oled(2088), vg(3840, 535, 1920, 1080, 1032, false)]);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+    let _ = a.update(later(900));
+    let j = journal(&mut a);
+    assert!(has(&j, "composed Rect { x: 3840, y: 535, width: 1920, height: 1081 }") && !has(&j, "windowed"), "{j:?}");
+    assert!(a.d_full && !a.d_framed && a.drec.is_some_and(|r| r.win.rect == Rect::new(3840, 535, 1920, 1081)));
+    assert!(has(&log.lock().expect("log"), "The screens changed (bounds"), "said in the log");
+    // (moved a little in the system's arrangement too)
+    fake.set_screens(vec![oled(2088), vg(3840, 0, 1920, 1080, 1032, false)]);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+    let _ = a.update(later(1900));
+    assert!(has(&journal(&mut a), "composed Rect { x: 3840, y: 0, width: 1920, height: 1081 }"));
+    let _ = a.update(Msg::Cmd(Cmd::OpenDisplay));
+    assert!(!has(&journal(&mut a), "composed"), "asked for again: it fills its screen already");
+}
+
 /// The display opened by itself (displayAutoOpen) and asked for again (Display options, the self-check) before iced
 /// has made it: one window, placed and made full screen when it opens (21 Dec 2026: the second ask's placing was
 /// dropped by iced and the full screen landed on the main screen).

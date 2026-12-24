@@ -3,6 +3,7 @@
 #   a push to mac-build            a quick build, looked at
 #   Run workflow, with "release"   the two apps people get, looked at, and kept (mac-app-…) for the developer's Mac, which
 #                                  signs them and puts them into the release: tools/mac-release.sh
+# ([runtime] in the commit's message: only the speech model's runtime is tried)
 name: Mac
 on:
   workflow_dispatch:
@@ -16,6 +17,7 @@ on:
 jobs:
   mac:
     name: ${{ matrix.label }}
+    if: ${{ !contains(github.event.head_commit.message, '[runtime]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,3 +69,44 @@ jobs:
           name: mac-app-${{ matrix.label }}
           path: dist/release/*.zip
           compression-level: 0
+  tests:
+    if: ${{ !contains(github.event.head_commit.message, '[runtime]') }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/tests
+          key: mac-tests-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: mac-tests-
+      - run: rustup update stable --no-self-update
+      - name: Every test that can run on a Mac
+        run: cargo test --workspace --profile fast --target-dir target/tests --no-fail-fast 2>&1 | tee tests.log | grep -E "^error|^ +--> |test result|FAILED|panicked|Running" ; test ${PIPESTATUS[0]} = 0
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/tests
+          key: mac-tests-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests-log
+          path: tests.log
+  # the speech model's runtime: every matrix product of the graphics card against a plain one
+  runtime:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update
+      - run: cargo run --release --config 'profile.release.lto=false' --config 'profile.release.codegen-units=16' --manifest-path vendor/samehasr/Cargo.toml --target-dir target/runtime -- selftest
+      - name: (for once) the same before the fix
+        if: always()
+        run: git clone -q https://github.com/SamehFaragallah/SamehASR.git before && cd before && git checkout -q c4f8b05 && (cargo run --release --config 'profile.release.lto=false' --config 'profile.release.codegen-units=16' --target-dir ../target/runtime -- selftest || true)

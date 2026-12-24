@@ -591,7 +591,10 @@ impl App {
                 }
                 Act::FullScreen(Kind::Display, on) if composed => tasks.push(self.compose(on)),
                 Act::LeaveFullScreen(Kind::Display, then) if composed => {
-                    tasks.push(self.compose(false));
+                    // (to another screen, or its own in another size: straight there, never a framed window in between)
+                    if !then.contains(&Act::FullScreen(Kind::Display, true)) {
+                        tasks.push(self.compose(false));
+                    }
                     tasks.push(self.acts(then));
                 }
                 Act::Bounds(k, r) => {
@@ -1429,11 +1432,7 @@ impl App {
         match k {
             Kind::Console => {
                 let rect = self.crec.map(|r| r.win.rect).unwrap_or_default();
-                let hwnd = window::run(id, |w| match w.window_handle().ok().map(|h| h.as_raw()) {
-                    Some(raw_window_handle::RawWindowHandle::Win32(h)) => Some(h.hwnd.get()),
-                    _ => None,
-                })
-                .map(Msg::Hwnd);
+                let hwnd = window::run(id, |w| w.window_handle().ok().and_then(|h| crate::platform::number_of(h.as_raw()))).map(Msg::Hwnd);
                 let place = self.acts(vec![Act::Bounds(Kind::Console, rect), Act::Maximize(Kind::Console, true)]);
                 Task::batch([place, hwnd])
             }
@@ -1447,11 +1446,7 @@ impl App {
                     Ok(h) => {
                         let kept = p.keep_from_keyboard(h.as_raw(), keep) && keep;
                         p.plain_edges(h.as_raw());
-                        let hwnd = match h.as_raw() {
-                            raw_window_handle::RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
-                            _ => None,
-                        };
-                        (kept, hwnd)
+                        (kept, crate::platform::number_of(h.as_raw()))
                     }
                     Err(_) => (false, None),
                 })
