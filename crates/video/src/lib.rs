@@ -178,10 +178,29 @@ const SCRIPT: &str = r#"(() => {
       told = words + signIn;
       window.top.postMessage({ acaYouTube: { says: words, signIn } }, '*');
     }).observe(document, { subtree: true, childList: true });
+    // A Mac that saves power (Low Power Mode, which a laptop may turn on by itself without its charger) or runs hot starts no
+    // video that nobody pressed. A person did, in the program: it is told, and presses here (press_play in this file).
+    const play = HTMLMediaElement.prototype.play;
+    let refused = false;
+    HTMLMediaElement.prototype.play = function () {
+      const r = play.apply(this, arguments);
+      if (r && r.catch) r.catch(e => { if (e.name === 'NotAllowedError' && !refused) { refused = true; window.top.postMessage({ acaPress: 'ask' }, '*'); } });
+      return r;
+    };
+    addEventListener('message', e => {
+      if (e.source !== window.top || !e.data || e.data.acaPress !== 'now') return;
+      refused = false;
+      const p = document.getElementById('movie_player'), v = document.querySelector('video');
+      if (p && p.playVideo) p.playVideo();
+      if (v && v.paused) v.play().catch(() => {});
+    });
     return;
   }
   // (WebView2's own channel on Windows; wry's window.ipc on a Mac)
   const post = m => { try { (window.ipc || window.chrome.webview).postMessage(m); } catch (e) {} };
+  let presses = 0;
+  addEventListener('message', e => { if (e.data && e.data.acaPress === 'ask' && window.ipc && presses++ < 5) post('press-play'); });
+  Object.defineProperty(window, 'acaPress', { value: () => document.querySelectorAll('iframe').forEach(f => f.contentWindow.postMessage({ acaPress: 'now' }, '*')) });
   const keep = '.video iframe { pointer-events: none !important; } ::-webkit-scrollbar { display: none !important; }';
   let sheet;
   try {
@@ -484,6 +503,18 @@ fn keep_drawing_when_covered(view: &objc2_app_kit::NSView) {
     }
 }
 
+/// A Mac: Play pressed in the page for the person who pressed it in the program (a script handed to a web view counts as its
+/// person's doing, and goes on with the page's message into YouTube's frame). Safari's engine had not let the video begin:
+/// it starts none that nobody pressed while the Mac saves power or runs hot (24 Dec 2026: the user's, off its charger).
+#[cfg(target_os = "macos")]
+fn press_play(view: &objc2_app_kit::NSView) {
+    use objc2::{msg_send, runtime::NSObject};
+    let js = objc2_foundation::NSString::from_str("window.acaPress && acaPress()");
+    let told: Option<&block2::Block<dyn Fn(*mut NSObject, *mut NSObject)>> = None;
+    // SAFETY: WKWebView's own public call, on the interface thread
+    let _: () = unsafe { msg_send![view, evaluateJavaScript: &*js, completionHandler: told] };
+}
+
 #[cfg(not(windows))]
 fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<dyn Fn(VideoEvent)>, started: Instant) -> Result<wry::WebView, VideoError> {
     #[cfg(target_os = "macos")]
@@ -494,6 +525,11 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
     let sign_in = o.sign_in;
     let home = if sign_in { "https://".to_string() } else { origin(&o.url) };
     let (ipc, load) = (on.clone(), on.clone());
+    // (the view itself, for what its page asks; held weakly: the page's messages belong to it)
+    #[cfg(target_os = "macos")]
+    let itself: Rc<std::cell::RefCell<Option<objc2::rc::Weak<objc2_app_kit::NSView>>>> = Rc::default();
+    #[cfg(target_os = "macos")]
+    let me = itself.clone();
     let mut b = wry::WebViewBuilder::new_with_web_context(&mut ctx)
         .with_url(&o.url)
         .with_background_color((0, 0, 0, 255))
@@ -508,6 +544,14 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
         // (in YouTube's frame too: its words)
         .with_initialization_script_for_main_only(if sign_in { "" } else { SCRIPT }, false)
         .with_ipc_handler(move |r| {
+            #[cfg(target_os = "macos")]
+            if r.body() == "press-play" {
+                if let Some(v) = me.borrow().as_ref().and_then(|v| v.load()) {
+                    ipc(VideoEvent::Note("the Mac let no video begin by itself (it saves power, or runs hot): Play is pressed for you".into()));
+                    press_play(&v);
+                }
+                return;
+            }
             let e = match r.body().as_str() {
                 "shown" => VideoEvent::Shown { ms: started.elapsed().as_millis() as u64, video: true },
                 "shown-page" => VideoEvent::Shown { ms: started.elapsed().as_millis() as u64, video: false },
@@ -573,6 +617,7 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
                 use wry::WebViewExtMacOS;
                 let v = v.webview();
                 let v: &NSView = &v;
+                *itself.borrow_mut() = Some(objc2::rc::Weak::new(v));
                 keep_drawing_when_covered(v);
                 // SAFETY: on the interface thread, as the making is
                 if let Some(whole) = unsafe { v.superview() } {
