@@ -185,6 +185,8 @@ pub struct Console {
     pub(crate) timers: Vec<(Instant, Timer)>,
     pub(crate) mods: Modifiers,
     pub(crate) view: View,
+    /// how many of the screen's pixels a point of this window has (`drawn`)
+    pub(crate) px: f32,
     pub(crate) live_new: usize,
     pub(crate) banner: Option<Banner>,
     pub(crate) status: String,
@@ -214,6 +216,11 @@ pub struct Console {
 }
 
 impl Console {
+    /// How many of the screen's pixels a point of the window has now: the screen's scaling, and how large the console is drawn
+    /// in it (`zoom`). Pictures get copies with as many pixels as they are shown in.
+    pub fn drawn(&mut self, px: f32) {
+        self.px = px.clamp(0.5, 8.0);
+    }
     /// The console over the app's server (`client`), the program around it (`shell`) and the automatic part (`brain`).
     /// Call `start()` for its first requests; put `subscription()` in the program's.
     pub fn new(client: Client, shell: Arc<dyn Shell>, brain: Box<dyn Brain>) -> Console {
@@ -226,6 +233,7 @@ impl Console {
             ids: 0,
             timers: Vec::new(),
             mods: Modifiers::default(),
+            px: 1.0,
             view: View::Live,
             live_new: 0,
             banner: None,

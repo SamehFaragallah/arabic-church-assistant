@@ -1960,11 +1960,16 @@ impl App {
         if w.minimized || w.inside.0 <= 0 || w.inside.1 <= 0 {
             return;
         }
-        let k = rules::matching(&self.screens, &w.rect).map_or(1.0, |s| if s.dip > 0.0 { s.dip } else { 1.0 }) as f32;
+        let on = rules::matching(&self.screens, &w.rect);
+        let k = on.map_or(1.0, |s| if s.dip > 0.0 { s.dip } else { 1.0 }) as f32;
+        let px = on.map_or(1.0, |s| if s.scale > 0.0 { s.scale } else { 1.0 }) as f32;
         let z = aca_console::zoom(w.inside.0 as f32 / k, w.inside.1 as f32 / k);
         if (z - self.zoom).abs() > 0.002 {
             self.jot(format!("console zoom {z:.3}"));
             self.zoom = z;
+        }
+        if let Some(c) = self.console.as_mut() {
+            c.drawn(px * self.zoom);
         }
     }
     /// How much larger or smaller than its screen's scaling a window is drawn (iced's `scale_factor`).

@@ -26,8 +26,20 @@ pub(crate) struct Pic {
     pub name: String,
     pub w: u32,
     pub h: u32,
+    /// the copy the stage draws, and its size: as many pixels as it is shown in (ImgMsg::Sharpen)
     pub handle: image::Handle,
+    pub made: (u32, u32),
+    /// kept drawable, so that a new copy takes its place without a blank frame
+    pub _held: Option<iced_runtime::image::Allocation>,
     pub rgba: Arc<::image::RgbaImage>,
+}
+/// The picture as it is shown: a copy of at most `room` pixels, and its size.
+fn copy_for(rgba: &::image::RgbaImage, room: (u32, u32)) -> ((u32, u32), image::Handle) {
+    let (w, h) = (rgba.width().max(1), rgba.height().max(1));
+    let k = (room.0 as f64 / w as f64).min(room.1 as f64 / h as f64).min(1.0);
+    let made = (((w as f64 * k).round() as u32).max(1), ((h as f64 * k).round() as u32).max(1));
+    let px = if made == (w, h) { rgba.clone() } else { ::image::imageops::resize(rgba, made.0, made.1, ::image::imageops::FilterType::CatmullRom) };
+    (made, image::Handle::from_rgba(made.0, made.1, px.into_raw()))
 }
 
 #[derive(Default)]
@@ -41,6 +53,9 @@ pub(crate) struct ImgUi {
     /// a part just cropped: marked in the list for a moment
     pub fresh: Option<String>,
     pub pic: Option<Pic>,
+    /// how many of the screen's pixels the stage has for a picture (known once one was drawn), and a copy being made for it
+    pub room: Option<(u32, u32)>,
+    pub making: bool,
     pub thumbs: HashMap<String, image::Handle>,
     pub asked: HashSet<String>,
     pub crop_busy: bool,
@@ -67,7 +82,11 @@ pub enum ImgMsg {
     Files(Vec<PathBuf>),
     /// what adding gave: (name, its answer) for each, and whether any was a picture
     Added(Vec<(String, Result<Value, String>)>),
-    Loaded(String, Option<(u32, u32, Arc<::image::RgbaImage>)>),
+    Loaded(String, Option<(Arc<::image::RgbaImage>, (u32, u32), image::Handle)>),
+    /// the stage shows the picture in another number of pixels than its copy has (the room it has): a copy for it, made aside
+    Sharpen((u32, u32)),
+    Sharp(String, (u32, u32), image::Handle),
+    Held(String, (u32, u32), image::Handle, Option<iced_runtime::image::Allocation>),
     Thumb(String, Option<(u32, u32, Vec<u8>)>),
     Zoom(f32),
     ZoomDone,
@@ -158,10 +177,10 @@ impl Console {
     pub(crate) fn img_thumbs(&mut self) -> Task<Message> {
         let names: Vec<String> = self.img.list.iter().map(|i| s(i, "name").to_string()).filter(|n| !n.is_empty() && self.img.asked.insert(n.clone())).collect();
         Task::batch(names.into_iter().map(|n| {
-            let c = self.client.clone();
+            let (c, side) = (self.client.clone(), (320.0 * self.px.clamp(1.0, 2.0)).round() as u32);
             crate::net::bg(move || {
                 let px = c.get_bytes(&format!("/images/{}", crate::net::enc(&n))).ok().and_then(|b| ::image::load_from_memory(&b).ok()).map(|i| {
-                    let i = if i.width() > 320 { i.resize(320, 320, ::image::imageops::FilterType::Triangle) } else { i };
+                    let i = if i.width() > side { i.resize(side, side, ::image::imageops::FilterType::Triangle) } else { i };
                     let i = i.to_rgba8();
                     (i.width(), i.height(), i.into_raw())
                 });
@@ -176,11 +195,13 @@ impl Console {
         self.img.frame = up.unwrap_or((1.0, 0.5, 0.5));
         self.img.pic = None;
         let Some(n) = name else { return Task::none() };
-        let c = self.client.clone();
+        // (640: until the stage has said how many it has. More drew nothing in the tests' pictures, which have no window)
+        let (c, room) = (self.client.clone(), self.img.room.unwrap_or((640, 640)));
         crate::net::bg(move || {
             let px = c.get_bytes(&format!("/images/{}", crate::net::enc(&n))).ok().and_then(|b| ::image::load_from_memory(&b).ok()).map(|i| {
                 let i = i.to_rgba8();
-                (i.width(), i.height(), Arc::new(i))
+                let (made, handle) = copy_for(&i, room);
+                (Arc::new(i), made, handle)
             });
             Message::Images(ImgMsg::Loaded(n, px))
         })
@@ -334,19 +355,31 @@ impl Console {
             }
             ImgMsg::Loaded(name, px) => {
                 if self.img.sel.as_deref() == Some(name.as_str()) {
-                    if let Some((w, h, rgba)) = px {
-                        // (drawn from a copy at most 640 px across: the stage shows it smaller than the picture, it holds
-                        // less memory, and a copy of 1024 px drew nothing in the pictures taken with no window; Crop takes
-                        // the picture's own pixels)
-                        let small = if w.max(h) > 640 {
-                            ::image::imageops::resize(&*rgba, (w * 640 / w.max(h)).max(1), (h * 640 / w.max(h)).max(1), ::image::imageops::FilterType::Triangle)
-                        } else {
-                            (*rgba).clone()
-                        };
-                        let handle = image::Handle::from_rgba(small.width(), small.height(), small.into_raw());
-                        self.img.pic = Some(Pic { name, w, h, handle, rgba });
+                    if let Some((rgba, made, handle)) = px {
+                        // (drawn from a copy, Crop takes the picture's own pixels. The copy had 640 pixels at most, whatever the
+                        // screen: a large view was blurred, 24 Dec 2026, the user)
+                        self.img.pic = Some(Pic { name, w: rgba.width(), h: rgba.height(), handle, made, _held: None, rgba });
                         self.fit_frame();
                     }
+                }
+                Task::none()
+            }
+            ImgMsg::Sharpen(room) => {
+                let Some(p) = self.img.pic.as_ref().filter(|_| !self.img.making) else { return Task::none() };
+                (self.img.room, self.img.making) = (Some(room), true);
+                let (name, rgba) = (p.name.clone(), p.rgba.clone());
+                crate::net::bg(move || {
+                    let (made, handle) = copy_for(&rgba, room);
+                    Message::Images(ImgMsg::Sharp(name, made, handle))
+                })
+            }
+            ImgMsg::Sharp(name, made, handle) => {
+                iced_runtime::image::allocate(handle.clone()).map(move |a| Message::Images(ImgMsg::Held(name.clone(), made, handle.clone(), a.ok())))
+            }
+            ImgMsg::Held(name, made, handle, held) => {
+                self.img.making = false;
+                if let Some(p) = self.img.pic.as_mut().filter(|p| p.name == name) {
+                    (p.made, p.handle, p._held) = (made, handle, held);
                 }
                 Task::none()
             }
@@ -655,8 +688,13 @@ impl Console {
         let whole = self.whole();
         let label = chip(if whole { "All of it shows" } else { "This part shows" }, 700, th::ON_GOLD, th::GOLD, [2.0, 6.0]);
         let label = container(label).padding(Padding { top: (fr.y - 22.0).max(0.0), right: 0.0, bottom: 0.0, left: fr.x.max(0.0) });
+        // (the pixels the picture has here, its own at most)
+        let room = (((size.width - 36.0) * self.px).round().max(1.0) as u32, ((size.height - 36.0) * self.px).round().max(1.0) as u32);
+        let least = (self.px * k).min(1.0);
+        let want = ((iw * least).round() as i64, (ih * least).round() as i64);
+        let blurred = !self.img.making && ((want.0 - p.made.0 as i64).abs() > 1 || (want.1 - p.made.1 as i64).abs() > 1);
         let pic = container(image(p.handle.clone()).width(w).height(h).content_fit(ContentFit::Fill)).padding(Padding { top: oy, right: 0.0, bottom: 0.0, left: ox });
-        stack![pic, El::new(Stage { frame: fr, whole, k }), label].width(Length::Fill).height(Length::Fill).into()
+        stack![pic, El::new(Stage { frame: fr, whole, k, sharpen: blurred.then_some(room) }), label].width(Length::Fill).height(Length::Fill).into()
     }
 }
 
@@ -686,6 +724,8 @@ struct Stage {
     whole: bool,
     /// how large a pixel of the picture is here
     k: f32,
+    /// its copy has not the pixels it is shown in: the room there is for them
+    sharpen: Option<(u32, u32)>,
 }
 impl Widget<Message, Theme, Renderer> for Stage {
     fn tag(&self) -> tree::Tag {
@@ -702,6 +742,11 @@ impl Widget<Message, Theme, Renderer> for Stage {
         Node::new(l.max())
     }
     fn update(&mut self, tree: &mut Tree, event: &Event, layout: Layout<'_>, cursor: mouse::Cursor, _r: &Renderer, _cb: &mut dyn Clipboard, shell: &mut Shell<'_, Message>, _v: &Rectangle) {
+        if matches!(event, Event::Window(iced::window::Event::RedrawRequested(_))) {
+            if let Some(room) = self.sharpen.take() {
+                shell.publish(Message::Images(ImgMsg::Sharpen(room)));
+            }
+        }
         let (dragged, b) = (tree.state.downcast_mut::<bool>(), layout.bounds());
         let at = cursor.position_in(b);
         let m = match event {
@@ -764,6 +809,24 @@ impl Widget<Message, Theme, Renderer> for Stage {
         match cursor.position_in(layout.bounds()) {
             Some(p) if !self.whole && (self.frame.contains(p) || *tree.state.downcast_ref::<bool>()) => mouse::Interaction::Grab,
             _ => mouse::Interaction::default(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod copies {
+    use super::copy_for;
+    /// The chosen picture's copy has the pixels it is shown in, never more than the picture itself (it had 640 at most, and a
+    /// large view was blurred: 24 Dec 2026).
+    #[test]
+    fn as_many_pixels_as_it_is_shown_in() {
+        for (own, room, made) in [
+            ((4000, 2400), (1537, 1700), (1537, 922)),
+            ((2400, 4000), (1537, 1700), (1020, 1700)),
+            ((800, 450), (1537, 1700), (800, 450)),
+            ((5000, 1), (640, 640), (640, 1)),
+        ] {
+            assert_eq!(copy_for(&::image::RgbaImage::new(own.0, own.1), room).0, made, "{own:?} in {room:?}");
         }
     }
 }
