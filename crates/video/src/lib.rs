@@ -478,6 +478,9 @@ fn keep_drawing_when_covered(view: &objc2_app_kit::NSView) {
     if view.respondsToSelector(sel!(_setWindowOcclusionDetectionEnabled:)) {
         // SAFETY: WebKit's own setting of this view, which says that it knows it
         let _: () = unsafe { msg_send![view, _setWindowOcclusionDetectionEnabled: false] };
+        // (it looks at the setting only when something about the view changes: macOS 15 had already found the window covered)
+        view.setHidden(true);
+        view.setHidden(false);
     }
 }
 
