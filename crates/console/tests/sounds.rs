@@ -654,6 +654,7 @@ fn what_a_hand_sees() {
     view(&mut c, View::Sounds);
     event(&mut c, "sounds", state(dozen(), json!([plays("s2", 101.0, 41.3, 188.75, true, false)])));
     let shots = root().join("crates").join("console").join("tests").join("shots");
+    let _ = std::fs::create_dir_all(&shots);
     let more = std::env::var("ACA_SHOTS").ok().map(PathBuf::from);
     let (pressed, let_go) = (iced::Event::Mouse(M::ButtonPressed(Button::Left)), iced::Event::Mouse(M::ButtonReleased(Button::Left)));
     // the second tile (it plays) on its way to the seventh's place
@@ -785,7 +786,9 @@ fn it_holds_in_every_window() {
                 assert_eq!(p.frame(&mut c), iced::window::RedrawRequest::Wait, "{name}-{l} {w}x{h}");
             }
             if let Some(n) = [("sounds", "sounds"), ("options", "sounds-options")].iter().find(|x| x.0 == name) {
-                let f = root().join("crates").join("console").join("tests").join("shots").join(format!("{}-{l}.png", n.1));
+                let shots = root().join("crates").join("console").join("tests").join("shots");
+                let _ = std::fs::create_dir_all(&shots);
+                let f = shots.join(format!("{}-{l}.png", n.1));
                 image::DynamicImage::ImageRgba8(Page::new(1400.0, 860.0).draw(&mut c)).to_rgb8().save(f).expect("saved");
             }
             for (w, h, scale) in [(1536.0f32, 807.0f32, 1.25f32), (1180.0, 600.0, 1.5)] {

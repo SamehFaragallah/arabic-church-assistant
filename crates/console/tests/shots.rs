@@ -48,6 +48,7 @@ fn shot(c: &mut Console, name: &str) {
     holds(c, name);
     let img = Page::new(W, H).draw(c);
     let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("shots").join(format!("{name}.png"));
+    let _ = std::fs::create_dir_all(out.with_file_name(""));
     image::DynamicImage::ImageRgba8(img).to_rgb8().save(&out).expect("saved");
 }
 

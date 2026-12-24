@@ -44,7 +44,10 @@ fn bare_address_of_a_packaged_app() {
     assert_eq!(http(st.port, "POST", "/", b"", &[]).status, 404);
     s.stop();
 
-    // the developer's folder (web-dev\ there): "/" is still the old console page
+    // the developer's folder (web-dev\ there; it is not in the repository): "/" is still the old console page
+    if !std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web-dev").is_dir() {
+        return;
+    }
     let t = start("packaged-dev");
     let r = t.get("/");
     assert_eq!(r.status, 200);

@@ -63,6 +63,8 @@ fn kill_pid(pid: u32) {
     let _ = Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
+// (Windows' way, file by file; a Mac takes a whole new app: crates/net/tests/updater.rs)
+#[cfg(windows)]
 #[test]
 fn an_update_is_found_staged_then_put_in_as_the_program_starts_again() {
     let v = next_version();

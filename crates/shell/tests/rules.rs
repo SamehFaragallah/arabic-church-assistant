@@ -743,8 +743,8 @@ fn the_composed_display_rectangle() {
     let corner = named(6, "", Rect::new(1920, 1080, 800, 600), 560, 1.0, false);
     assert_eq!(composed_rect(&a, &[a.clone(), corner]), Rect::new(0, 0, 1920, 1081));
     // the way from the environment
-    // (Windows: composed unless asked otherwise, since the visible runs of 21 Dec 2026, 8:10 PM)
-    let own = if cfg!(windows) { DisplayWay::Composed } else { DisplayWay::FullScreen };
+    // (composed unless asked otherwise: Windows since the visible runs of 21 Dec 2026, 8:10 PM, a Mac since 24 Dec)
+    let own = if cfg!(any(windows, target_os = "macos")) { DisplayWay::Composed } else { DisplayWay::FullScreen };
     assert_eq!(DisplayWay::from_env(None), own);
     assert_eq!(DisplayWay::from_env(Some("fullscreen")), DisplayWay::FullScreen);
     assert_eq!(DisplayWay::from_env(Some(" Composed ")), DisplayWay::Composed);

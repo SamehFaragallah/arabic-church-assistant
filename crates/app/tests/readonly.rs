@@ -4,6 +4,7 @@
 //! plan, the screen and its history, the settings: kept in memory, its answer 500 "Could not write settings.json" as the
 //! old server's); it stops cleanly. The folder: a scratch folder with writing denied
 //! to this user by icacls (no admin rights needed), the denial taken away afterwards, also when the test fails.
+#![cfg(windows)]
 mod common;
 use aca_app::{Backend, READ_ONLY_NOTICE, SpeechChoice, Start};
 use common::*;

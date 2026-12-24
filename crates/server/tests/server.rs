@@ -235,10 +235,14 @@ fn pictures_and_files() {
     assert_eq!(t.get("/api/state").json()["image"]["zoom"], json!(8));
     assert_eq!(t.post("/api/images/remove", &json!({ "name": "My Pic_.png" })).json(), json!({ "ok": true }));
     assert_eq!(t.get("/api/state").json()["type"], json!("clear"));
-    // pages and their files, as the old server sent them
+    // pages and their files, as the old server sent them (the old console's own only where web-dev\ is: not in the repository)
+    let dev = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web-dev").is_dir();
     for (p, ct) in [("/", "text/html; charset=utf-8"), ("/remote", "text/html; charset=utf-8"), ("/styles.css", "text/css; charset=utf-8"),
         ("/qr.js", "text/javascript; charset=utf-8"), ("/img/soniox-1.jpg", "image/jpeg"), ("/app.js", "text/javascript; charset=utf-8")]
     {
+        if !dev && ["/", "/app.js"].contains(&p) {
+            continue;
+        }
         let r = t.get(p);
         assert_eq!((r.status, r.header("Content-Type")), (200, ct.to_string()), "{p}");
     }
@@ -246,7 +250,7 @@ fn pictures_and_files() {
     assert_eq!(t.get("/nothing.html").text(), "Not found");
     assert!(t.get("/viewer").text().contains("data-mode=\"viewer\" data-ui=\"auto\">"));
     t.post("/api/settings", &json!({ "uiLang": "ar" }));
-    assert!(t.get("/").text().contains("lang=\"ar\" data-ui=\"ar\">"));
+    assert!(!dev || t.get("/").text().contains("lang=\"ar\" data-ui=\"ar\">"));
     // the phone remote's HTTPS port: the same server, a phone is not "this PC"
     let hp = t.https.expect("https");
     assert!(std::fs::read_to_string(t.data.join("remote-cert.pem")).unwrap().contains("BEGIN CERTIFICATE"));

@@ -101,7 +101,8 @@ fn the_rows_table_in_notes() {
         t += &format!("| {} | {} | {} | {} | {} | {} |\n", r.part, esc(r.label), esc(r.key), esc(r.control), esc(r.shown), esc(r.sends));
     }
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("NOTES.md");
-    let read = std::fs::read_to_string(&p).unwrap();
+    // (the notes are not in the repository)
+    let Ok(read) = std::fs::read_to_string(&p) else { return };
     // (a file saved with Windows' line ends once got the table again at each run)
     let notes = read.replace("\r\n", "\n");
     let (a, b) = ("<!-- rows -->\n", "<!-- /rows -->");

@@ -251,6 +251,7 @@ fn shot(a: &App, id: window::Id, w: u32, h: u32, name: &str) {
     let px = r.screenshot(Size::new(w, h), 1.0, iced::Color::from_rgb8(0x40, 0x40, 0x40));
     let img = image::RgbaImage::from_raw(w, h, px).expect("pixels");
     let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("shots").join(format!("{name}.png"));
+    let _ = std::fs::create_dir_all(out.with_file_name(""));
     image::DynamicImage::ImageRgba8(img).to_rgb8().save(&out).expect("saved");
 }
 

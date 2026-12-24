@@ -182,6 +182,10 @@ fn every_call_and_event_of_the_pages() {
         ("/app.js", "text/javascript", "server (web-dev)"), ("/engine.js", "text/javascript", "server (web-dev)"),
         ("/welcome.js", "text/javascript", "server (web-dev)"), ("/i18n.js", "text/javascript", "server (web)"),
         ("/qr.js", "text/javascript", "server (web)"), ("/fonts.js", "text/javascript", "server (web)"), ("/styles.css", "text/css", "server (web)")] {
+        // (the old console's own pages: only where they are, not in the repository)
+        if by.contains("web-dev") && !std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web-dev").is_dir() {
+            continue;
+        }
         let a = get(port, p);
         w.judge("all", by, &format!("GET {p}"), a, Want::File(ct));
     }
