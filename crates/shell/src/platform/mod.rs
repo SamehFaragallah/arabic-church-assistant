@@ -235,6 +235,8 @@ pub struct Fake {
     pub tray_menus: Arc<Mutex<Vec<TrayMenu>>>,
     /// what was done with the display's live picture
     pub mirrors: Arc<Mutex<Vec<String>>>,
+    /// a Mac (else Windows)
+    pub mac: bool,
 }
 
 fn lk<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -280,7 +282,7 @@ impl Tray for FakeTray {
 
 impl Platform for Fake {
     fn name(&self) -> &'static str {
-        "win32"
+        if self.mac { "darwin" } else { "win32" }
     }
     fn screens(&self) -> Vec<Screen> {
         lk(&self.screens).clone()

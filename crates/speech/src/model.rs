@@ -20,6 +20,9 @@ use samehasr::engine::{BoostCfg, Decode, Engine};
 use crate::rules::Decoder;
 use crate::{RATE, fmt_g};
 
+/// A graphics card's result further than this from the processor's is not used (a card that works: 0.02 to 0.1).
+const CARD_OFF: f32 = 0.35;
+
 pub const LABEL: &str = "Sameh's AI Speech Model";
 pub const MODEL_NAME: &str = "sameh-speech-model-v3";
 pub const MODEL_FILE: &str = "model-q4_k.gguf";
@@ -164,6 +167,13 @@ impl Model {
         }))
         .map_err(panic_text)??;
         let mut m = made;
+        let t0 = Instant::now();
+        if let Some(d) = m.card_differs()? {
+            if d > CARD_OFF {
+                return Err(format!("it does not count right: {} % off the processor's result", if d.is_finite() { format!("{:.0}", d * 100.0) } else { "far".into() }));
+            }
+            (m.log)(&format!("The graphics card counts as the processor does ({:.1} % off, looked at in {:.1} s).", d * 100.0, t0.elapsed().as_secs_f64()));
+        }
         let took = m.warm_up()?;
         m.test_s = crate::py_round(took, 3);
         (m.log)(&format!("Speech model on the {}: 3 seconds of sound took {:.2}s", m.describe(), took));
@@ -182,6 +192,16 @@ impl Model {
                 Model::load(gguf, Device::Cpu, threads, log)
             }
         }
+    }
+
+    /// The graphics card's result beside the processor's for one short sound (None: no card). On the first Mac this ran on
+    /// (24 Dec 2026) the card wrote fluent nonsense: a shader that other cards read another way. No church is to find that
+    /// out by itself.
+    fn card_differs(&mut self) -> Result<Option<f32>, String> {
+        let pool = self.engine.models[0].pool.clone();
+        let samehasr::models::Model::Aed(c) = &mut self.engine.models[0].model else { return Ok(None) };
+        let a = noise(RATE * 2, 7);
+        catch_unwind(AssertUnwindSafe(|| samehasr::cpu::pool::with_pool(&pool, || c.gpu_differs(&a)))).map_err(panic_text)
     }
 
     /// The 3-second test: one run to warm up, then the faster of two timed ones. (Since 3.4.27. On 12 Dec 2026 an

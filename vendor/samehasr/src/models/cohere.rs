@@ -510,6 +510,43 @@ impl Cohere {
         out
     }
 
+    /// How far the graphics card's work is from the processor's on this sound (None: no card is used): the whole encoder's
+    /// result, as a share of itself, and the decoder's first words, both from the same result (1: other words). A card
+    /// that works is a few hundredths off (the processor's 8-bit steps); one whose driver or shaders do something else is
+    /// near 1, and would write nonsense.
+    #[cfg(feature = "gpu")]
+    pub fn gpu_differs(&mut self, audio: &[f32]) -> Option<f32> {
+        self.gpu.as_ref()?;
+        let on_card = self.cross(audio);
+        let back = self.cross_to_cpu(&on_card);
+        let prompt = self.prompt("ar", true, "");
+        let said = self.decode(&on_card, &prompt, 4);
+        // (the same on the processor: the card put aside for a moment)
+        let card = self.gpu.take();
+        let here = self.cross(audio);
+        let want = self.decode(&back, &prompt, 4);
+        self.gpu = card;
+        let (mut e, mut s) = (0f64, 0f64);
+        for (a, b) in back.ck.iter().chain(&back.cv).flatten().zip(here.ck.iter().chain(&here.cv).flatten()) {
+            e += ((a - b) as f64).powi(2);
+            s += (*b as f64).powi(2);
+        }
+        let off = (e / s.max(1e-30)).sqrt() as f32;
+        // (another word where the processor was not sure of its own is no sign of anything)
+        let mut other = 0f32;
+        for (i, w) in want.iter().enumerate() {
+            match said.get(i) {
+                Some(t) if t.id == w.id => other = other.max((t.p - w.p).abs()),
+                _ if w.p > 0.7 => other = 1.0,
+                _ => {}
+            }
+            if said.get(i).is_none_or(|t| t.id != w.id) {
+                break;
+            }
+        }
+        Some(if off.is_finite() { off.max(other) } else { f32::INFINITY })
+    }
+
     /// The cross-attention keys and values back from the graphics card.
     #[cfg(feature = "gpu")]
     pub(crate) fn cross_to_cpu(&self, cross: &Cross) -> Cross {

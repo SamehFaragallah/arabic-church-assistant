@@ -3,7 +3,7 @@
 at (pictures in target/mac-look): does it open, hear (a sentence spoken by the Mac, through a microphone that is not there),
 put the verse up, cover a second screen, play a video and come back from it, ask before it quits, and quit.
 GitHub's Mac runs it (.github/workflows/mac.yml). python3 tools/mac-look.py [<zip>]"""
-import glob, json, os, platform, re, shutil, subprocess, sys, threading, time, urllib.request
+import functools, glob, http.server, json, os, platform, re, shutil, socketserver, subprocess, sys, threading, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT, PORT = os.path.join(ROOT, 'target', 'mac-look'), 5050
@@ -60,8 +60,46 @@ def start(lang='en'):
                'showEnglish': True, 'displayAutoOpen': True, 'listenLang': 'auto'}, open(DATA + '/settings.json', 'w'))
     t = time.time()
     # (as the Finder does, so what the Mac allows is asked of this app and not of the terminal)
-    print(run('open', '-n', '--stdout', OUT + '/said.txt', '--stderr', OUT + '/said.txt', APP, '--args', '--data', DATA, '--port', str(PORT), '--host', '127.0.0.1')[1])
+    print(run('open', '-n', '--env', 'ACA_VIDEO_PLAYER=http://localhost:8123/iframe_api.js', '--stdout', OUT + '/said.txt', '--stderr', OUT + '/said.txt', APP, '--args', '--data', DATA, '--port', str(PORT), '--host', '127.0.0.1')[1])
     return until(lambda: get('/api/state') != {}, 60), t
+
+# a stand-in for YouTube, which asks GitHub's computers to sign in: a player with the calls web/display.html uses, and a file
+# with a moving picture that the Mac makes itself (tools/mac-moving.swift)
+PLAYER = """window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 }, Player: class {
+  constructor(id, o) { const v = this.v = document.createElement('video'), say = d => o.events.onStateChange && o.events.onStateChange({ data: d, target: this });
+    v.src = 'http://localhost:8123/moving.mp4'; v.loop = true; v.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; document.getElementById(id).replaceWith(v);
+    v.onplaying = () => say(1); v.onpause = () => say(2); v.onloadeddata = () => o.events.onReady({ target: this }); }
+  playVideo() { this.v.play().catch(e => { this.no = e.name; }); } pauseVideo() { this.v.pause(); } getPlayerState() { return this.v.readyState < 3 ? -1 : this.v.paused ? 2 : 1; }
+  getCurrentTime() { return this.v.currentTime; } getDuration() { return this.v.duration; } seekTo(t) { this.v.currentTime = t; }
+  setVolume(x) { this.v.volume = x / 100; } getVolume() { return this.v.volume * 100; } mute() { this.v.muted = true; } unMute() { this.v.muted = false; } isMuted() { return this.v.muted; }
+  unloadModule() {} destroy() { this.v.remove(); } } };
+window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();"""
+def stand_in():
+    www = OUT + '/www'; os.makedirs(www); open(www + '/iframe_api.js', 'w').write(PLAYER)
+    print(run('swiftc', '-O', '-o', OUT + '/moving', ROOT + '/tools/mac-moving.swift', t=120)[1][-400:], run(OUT + '/moving', www + '/moving.mp4')[1])
+    class H(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+        # (WebKit plays a video only from a server that gives parts of a file)
+        def do_GET(self):
+            f = www + self.path; m = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range') or '')
+            if not m or not os.path.exists(f): return super().do_GET()
+            b = open(f, 'rb').read(); a, z = int(m[1]), min(int(m[2] or len(b) - 1), len(b) - 1)
+            self.send_response(206); self.send_header('Content-Type', 'video/mp4'); self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('Content-Range', 'bytes %d-%d/%d' % (a, z, len(b))); self.send_header('Content-Length', str(z - a + 1)); self.end_headers()
+            try: self.wfile.write(b[a:z + 1])
+            except OSError: pass
+    class T(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
+    threading.Thread(target=T(('127.0.0.1', 8123), functools.partial(H, directory=www)).serve_forever, daemon=True).start()
+def tv(n):
+    """the display's picture as a TV gets it: n pictures"""
+    out = []
+    try:
+        f = urllib.request.urlopen(A + '/display/picture', timeout=5); t = time.time()
+        while len(out) < n and time.time() - t < 6:
+            size = int.from_bytes(f.read(4), 'little')
+            if size: out.append(f.read(size))
+        return out, len(out) / (time.time() - t)
+    except OSError as e: return out, str(e)
 
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 DATA = OUT + '/data'
@@ -81,6 +119,7 @@ if hole:
     print('leave for the microphone:', run('sqlite3', db, "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) VALUES('kTCCServiceMicrophone','%s',0,2,3,1,0,'UNUSED',0);" % ID)[1] or 'given')
 else: print('no made-up microphone here:', devices[:200])
 
+stand_in()
 s, t0 = start()
 if not ok('it opens, its server answers', s is not None, '%.1f s' % s if s else ''):
     print(open(OUT + '/said.txt').read()[:3000]); shot('not-open'); sys.exit(1)
@@ -111,23 +150,28 @@ if os.path.exists(exe):
     n = log().count('The screens changed'); time.sleep(8)
     ok('and stays there (nothing goes round)', log().count('The screens changed') == n)
 
-# ---- a video on the display, then the verse again
-try: call('/api/video', {'action': 'play', 'id': 'aqz-KE-bpKQ', 'title': 'Big Buck Bunny'})
+# ---- a video on the display, live in the preview and for a TV, then the verse again
+try: call('/api/video', {'action': 'play', 'id': 'aqz-KE-bpKQ', 'title': 'A moving picture'})
 except OSError as e: print('video:', e)
-s = until(lambda: 'view drew after' in log(), 25)
-ok('a video\'s page is up in the display', s is not None)
-time.sleep(9); shot('video')
-print('     the video says:', [d[:200] for n, d in events if n == 'video-status'][-3:])
-try: call('/api/video', {'action': 'stop'})
+playing = lambda: [json.loads(d) for n, d in list(events) if n == 'video-status' and '"playing"' in d]
+s = until(lambda: len(playing()) > 1, 25)
+ok('a video starts by itself, with its sound', s is not None and not playing()[-1].get('muted'), playing()[-1:] or [d[:200] for n, d in events if n == 'video-status'][-2:])
+time.sleep(1); shot('video')
+a, rate = tv(30)
+ok('a TV gets its moving picture', len(a) > 10 and a[0] != a[-1], '%s pictures a second, %d bytes each' % (rate if isinstance(rate, str) else '%.0f' % rate, sum(map(len, a)) / max(1, len(a))))
+for i, b in enumerate(a[:1] + a[-1:]): open('%s/tv-%d.jpg' % (OUT, i), 'wb').write(b)
+print('     meanwhile:', run('ps', '-o', '%cpu=', '-p', pid())[1], '% of one core;', [l for l in log().split('\n') if 'he preview' in l][-1:])
+shot('video-later')
+try: call('/api/video', {'action': 'stop'}); time.sleep(1); call('/api/clear', {}); call('/api/speech/input', {'kind': 'file', 'path': OUT + '/say.wav', 'play': False})
 except OSError as e: print('video:', e)
-try: print(call('/api/speech/input', {'kind': 'file', 'path': OUT + '/say.wav', 'play': False}))
-except OSError as e: print('file:', e)
-time.sleep(14); shot('verse-after-video')
+s = until(lambda: 'John 3:16' in verse(), 30); time.sleep(1.5)
+ok('the verse comes back after it', s is not None); shot('verse-after-video')
 if second:
     second.kill(); second.wait(); second = None
     s = until(lambda: log().count('in a window: there is one screen') > 1, 20)
     ok('the second screen taken away: the display is a window again', s is not None)
     time.sleep(2); shot('one-screen')
+print('     the screens:', '\n                  '.join(l[14:250] for l in log().split('\n') if re.search('screens|console', l))[:3000])
 
 # ---- the microphone (what the Mac plays goes into it)
 if hole:
@@ -158,7 +202,7 @@ ok('it quits', until(lambda: pid() == '', 15) is not None)
 
 # ---- the Mac's own question about the microphone, at a first start
 if hole:
-    run('tccutil', 'reset', 'Microphone', ID); shutil.rmtree(DATA); s, _ = start('ar'); time.sleep(9); shot('microphone-asked')
+    run('tccutil', 'reset', 'Microphone', ID); DATA = OUT + '/data-2'; s, _ = start('ar'); time.sleep(9); shot('microphone-asked')
     try: call('/api/app/quit', {})
     except OSError: pass
     until(lambda: pid() == '', 15)

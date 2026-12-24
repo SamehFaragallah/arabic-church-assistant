@@ -374,7 +374,8 @@
       const prev = window.onYouTubeIframeAPIReady;
       window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(window.YT); };
       const sc = document.createElement('script');
-      sc.src = 'https://www.youtube.com/iframe_api';
+      // (tests: a stand-in for YouTube's player, on this computer)
+      sc.src = q.get('desktop') === '1' && /^http:\/\/localhost:\d+\//.test(q.get('player') || '') ? q.get('player') : 'https://www.youtube.com/iframe_api';
       sc.onerror = () => { ytApi = null; reject(new Error('YouTube could not be reached — is this PC online?')); };
       document.head.appendChild(sc);
       setTimeout(() => { if (!(window.YT && window.YT.Player)) { ytApi = null; reject(new Error('YouTube did not load (no internet?)')); } }, 15000);
@@ -549,6 +550,10 @@
       if (st === YTref.PlayerState.PLAYING || st === YTref.PlayerState.PAUSED) {
         report(st === YTref.PlayerState.PLAYING ? 'playing' : 'paused', { time: player.getCurrentTime(), duration: player.getDuration(),
           volume: volumeNow(), muted: player.isMuted ? player.isMuted() : undefined });
+      } else if (!failed && ytSays && Date.now() - startedAt > 6000) {
+        // (its words came without its number, as on a Mac: 24 Dec 2026)
+        failed = { id: v.id, n: 150, told: '' };
+        sayWhy();
       } else if (!failed && Date.now() - startedAt > 6000 && st !== YTref.PlayerState.ENDED && st !== YTref.PlayerState.BUFFERING) {
         report('blocked', { message: 'The display did not start the video by itself — click once on the display window, then press Play again.' });
         startedAt = Date.now() + 60000;

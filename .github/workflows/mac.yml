@@ -108,15 +108,3 @@ jobs:
       - run: rustup update stable --no-self-update
       - name: The runtime's own test
         run: cargo run --release --config 'profile.release.lto=false' --config 'profile.release.codegen-units=16' --manifest-path vendor/samehasr/Cargo.toml --target-dir target/runtime --bin SamehASR -- selftest
-      - name: (for once) the same before the fix
-        if: always()
-        run: cd "$RUNNER_TEMP" && git clone -q https://github.com/SamehFaragallah/SamehASR.git before && cd before && git checkout -q c4f8b05 && (cargo run --release --config 'profile.release.lto=false' --config 'profile.release.codegen-units=16' --target-dir "$GITHUB_WORKSPACE/target/runtime-before" --bin SamehASR -- selftest || true)
-      - name: (for once) a video in the web view
-        if: always()
-        run: bash tools/mac-video-probe.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: probe
-          path: target/probe
-          if-no-files-found: ignore

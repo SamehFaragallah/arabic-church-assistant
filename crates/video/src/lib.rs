@@ -92,8 +92,10 @@ impl VideoOptions {
     /// has a name, not a bare number (22 Dec 2026). The view is told that the name is 127.0.0.1 (`args`), so it never
     /// tries IPv6 first.
     pub fn new(base: &str, data: &Path) -> VideoOptions {
+        // (tests: a stand-in for YouTube's player, on this computer)
+        let player = std::env::var("ACA_VIDEO_PLAYER").ok().filter(|p| p.starts_with("http://localhost:")).map(|p| format!("&player={p}"));
         VideoOptions {
-            url: page_url(&base.replacen("//127.0.0.1", "//localhost", 1)),
+            url: page_url(&base.replacen("//127.0.0.1", "//localhost", 1)) + player.as_deref().unwrap_or(""),
             data_dir: data.join("webview"),
             offline: false,
             autoplay: true,
