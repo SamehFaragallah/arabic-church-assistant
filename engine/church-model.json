@@ -3,6 +3,6 @@
   "name": "sameh-speech-model-v3",
   "file": "model-q4_k.gguf",
   "url": "https://github.com/SamehFaragallah/arabic-church-assistant/releases/download/v3.4.30/sameh-speech-model-v3.zip",
-  "size": 271122690,
-  "sha256": "7f88cbba61386b81179cd883a1ee88928c828dd99aed1977a777d344150b4474"
+  "size": 249940751,
+  "sha256": "d1ce0c547cfb7a0a4d03e90d35a7cea743ace08f77a84b59089e81baaed031fc"
 }
