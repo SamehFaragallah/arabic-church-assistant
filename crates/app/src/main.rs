@@ -61,6 +61,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 "on" => a.speech_off = false,
                 _ => return Err("--speech is on, off or silent".into()),
             },
+            // (some versions of macOS give an app opened from the Finder its process number)
+            _ if k.starts_with("-psn_") => {}
             _ => return Err(format!("unknown option {k}")),
         }
     }
@@ -87,7 +89,7 @@ fn put_update_in(folders: &Folders, args: &[String]) {
     }
     let Ok(exe) = std::env::current_exe() else { return };
     if cfg!(target_os = "macos") {
-        // (UNTESTED: a Mac's new app takes this one's place, then it is opened again)
+        // (a Mac's new app takes this one's place, then it is opened again)
         if aca_net::updater::mac_staged(&folders.data, aca_server::VERSION) {
             let bundle = aca_net::updater::mac_bundle(&exe);
             aca_net::updater::apply_staged_mac(&folders.root, &folders.data, aca_server::VERSION, None);
@@ -107,7 +109,7 @@ fn put_update_in(folders: &Folders, args: &[String]) {
 }
 
 /// A Mac: a new app downloaded while this one ran takes its place as it closes (main.js 'will-quit'), and with Restart
-/// now the new app is opened. Only the app's own program (never a build). UNTESTED: no Mac here.
+/// now the new app is opened. Only the app's own program (never a build).
 fn mac_update_at_quit(folders: &Folders, exe: Option<&Path>, restart: bool) -> bool {
     if !cfg!(target_os = "macos") || !folders.updatable() || !aca_net::updater::mac_staged(&folders.data, aca_server::VERSION) {
         return false;

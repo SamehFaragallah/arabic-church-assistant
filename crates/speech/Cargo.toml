@@ -27,6 +27,12 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-native-certs = "0.8"
 webpki-roots = "1"
 
+# a Mac's leave to hear the microphone (src/mac.rs)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+block2 = "0.6"
+
 # Windows' own list of its sound devices, and its microphones read by our own code (src/wasapi.rs): the version cpal uses
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.54", features = [

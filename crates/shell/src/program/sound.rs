@@ -37,6 +37,7 @@ impl App {
         let what = if let SoundAsk::Video(v) = &ask { v } else { "a search" };
         self.note(&format!("The window for a sound from YouTube was opened ({what})."));
         self.sound = Some(SoundWin { id, ask, view: None });
+        self.platform.edit_menu(true);
         open.map(Msg::SoundOpened)
     }
     pub(super) fn sound_opened(&mut self, id: Id) -> Task<Msg> {

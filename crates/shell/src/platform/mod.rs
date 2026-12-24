@@ -1,6 +1,6 @@
 //! What the windows need of the system (Electron's `screen`, `dialog`, `shell`, `clipboard`, `powerSaveBlocker`,
-//! `powerMonitor`, `Tray`), behind one trait: Windows complete (`windows.rs`), a Mac as far as it could be written
-//! without one (`mac.rs`, not compiled here), and `Fake` for the tests (it notes every call and shows nothing).
+//! `powerMonitor`, `Tray`), behind one trait: Windows (`windows.rs`), a Mac (`mac.rs`), and `Fake` for the tests (it
+//! notes every call and shows nothing).
 use crate::rules::{NativeBox, Rect, Screen, TrayItem, TrayMenu, Win};
 use raw_window_handle::RawWindowHandle;
 use std::path::PathBuf;
@@ -36,10 +36,10 @@ pub fn print_window(_hwnd: isize) -> Option<(u32, u32, Vec<u8>)> {
     None
 }
 /// The same, again and again (tv.rs): none elsewhere.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 #[derive(Default)]
 pub struct Grab;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl Grab {
     pub fn take(&mut self, _hwnd: isize) -> Option<(u32, u32, &[u8])> {
         None
@@ -47,6 +47,19 @@ impl Grab {
 }
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+mod mac_picture;
+#[cfg(target_os = "macos")]
+pub use mac_picture::Grab;
+
+/// A window's number, for the calls that take one (Windows: its HWND; a Mac: its content view).
+pub fn number_of(h: RawWindowHandle) -> Option<isize> {
+    match h {
+        RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
+        RawWindowHandle::AppKit(h) => Some(h.ns_view.as_ptr() as isize),
+        _ => None,
+    }
+}
 
 /// What a window kept from the keyboard tells the program (Windows: seen by the window itself).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +71,19 @@ pub enum KeptEvent {
     /// its maximize button was pressed (23 Dec 2026: the display then fills its screen, taskbar and title bar gone, not
     /// only the room Windows gives a maximized window)
     Maximize,
+}
+
+/// What the system asks of the whole program (a Mac: its menu bar, the Dock, the Mac shutting down).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppAsk {
+    /// Quit from the menu bar (⌘Q) or the Dock: as the console's close button (it asks first)
+    Quit,
+    /// the app's icon in the Dock was clicked
+    Show,
+    /// Settings… in the menu bar (⌘,)
+    Settings,
+    /// the Mac is shutting down, or its person is logging out: everything is shut when this returns
+    Ending,
 }
 
 /// One window shown live inside another by the system (`Platform::mirror`; dropping it takes it away).
@@ -127,14 +153,26 @@ pub trait Platform: Send + Sync {
     fn kept_from_keyboard(&self) -> usize {
         0
     }
-    /// Tell the taskbar that a window fills its screen (the taskbar goes under it), or no longer does. On its thread.
-    fn mark_full_screen(&self, _window: RawWindowHandle, _on: bool) -> bool {
+    /// Tell the taskbar that a window fills its screen (the taskbar goes under it), or no longer does. A Mac: the window
+    /// over that screen's menu bar and Dock; `own`: a screen of its own (else the only one, the console's). On its thread.
+    fn mark_full_screen(&self, _window: RawWindowHandle, _on: bool, _own: bool) -> bool {
         false
     }
-    /// No rounded corners and no border line drawn by the system around the window (Windows 11). On its thread.
+    /// The display's window, just made. Windows 11: no rounded corners and no border line drawn by the system around it; a
+    /// Mac: its green button makes it large, as our own full screen, not one of the Mac's. On its thread.
     fn plain_edges(&self, _window: RawWindowHandle) {}
-    /// The window `source` shown live in the window `dest` (their handles; both the program's own): Windows' own picture of
-    /// a window (the taskbar's), drawn by the desktop over what `dest` draws. None: not here, or it could not.
+    /// The display's window is gone (a Mac: its menu bar and Dock back).
+    fn display_gone(&self) {}
+    /// A window over everything else of the program's, the full display too (the screens' numbers). On its thread.
+    fn over_all(&self, _window: RawWindowHandle) {}
+    /// What the system asks of the whole program; `on` may be called on the interface thread.
+    fn on_app(&self, _on: Arc<dyn Fn(AppAsk) + Send + Sync>) {}
+    /// A window with a web page a person types in is open (or no more): a Mac has cut, copy and paste there only from the
+    /// menu bar's Edit.
+    fn edit_menu(&self, _on: bool) {}
+    /// The window `source` shown live in the window `dest` (`number_of`; both the program's own): Windows' own picture of
+    /// a window (the taskbar's), drawn by the desktop over what `dest` draws; a Mac: the video's page in it. None: it could
+    /// not.
     fn mirror(&self, _source: isize, _dest: isize) -> Option<Box<dyn Mirror>> {
         None
     }
@@ -160,6 +198,11 @@ pub trait Platform: Send + Sync {
     /// from a thread of its own. False: none (the screens are still read every 1.5 s).
     fn screen_messages(&self, _on: Arc<dyn Fn(String) + Send + Sync>) -> bool {
         false
+    }
+    /// The screens in a few characters that are another when they changed, from any thread, where `screens` may only be
+    /// read on the interface thread (a Mac). None: `screens` may be read anywhere.
+    fn screens_mark(&self) -> Option<String> {
+        None
     }
 }
 
@@ -192,6 +235,8 @@ pub struct Fake {
     pub tray_menus: Arc<Mutex<Vec<TrayMenu>>>,
     /// what was done with the display's live picture
     pub mirrors: Arc<Mutex<Vec<String>>>,
+    /// a Mac (else Windows)
+    pub mac: bool,
 }
 
 fn lk<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -237,7 +282,7 @@ impl Tray for FakeTray {
 
 impl Platform for Fake {
     fn name(&self) -> &'static str {
-        "win32"
+        if self.mac { "darwin" } else { "win32" }
     }
     fn screens(&self) -> Vec<Screen> {
         lk(&self.screens).clone()
@@ -290,7 +335,7 @@ impl Platform for Fake {
         self.note(format!("keep_from_keyboard {on}"));
         true
     }
-    fn mark_full_screen(&self, _w: RawWindowHandle, on: bool) -> bool {
+    fn mark_full_screen(&self, _w: RawWindowHandle, on: bool, _own: bool) -> bool {
         self.note(format!("mark_full_screen {on}"));
         true
     }

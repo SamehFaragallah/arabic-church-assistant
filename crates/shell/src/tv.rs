@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 pub use crate::platform::Grab;
 
 static DISPLAY: AtomicIsize = AtomicIsize::new(0);
-/// The display's window, while it is open (always None on a Mac: nothing takes its picture there yet).
+/// The display's window, while it is open.
 pub fn display() -> Option<isize> {
     Some(DISPLAY.load(Relaxed)).filter(|h| *h != 0)
 }

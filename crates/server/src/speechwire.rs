@@ -157,8 +157,7 @@ impl Server {
         let name = std::fs::read_to_string(self.root_dir().join("engine").join("church-model.json")).ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|j| j.get("name").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| "sameh-speech-model-v3".into());
-        let dir = if IS_MAC { self.data_dir().parent().unwrap_or(self.data_dir()).join("models") } else { self.root_dir().join("engine").join("models") };
-        dir.join(name)
+        self.root_dir().join("engine").join("models").join(name)
     }
     fn speech_config(&self, st: &State) -> Map<String, Value> {
         let s = &st.settings;

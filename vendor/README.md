@@ -73,3 +73,11 @@ copy.)
 **Tests of the processor's drawing**: `crates/ui/tests/common/window.rs` is a window drawn frame after frame as the
 compositor does it; after each step it must be the same, point for point, as drawn from nothing (`left_behind`). Used in
 `crates/ui/tests/processor.rs` and, for all of Settings scrolled through, `crates/settings/tests/processor.rs`.
+
+`samehasr` 0.1.0 (the speech model's runtime, MIT license, https://github.com/SamehFaragallah/SamehASR, commit c4f8b05):
+`src/gpu/shaders.rs`, `MM_TILE`: the two tiles in shared memory are single numbers, not vectors of four (24 Dec 2026).
+Four threads wrote the four components of one vector at the same time, which WGSL does not promise to keep apart: Nvidia's,
+AMD's and Intel's graphics do, Apple's write the whole vector, and the model heard nonsense on a Mac. The same words to the
+letter and the same speed on an RTX 4070.
+`src/models/cohere.rs`, `gpu_differs` (new): the graphics card's result beside the processor's for one short sound. The app asks
+for it each time the model is loaded on a card (0.1 s) and uses the processor when they are far apart (crates/speech/src/model.rs).

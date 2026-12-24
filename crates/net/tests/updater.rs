@@ -223,7 +223,7 @@ fn publish(feed: &Feed, zip: &[u8], manifest: Option<Value>, body: &str, digest:
     let mut pre = release("v8.0.0", vec![], "");
     pre["prerelease"] = json!(true);
     feed.releases(Value::Array(vec![
-        release("v4.1.0-mac", vec![asset("Arabic-Church-Assistant-4.1.0-Mac-AppleSilicon.zip", 1)], ""),
+        release("v4.1.0-mac", vec![asset("Arabic-Church-Assistant-4.1.0-macOS-AppleSilicon.zip", 1)], ""),
         release("v4.0.1", assets, body),
         release("v4.0.0", vec![], ""),
         release("v3.9.0", vec![], ""),
@@ -866,4 +866,72 @@ fn a_zip_made_here_reads_back() {
         if seen == 3 { Err("stopped".into()) } else { Ok(()) }
     });
     assert_eq!((stop, seen), (Err("stopped".to_string()), 3));
+}
+
+/// On a Mac (GitHub's): the whole new app downloaded, unpacked and looked at with macOS's own tools, then put in the
+/// running one's place. Only the developer's signature and Apple's word on it are stood in for: these apps are signed
+/// "ad hoc".
+#[cfg(target_os = "macos")]
+#[test]
+fn a_mac_takes_a_new_app() {
+    let tool = |cmd: &str, args: &[&std::ffi::OsStr]| assert!(std::process::Command::new(cmd).args(args).status().unwrap().success(), "{cmd} {args:?}");
+    let made = |dir: &Path, version: &str| {
+        let app = dir.join("Arabic Church Assistant.app");
+        let info = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>Arabic Church Assistant</string>\
+             <key>CFBundleIdentifier</key><string>io.github.samehfaragallah.arabicchurchassistant</string><key>CFBundlePackageType</key><string>APPL</string>\
+             <key>CFBundleShortVersionString</key><string>{version}</string><key>LSMinimumSystemVersion</key><string>11.0</string></dict></plist>"
+        );
+        put(&app, "Contents/Info.plist", info.as_bytes());
+        put(&app, "Contents/Resources/app/web/index.html", version.as_bytes());
+        std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        std::fs::copy("/bin/echo", app.join("Contents/MacOS/Arabic Church Assistant")).unwrap();
+        tool("/usr/bin/codesign", &["--force".as_ref(), "--sign".as_ref(), "-".as_ref(), app.as_ref()]);
+        app
+    };
+    let page_of = |app: &Path| String::from_utf8(read(app, "Contents/Resources/app/web/index.html")).unwrap();
+    for (name, spoilt) in [("upd-mac-app", false), ("upd-mac-spoilt", true)] {
+        let t = T::new(name);
+        let app = made(&t.dir.join("Applications"), "4.0.0");
+        let new = made(&t.dir.join("new"), "4.1.0");
+        if spoilt {
+            put(&new, "Contents/Resources/app/web/index.html", b"changed after it was signed");
+        }
+        let zip = t.dir.join("new.zip");
+        tool("/usr/bin/ditto", &["-c".as_ref(), "-k".as_ref(), "--sequesterRsrc".as_ref(), "--keepParent".as_ref(), new.as_ref(), zip.as_ref()]);
+        let zip = std::fs::read(zip).unwrap();
+        let names = ["Arabic-Church-Assistant-4.1.0-macOS-AppleSilicon.zip", "Arabic-Church-Assistant-4.1.0-macOS-Intel.zip"];
+        names.iter().for_each(|n| t.feed.file(n, 200, zip.clone()));
+        let notes: String = names.iter().map(|n| format!("`{n}`: `{}`\n", sha(&zip))).collect();
+        t.feed.releases(json!([release("v4.1.0-mac", names.iter().map(|n| asset(n, zip.len())).collect(), &notes), release("v4.2.0", vec![], "")]));
+        let mut host = Arc::try_unwrap(TestHost::new(&t.dir)).ok().expect("one owner");
+        host.root = app.join("Contents/Resources/app");
+        let root = host.root.clone();
+        let run: RunFn = Arc::new(|cmd, args, ms| match cmd {
+            "/usr/sbin/spctl" => CmdOut::default(),
+            _ => {
+                let mut r = run_cmd(cmd, args, ms);
+                if args.iter().any(|a| a == "-dv") {
+                    r.err.push_str("\nTeamIdentifier=TESTTEAM\n");
+                }
+                r
+            }
+        });
+        let u = Updater::new(Arc::new(host), UpdaterOptions { platform: "macos".into(), bundle: Some(app.clone()), run: Some(run), ..t.options() });
+        let s = u.check(true);
+        if spoilt {
+            assert!(s["state"] == "error" && s["error"].as_str().unwrap().starts_with("macOS says the new app's signature is not right"), "{s}");
+            assert!(!mac_staged(&t.data(), "4.0.0") && page_of(&app) == "4.0.0");
+            continue;
+        }
+        assert_eq!((s["state"].clone(), s["ready"].clone(), s["canApply"].clone()), (json!("ready"), json!("4.1.0"), json!(true)), "{s}");
+        assert_eq!(t.notes().last().map(|n| n.2.clone()), Some(Some(json!({ "label": "Update now", "post": "/api/update/restart" }))));
+        assert!(mac_staged(&t.data(), "4.0.0") && !mac_staged(&t.data(), "4.1.0"));
+        // as the app closes
+        assert_eq!(apply_staged_mac(&root, &t.data(), "4.0.0", Some(&app)), Some(Applied { from: "4.0.0".into(), to: "4.1.0".into(), relaunch: true }));
+        assert_eq!(page_of(&app), "4.1.0");
+        assert_eq!(read(&t.data(), "updates/before-4.1.0/Contents/Resources/app/web/index.html"), b"4.0.0", "the old one is kept until the new one has started");
+        assert!(!mac_staged(&t.data(), "4.0.0"));
+        tool("/usr/bin/codesign", &["--verify".as_ref(), "--deep".as_ref(), "--strict".as_ref(), app.as_ref()]);
+    }
 }

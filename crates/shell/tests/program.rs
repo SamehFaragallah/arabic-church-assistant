@@ -84,7 +84,7 @@ fn a_service_from_start_to_quit() {
 
     // the projector taken out: after the reports settle, the display is made again as a window on the laptop
     fake.set_screens(vec![laptop()]);
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(300));
     assert!(a.drec.is_some_and(|r| r.id == d.id), "not before 800 ms");
     let _ = a.update(later(900));
@@ -97,7 +97,7 @@ fn a_service_from_start_to_quit() {
     assert!(has(&journal(&mut a), "Bounds(Display, Rect { x: 940, y: 20, width: 960, height: 540 })"));
     // plugged in again: back to the projector, full screen
     fake.set_screens(vec![laptop(), projector()]);
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(900));
     let d3 = a.drec.expect("made again");
     assert!(a.d_own);
@@ -107,7 +107,7 @@ fn a_service_from_start_to_quit() {
     let mut s = vec![laptop(), projector()];
     s[0].work_area.height = 1000;
     fake.set_screens(s);
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(900));
     assert!(!has(&journal(&mut a), "The screens changed"));
 
@@ -330,11 +330,11 @@ fn the_main_screen_drops_out_through_the_program() {
     // the OLED gone: Windows moves the console to the VG259QM before the screens are read again
     fake.set_screens(vec![vg(0, 0, 1024, 768, 768, true)]);
     let _ = a.update(Msg::Read(c, Some(aca_shell::rules::Win { rect: Rect::new(-8, -8, 1040, 744), maximized: true, ..Default::default() })));
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(900));
     fake.set_screens(vec![vg(0, 0, 1920, 1080, 1032, true)]);
     let _ = a.update(Msg::Read(c, Some(aca_shell::rules::Win { rect: Rect::new(-8, -8, 1936, 1048), maximized: true, ..Default::default() })));
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(1800));
     let during = journal(&mut a);
     assert!(has(&during, "MAG321UX OLED, the console's screen, is gone: nothing is moved for 8 s"), "{during:?}");
@@ -345,7 +345,7 @@ fn the_main_screen_drops_out_through_the_program() {
     // both back as before; the console left on the VG259QM by Windows
     fake.set_screens(vec![oled(2160), vg(3840, 535, 1920, 1080, 1080, false)]);
     let _ = a.update(Msg::Read(c, Some(aca_shell::rules::Win { rect: Rect::new(3832, 527, 1936, 1048), maximized: true, ..Default::default() })));
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(2700));
     let back = journal(&mut a);
     assert!(has(&back, "is back: the console goes back on it"), "{back:?}");
@@ -390,6 +390,30 @@ fn the_composed_display() {
     assert!(a.d_full && a.drec.is_some_and(|r| r.win.rect == Rect::new(0, 0, 3840, 2161)));
     assert_eq!(a.keeper.console(), Some(2840008377));
     let _ = c;
+}
+
+/// The projector takes another resolution while the display fills it (24 Dec 2026): the display fills it again, straight
+/// away, without its frame in between; and once it does, it is left alone.
+#[test]
+fn the_projector_takes_another_resolution() {
+    let fake = Arc::new(Fake::with(vec![oled(2088), vg(3840, 535, 1024, 768, 768, false)]));
+    let (mut a, log) = at_the_two_screens(fake.clone(), DisplayWay::Composed, "resolution");
+    assert_eq!(a.drec.map(|r| r.win.rect), Some(Rect::new(3840, 535, 1024, 769)));
+    journal(&mut a);
+    fake.set_screens(vec![oled(2088), vg(3840, 535, 1920, 1080, 1032, false)]);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+    let _ = a.update(later(900));
+    let j = journal(&mut a);
+    assert!(has(&j, "composed Rect { x: 3840, y: 535, width: 1920, height: 1081 }") && !has(&j, "windowed"), "{j:?}");
+    assert!(a.d_full && !a.d_framed && a.drec.is_some_and(|r| r.win.rect == Rect::new(3840, 535, 1920, 1081)));
+    assert!(has(&log.lock().expect("log"), "The screens changed (bounds"), "said in the log");
+    // (moved a little in the system's arrangement too)
+    fake.set_screens(vec![oled(2088), vg(3840, 0, 1920, 1080, 1032, false)]);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+    let _ = a.update(later(1900));
+    assert!(has(&journal(&mut a), "composed Rect { x: 3840, y: 0, width: 1920, height: 1081 }"));
+    let _ = a.update(Msg::Cmd(Cmd::OpenDisplay));
+    assert!(!has(&journal(&mut a), "composed"), "asked for again: it fills its screen already");
 }
 
 /// The display opened by itself (displayAutoOpen) and asked for again (Display options, the self-check) before iced
@@ -603,4 +627,52 @@ fn a_video_is_live_in_the_preview() {
     up(&mut a, json!({ "type": "clear" }));
     assert_eq!(mirrors(&fake), ["mirror gone"]);
     assert!(has(&log.lock().expect("log"), "The preview shows the display live."));
+}
+
+/// A Mac (24 Dec 2026, what GitHub's Mac showed): the console fills its screen's room without the Mac's own "zoom", also after its
+/// screen took another resolution; the display is exactly the projector; ⌘Q asks as the console's close button does.
+#[test]
+fn on_a_mac() {
+    let screen = |w: i32, h: i32| Screen { work_area: Rect::new(0, 25, w, h - 25), dip: 1.0, scale: 2.0, ..scr(1, 0, w, h, true) };
+    let tv = |x: i32| Screen { dip: 1.0, scale: 1.0, ..scr(2, x, 1280, 720, false) };
+    let fake = Arc::new(Fake { mac: true, ..Fake::with(vec![screen(1512, 982)]) });
+    let mut a = app(fake.clone(), scratch("mac"));
+    a.way = DisplayWay::Composed;
+    ev(&mut a, "settings", json!({ "displayAutoOpen": true, "displayId": "", "consoleDisplayId": "" }));
+    let c = a.crec.expect("the console").id;
+    let _ = a.update(Msg::Opened(Kind::Console, c));
+    let room = Rect::new(0, 25, 1512, 957);
+    assert_eq!(a.crec.map(|r| r.win.rect), Some(room), "its screen's whole room");
+    let _ = a.update(Msg::Win(c, window::Event::RedrawRequested(std::time::Instant::now())));
+    let _ = a.update(Msg::Read(c, Some(win(room, true, (1512, 929)))));
+    // a projector plugged in, and the Mac's own screen in another resolution with it; the Mac moves the console about
+    fake.set_screens(vec![screen(1920, 1080), tv(1920)]);
+    let _ = a.update(Msg::Read(c, Some(win(Rect::new(628, 25, 1560, 980), false, (1560, 952)))));
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+    let _ = a.update(later(900));
+    let j = journal(&mut a);
+    assert_eq!(a.crec.map(|r| r.win.rect), Some(Rect::new(0, 25, 1920, 1055)), "{j:?}");
+    let _ = a.update(later(1600));
+    let d = a.drec.expect("the display").id;
+    let _ = a.update(Msg::Opened(Kind::Display, d));
+    assert!(a.d_own && a.d_full);
+    assert_eq!(a.drec.map(|r| r.win.rect), Some(Rect::new(1920, 0, 1280, 720)), "exactly the projector");
+    // a console a person made smaller stays as it was made
+    let small = Rect::new(100, 100, 1100, 700);
+    let _ = a.update(Msg::Read(c, Some(win(small, false, (1100, 672)))));
+    fake.set_screens(vec![screen(1920, 1080)]);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
+    let _ = a.update(later(2900));
+    assert_eq!(a.crec.map(|r| r.win.rect), Some(small));
+    assert!(!a.d_own, "the projector gone: a window");
+    // ⌘Q: asked first; and again after a no
+    for _ in 0..2 {
+        journal(&mut a);
+        let _ = a.update(Msg::Cmd(Cmd::CloseAsked));
+        assert!(a.quit.asking() && has(&journal(&mut a), "ask console false") && a.crec.is_some());
+        let _ = a.update(Msg::Cmd(Cmd::QuitAnswer(false)));
+    }
+    let _ = a.update(Msg::Cmd(Cmd::CloseAsked));
+    let _ = a.update(Msg::Cmd(Cmd::QuitAnswer(true)));
+    assert!(a.quit.quitting);
 }

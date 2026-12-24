@@ -11,6 +11,7 @@ raw-window-handle = "0.6"
 # a Mac: WKWebView through wry (no tao, no winit: the window is iced's)
 [target.'cfg(target_os = "macos")'.dependencies]
 wry = { version = "0.58", default-features = false }
+objc2-app-kit = "0.3"
 
 # Windows: WebView2 through webview2-com, made without waiting (src/win2.rs)
 [target.'cfg(windows)'.dependencies]

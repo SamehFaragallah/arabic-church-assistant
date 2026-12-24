@@ -369,7 +369,7 @@ impl Platform for Windows {
     fn kept_from_keyboard(&self) -> usize {
         keys::KEPT.load(Ordering::Relaxed)
     }
-    fn mark_full_screen(&self, window: RawWindowHandle, on: bool) -> bool {
+    fn mark_full_screen(&self, window: RawWindowHandle, on: bool, _own: bool) -> bool {
         hwnd_of(window).is_some_and(|h| taskbar_mark(h, on))
     }
     fn plain_edges(&self, window: RawWindowHandle) {

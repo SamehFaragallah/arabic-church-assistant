@@ -92,8 +92,10 @@ impl VideoOptions {
     /// has a name, not a bare number (22 Dec 2026). The view is told that the name is 127.0.0.1 (`args`), so it never
     /// tries IPv6 first.
     pub fn new(base: &str, data: &Path) -> VideoOptions {
+        // (tests: a stand-in for YouTube's player, on this computer)
+        let player = std::env::var("ACA_VIDEO_PLAYER").ok().filter(|p| p.starts_with("http://localhost:")).map(|p| format!("&player={p}"));
         VideoOptions {
-            url: page_url(&base.replacen("//127.0.0.1", "//localhost", 1)),
+            url: page_url(&base.replacen("//127.0.0.1", "//localhost", 1)) + player.as_deref().unwrap_or(""),
             data_dir: data.join("webview"),
             offline: false,
             autoplay: true,
@@ -181,9 +183,17 @@ const SCRIPT: &str = r#"(() => {
   // (WebView2's own channel on Windows; wry's window.ipc on a Mac)
   const post = m => { try { (window.ipc || window.chrome.webview).postMessage(m); } catch (e) {} };
   const keep = '.video iframe { pointer-events: none !important; } ::-webkit-scrollbar { display: none !important; }';
-  const sheet = new CSSStyleSheet();
+  let sheet;
+  try {
+    sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  } catch (e) {
+    // (an older Mac's WebKit, before Safari 16.4)
+    const own = document.createElement('style');
+    document.documentElement.append(own);
+    sheet = { replaceSync: css => { own.textContent = css; } };
+  }
   sheet.replaceSync('html { background: #000 !important; } body { visibility: hidden !important; } ' + keep);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   Object.defineProperty(window, 'vfDesktop', { value: Object.freeze({
     platform: navigator.platform.startsWith('Mac') ? 'darwin' : 'win32',
     toggleDisplayFullscreen: () => post('toggle-full-screen'),
@@ -425,6 +435,12 @@ fn args(o: &VideoOptions) -> String {
 fn allowed(home: &str, url: &str) -> bool {
     url == "about:blank" || url.starts_with(home)
 }
+/// The same on a Mac, which asks for the pages inside the page as well (YouTube's player in its frame, and the frames in
+/// that) without saying which it is. Our own page never leaves itself, and nothing in it is a link.
+#[cfg_attr(windows, allow(dead_code))]
+fn allowed_mac(home: &str, url: &str) -> bool {
+    allowed(home, url) || url.starts_with("about:") || url.starts_with("https://")
+}
 fn origin(url: &str) -> String {
     match url.find("://").map(|i| i + 3) {
         Some(s) => match url[s..].find('/') {
@@ -445,13 +461,14 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
         .with_url(&o.url)
         .with_background_color((0, 0, 0, 255))
         .with_visible(true)
-        .with_focused(false)
+        // (a person types in the sign-in)
+        .with_focused(sign_in)
         .with_autoplay(o.autoplay)
         .with_devtools(false)
         .with_hotkeys_zoom(false)
         .with_back_forward_navigation_gestures(false)
         .with_clipboard(false)
-        // (in YouTube's frame too: its words; UNTESTED on a Mac)
+        // (in YouTube's frame too: its words)
         .with_initialization_script_for_main_only(if sign_in { "" } else { SCRIPT }, false)
         .with_ipc_handler(move |r| {
             let e = match r.body().as_str() {
@@ -467,13 +484,17 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
             if sign_in {
                 if matches!(e, wry::PageLoadEvent::Finished) && signed_in(&url) {
                     load(VideoEvent::SignedIn);
+                } else if matches!(e, wry::PageLoadEvent::Finished) && refused(&url) {
+                    load(VideoEvent::Note("Google does not let this window sign in".into()));
                 }
                 return;
             }
             let what = if matches!(e, wry::PageLoadEvent::Started) { "began" } else { "finished" };
             load(VideoEvent::Note(format!("the display page {what} loading after {} ms", started.elapsed().as_millis())));
         })
-        .with_navigation_handler(move |url| allowed(&home, &url))
+        .with_navigation_handler(move |url| allowed_mac(&home, &url))
+        // (the display is never slowed: covered, on another Space, the program behind another one)
+        .with_background_throttling(wry::BackgroundThrottlingPolicy::Disabled)
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
         // (no browser prompt ever: autoplay yes, the rest no; the page asks for nothing else)
         .with_permission_handler(|k| match k {
@@ -482,6 +503,11 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
         });
     if let Some(s) = &o.extra_script {
         b = b.with_initialization_script(s.as_str());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use wry::WebViewBuilderExtDarwin;
+        b = b.with_on_web_content_process_terminate_handler(move || on(VideoEvent::Crashed("the page's process stopped".into())));
     }
     #[cfg(windows)]
     let made = {
@@ -498,8 +524,25 @@ fn build(handle: &raw_window_handle::WindowHandle<'_>, o: &VideoOptions, on: Rc<
     #[cfg(not(windows))]
     let made = {
         let _ = args(o);
-        // a Mac: wry's own mode fills the window and follows its size (autoresizing), and is taken out when dropped
-        b.with_accept_first_mouse(false).build(handle)
+        // a Mac: a child of the window's own view, as large as it and following its size. (Not wry's own mode for a whole
+        // window: it puts a view of its own in place of the window's and leaves it there when the web view goes, so after
+        // its first video the display would have stayed black.)
+        b.with_accept_first_mouse(false).build_as_child(handle).inspect(|v| {
+            #[cfg(target_os = "macos")]
+            {
+                use objc2_app_kit::{NSAutoresizingMaskOptions as Mask, NSView};
+                use wry::WebViewExtMacOS;
+                let v = v.webview();
+                let v: &NSView = &v;
+                // SAFETY: on the interface thread, as the making is
+                if let Some(whole) = unsafe { v.superview() } {
+                    v.setFrame(whole.bounds());
+                }
+                v.setAutoresizingMask(Mask::ViewWidthSizable | Mask::ViewHeightSizable);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = v;
+        })
     };
     made.map_err(|e| VideoError::Failed(e.to_string()))
 }
@@ -553,6 +596,12 @@ mod tests {
         assert!(!allowed(&home, "http://127.0.0.1:53200/x"));
         assert!(!allowed(&home, "https://www.youtube.com/watch?v=x"));
         assert!(!allowed(&home, "file:///C:/Users/x.mp4"));
+        for (u, yes) in [
+            ("http://127.0.0.1:5320/display?video=1&desktop=1", true), ("https://www.youtube.com/embed/x?autoplay=1", true), ("about:srcdoc", true),
+            ("file:///Users/x/x.mp4", false), ("http://127.0.0.1:53200/x", false), ("http://example.com/", false),
+        ] {
+            assert_eq!(allowed_mac(&home, u), yes, "{u}");
+        }
         let o = VideoOptions { offline: true, ..VideoOptions::new("http://127.0.0.1:5320", Path::new("d")) };
         assert!(args(&o).contains("--autoplay-policy=no-user-gesture-required") && args(&o).contains("EXCLUDE 127.0.0.1"));
         // the page by a name (YouTube), the name known without asking

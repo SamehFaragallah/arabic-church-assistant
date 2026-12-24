@@ -218,7 +218,7 @@ fn core(k: &str, l: Lang) -> Option<String> {
 /// spaces around it are kept.
 pub fn t_in(l: Lang, s: &str) -> String {
     if l != Lang::Ar || s.is_empty() || !s.chars().any(|c| c.is_ascii_alphabetic()) {
-        return s.to_string();
+        return here(s);
     }
     let k = s.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut v = core(&k, l);
@@ -230,10 +230,22 @@ pub fn t_in(l: Lang, s: &str) -> String {
             v = Some(tr.join(" · "));
         }
     }
-    let Some(v) = v else { return s.to_string() };
+    let Some(v) = v else { return here(s) };
     let lead = &s[..s.len() - s.trim_start().len()];
     let trail = &s[s.trim_end().len()..];
     format!("{lead}{v}{trail}")
+}
+
+/// The English as this computer has it.
+fn here(s: &str) -> String {
+    if cfg!(target_os = "macos") { on_a_mac(s) } else { s.to_string() }
+}
+/// On a Mac "this PC" is "this Mac", and Ctrl is ⌘ (the Arabic says "this computer").
+pub fn on_a_mac(s: &str) -> String {
+    if !s.contains("PC") && !s.contains("Ctrl") {
+        return s.to_string();
+    }
+    s.replace("this PC", "this Mac").replace("This PC", "This Mac").replace("Ctrl+", "⌘")
 }
 
 /// The Arabic for one English string in the app's language now.

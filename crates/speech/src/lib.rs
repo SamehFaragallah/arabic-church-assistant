@@ -11,6 +11,8 @@ pub mod gain;
 pub mod input;
 pub mod kind;
 pub mod live;
+#[cfg(target_os = "macos")]
+pub mod mac;
 pub mod model;
 pub mod music;
 pub mod opus;

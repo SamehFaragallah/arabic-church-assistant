@@ -386,8 +386,9 @@ impl<'a> World<'a> {
             // Full screen on its own screen already: left as it is. (This used to leave full screen and go back in every
             // time. On a Mac that takes the window out of its own Space and back, which the Mac then tells as a change of
             // the screens, which placed the display again: 3.4.28 on a Mac with a projector went round that every second
-            // and the console was stuck, 13 Dec 2026.)
-            if here && win.full_screen {
+            // and the console was stuck, 13 Dec 2026.) But not one that no longer fills it: a projector that took another
+            // resolution, or was moved in the system's arrangement (24 Dec 2026).
+            if here && win.full_screen && fills(&win.rect, &d.bounds) {
                 return vec![];
             }
             vec![Act::Bounds(Kind::Display, d.bounds), Act::FullScreen(Kind::Display, true)]
@@ -691,7 +692,8 @@ pub fn describe(screens: &[Screen]) -> String {
 
 /// How the display fills a screen of its own. Composed is the way on Windows (the most tested; the screen drops once
 /// blamed on winit's full screen were the screens waking from sleep at a made-up key press, 21 Dec 2026, NOTES.md);
-/// `ACA_DISPLAY_WINDOW=fullscreen` brings the other back to compare. A Mac keeps its own full screen (a Space).
+/// `ACA_DISPLAY_WINDOW=fullscreen` brings the other back to compare. And on a Mac, where winit's full screen is the Mac's
+/// own (a Space: platform/mac.rs has why not).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayWay {
     /// winit's full screen: borderless, exactly the screen's rectangle, marked full screen for the taskbar
@@ -702,9 +704,9 @@ pub enum DisplayWay {
 }
 
 impl Default for DisplayWay {
-    /// Windows: composed; elsewhere: full screen
+    /// Windows and a Mac: composed; elsewhere: full screen
     fn default() -> DisplayWay {
-        if cfg!(windows) { DisplayWay::Composed } else { DisplayWay::FullScreen }
+        if cfg!(any(windows, target_os = "macos")) { DisplayWay::Composed } else { DisplayWay::FullScreen }
     }
 }
 
@@ -723,6 +725,12 @@ impl DisplayWay {
             DisplayWay::Composed => "composed",
         }
     }
+}
+
+/// The window fills the screen (a pixel more or less on a side: `composed_rect`).
+pub(crate) fn fills(w: &Rect, screen: &Rect) -> bool {
+    let near = |a: i32, b: i32| (a - b).abs() <= 1;
+    near(w.x, screen.x) && near(w.y, screen.y) && near(w.x + w.width, screen.x + screen.width) && near(w.y + w.height, screen.y + screen.height)
 }
 
 /// The composed display's rectangle: one pixel larger than the screen on a side where no other screen is (the bottom,
