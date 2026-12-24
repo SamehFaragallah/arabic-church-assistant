@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["proto", "crates/*"]
-exclude = ["vendor"]
+members = ["crates/*"]
+exclude = ["vendor", "proto"]
 
 # iced's own code with a small change in each: vendor/README.md
 [patch.crates-io]
