@@ -1,0 +1,23 @@
+{
+ "screen": {
+  "type": "link",
+  "at": 1766300000000,
+  "link": {
+   "kind": "viewer",
+   "url": "http://192.168.1.20:5050/viewer",
+   "web": false
+  }
+ },
+ "settings": {
+  "font": "naskh",
+  "layout": "full",
+  "background": "dark",
+  "showEnglish": false,
+  "textSize": 1,
+  "lineSpacing": 1,
+  "tashkeel": true,
+  "transition": "rise",
+  "transitionMs": 450,
+  "showReference": true
+ }
+}

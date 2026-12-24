@@ -1,0 +1,26 @@
+[package]
+name = "aca-settings"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The Settings screen of Arabic Church Assistant, native (a port of public/settings.html)"
+
+[dependencies]
+aca-ui = { path = "../ui" }
+aca-client = { path = "../client" }
+aca-text = { path = "../text" }
+# "svg": the page's line icons (24x24 strokes, as the old page drew them inline)
+iced = { version = "0.14", features = ["advanced", "image-without-codecs", "canvas", "tokio", "svg"] }
+serde_json = { workspace = true }
+qrcode = { version = "0.14", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[dev-dependencies]
+iced_test = "0.14"
+iced_runtime = "0.14"
+tiny_http = "0.12"
+png = "0.18"
+# tests/processor.rs: the window as the processor draws it, frame after frame
+iced_renderer = "0.14"
+iced_tiny_skia = "0.14"
+tiny-skia = "0.11"

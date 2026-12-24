@@ -1,0 +1,21 @@
+[package]
+name = "aca-welcome"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The welcome at the first start, the tutorial and the Soniox steps of Arabic Church Assistant, native (a port of public/welcome.js)"
+
+[dependencies]
+aca-ui = { path = "../ui" }
+aca-client = { path = "../client" }
+iced = { version = "0.14", features = ["advanced", "image-without-codecs", "canvas", "tokio", "svg"] }
+serde_json = { workspace = true }
+# the Soniox pictures decoded on the page that shows them (a picture given as pixels is drawn at once; a JPEG given as
+# bytes is decoded by iced on another thread and its first frames are blank)
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[dev-dependencies]
+iced_test = "0.14"
+iced_runtime = "0.14"
+tiny_http = "0.12"
+png = "0.18"

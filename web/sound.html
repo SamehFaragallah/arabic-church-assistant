@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A sound from YouTube</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+  /* A sound out of a YouTube video: the video, a line of time with the chosen part on it, and what is kept. The program
+     opens this page in a window of its own (crates/video/src/capture.rs), whose script gives it the sound in pieces. */
+  @font-face { font-family: "IBM Plex Sans"; font-weight: 400; src: url(/sound/fonts/IBMPlexSans-400.ttf); }
+  @font-face { font-family: "IBM Plex Sans"; font-weight: 500; src: url(/sound/fonts/IBMPlexSans-500.ttf); }
+  @font-face { font-family: "IBM Plex Sans"; font-weight: 600; src: url(/sound/fonts/IBMPlexSans-600.ttf); }
+  @font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 400; src: url(/sound/fonts/IBMPlexSansArabic-400.ttf); }
+  @font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 500; src: url(/sound/fonts/IBMPlexSansArabic-500.ttf); }
+  @font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 600; src: url(/sound/fonts/IBMPlexSansArabic-600.ttf); }
+  html[lang="ar"] { --ui: "IBM Plex Sans Arabic", "IBM Plex Sans", "Segoe UI", sans-serif; }
+  body { overflow: hidden; user-select: none; }
+  .btn { flex: none; }
+  .btn:active:not(:disabled) { filter: brightness(1.15); }
+
+  /* the picture: as large as the window leaves it. While a sound is fetched (light) YouTube's player is a quarter as large
+     and drawn four times its size, under the words over it: it then asks for a small picture, and the sound is the same */
+  /* what YouTube has for the words typed is at the side; what is chosen of it is heard beside it */
+  .find { flex: none; display: flex; gap: 8px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .find .box { position: relative; flex: 1; min-width: 0; }
+  .find .box svg { position: absolute; top: 13px; inset-inline-start: 14px; width: 18px; height: 18px; color: var(--gold); pointer-events: none; }
+  #words { width: 100%; height: 44px; font-size: 16px; padding-inline: 44px 14px; unicode-bidi: plaintext; text-align: start; }
+  #go { height: 44px; padding: 0 24px; }
+  .both { flex: 1; min-height: 0; display: flex; }
+  .side { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .list { flex: none; width: 360px; overflow-y: auto; padding: 8px; border-inline-end: 1px solid var(--line); background: var(--panel); }
+  .list.busy { opacity: .5; pointer-events: none; }
+  .list p { margin: 14px 8px; color: var(--soft); unicode-bidi: plaintext; }
+  .item { display: flex; gap: 10px; width: 100%; padding: 7px; margin: 0 0 2px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .item:hover, .item:focus-visible { background: rgba(255, 255, 255, .05); outline: none; }
+  .item.on { border-color: var(--gold); background: rgba(217, 178, 106, .1); }
+  .thumb { position: relative; flex: none; width: 128px; height: 72px; border-radius: 4px; overflow: hidden; background: #000; }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .thumb i { position: absolute; inset-inline-end: 4px; bottom: 4px; padding: 0 5px; border-radius: 3px; background: rgba(0, 0, 0, .82); color: #fff; font-size: 12px; font-style: normal; font-variant-numeric: tabular-nums; }
+  .about { flex: 1; min-width: 0; }
+  .about b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; line-height: 1.4; unicode-bidi: plaintext; text-align: start; }
+  .about span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; text-align: start; }
+  .about .got { color: var(--green); }
+  @media (max-width: 1040px) { .list { width: 270px; } .thumb { width: 96px; height: 54px; } }
+
+  .watch { flex: 1; min-height: 0; display: grid; place-items: center; background: #000; overflow: hidden; }
+  .pic { position: relative; aspect-ratio: 16 / 9; height: 100%; max-width: 100%; overflow: hidden; }
+  .pic iframe { position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+  .pic.ad iframe { pointer-events: auto; }
+  .pic.light iframe { width: 25%; height: 25%; transform: scale(4); transform-origin: 0 0; }
+  .over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+          background: rgba(13, 14, 16, .93); padding: 20px; text-align: center; font-size: 14px; }
+  .over p { margin: 0; max-width: 460px; unicode-bidi: plaintext; }
+  .fill { width: min(320px, 70%); height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .fill i { display: block; height: 100%; width: 0; background: var(--gold); border-radius: 3px; }
+
+  .desk { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  .row.wrap { flex-wrap: wrap; }
+  .clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #vol { width: 90px; flex: none; }
+
+  /* the line of time: the whole video, the chosen part in gold between its two handles, where it is now in white */
+  .line { position: relative; flex: 1; min-width: 120px; height: 34px; margin: 0 14px; cursor: pointer; touch-action: none; }
+  .line .all, .line .part { position: absolute; top: 13px; height: 8px; border-radius: 4px; }
+  .line .all { left: 0; right: 0; background: #2a2d33; }
+  .line .part { background: var(--gold); border-radius: 0; opacity: .75; }
+  .line.whole .part { opacity: .3; }
+  .line .now { position: absolute; top: 5px; width: 2px; height: 24px; margin-left: -1px; background: #fff; pointer-events: none; }
+  .grip { position: absolute; top: 3px; width: 13px; height: 28px; padding: 0; border: 0; border-radius: 3px; background: var(--gold); cursor: ew-resize; touch-action: none; }
+  .grip::after { content: ""; position: absolute; inset: 9px 5px; border-inline: 1px solid rgba(26, 20, 8, .6); }
+  .grip.a { margin-left: -13px; }
+  .grip:hover, .grip:focus-visible { background: #e3bf7c; }
+  .line.off { opacity: .4; pointer-events: none; }
+
+  .end { display: flex; align-items: center; gap: 6px; }
+  .end > span { color: var(--muted); font-size: 12px; min-width: 32px; }
+  .end input { width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
+  .step { width: 28px; padding: 0; }
+  #name { flex: 1 1 200px; height: 32px; unicode-bidi: plaintext; text-align: start; }
+  #said { min-height: 19px; margin: 0; color: var(--soft); unicode-bidi: plaintext; }
+  #said.bad { color: var(--red-text); }
+  #said.good { color: var(--green); }
+</style>
+</head>
+<body>
+<form class="find" id="find">
+  <div class="box"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/></svg><input id="words" maxlength="200" spellcheck="false" autocomplete="off"></div>
+  <button class="btn btn-primary" id="go" data-t="Search"></button>
+</form>
+<div class="both">
+<div class="list" id="list"></div>
+<div class="side">
+<div class="watch"><div class="pic" id="video">
+  <div id="ytbox"></div>
+  <div class="over" id="over" hidden><p id="overSays"></p><div class="fill" id="fill"><i></i></div><button class="btn" id="overDo"></button></div>
+</div></div>
+<div class="desk">
+  <div class="row">
+    <button class="btn" id="play" style="width: 40px; padding: 0" disabled><svg class="ic" viewBox="0 0 24 24"><path id="playIc" stroke="none" fill="currentColor" d="m8 5 11 7-11 7z"/></svg></button>
+    <span class="clock" id="now">0:00.0</span>
+    <div class="line off" id="line">
+      <div class="all"></div><div class="part" id="part"></div><div class="now" id="here"></div>
+      <button class="grip a" id="holdA"></button><button class="grip" id="holdB"></button>
+    </div>
+    <span class="clock dim" id="long">0:00.0</span>
+    <svg class="ic" viewBox="0 0 24 24" style="color: var(--muted)"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+    <input type="range" id="vol" min="0" max="100" value="80">
+  </div>
+  <div class="row wrap" style="gap: 8px 22px">
+    <div class="end"><span data-t="Start"></span><button class="btn btn-small step" id="aLess">−</button><input id="a" value="0:00.0" spellcheck="false"><button class="btn btn-small step" id="aMore">+</button><button class="btn btn-small" id="aHere" data-t="Start here"></button></div>
+    <div class="end"><span data-t="End"></span><button class="btn btn-small step" id="bLess">−</button><input id="b" value="0:00.0" spellcheck="false"><button class="btn btn-small step" id="bMore">+</button><button class="btn btn-small" id="bHere" data-t="End here"></button></div>
+    <span class="sp"></span>
+    <div class="end"><div class="clock dim" id="size" style="margin-inline-end: 8px"></div><button class="btn btn-small" id="hear" data-t="Play this part"></button></div>
+  </div>
+  <div class="row wrap">
+    <input id="name" maxlength="120" spellcheck="false">
+    <button class="btn btn-primary" id="keep" data-t="Keep this part"></button>
+    <button class="btn" id="keepAll" data-t="Keep all of it"></button>
+  </div>
+  <div class="row"><p id="said"></p><span class="sp"></span><button class="btn btn-small" id="shut" data-t="Close" hidden></button></div>
+</div>
+</div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = x => document.getElementById(x);
+  const q = new URLSearchParams(location.search);
+  // ------------------------------------------------------------------ the words (formal Arabic)
+  const AR = {
+    'A sound from YouTube': 'صوت من يوتيوب', 'Start': 'البداية', 'End': 'النهاية', 'Start here': 'ابدأ هنا', 'End here': 'أنهِ هنا',
+    'Play this part': 'شغّل هذا الجزء', 'Stop': 'إيقاف', 'Keep this part': 'احفظ هذا الجزء', 'Keep all of it': 'احفظه كاملًا', 'Close': 'إغلاق', 'Cancel': 'إلغاء',
+    'Name of the sound': 'اسم الصوت', 'Play or pause (Space)': 'تشغيل أو إيقاف مؤقت (Space)', 'Volume': 'مستوى الصوت',
+    'Getting the sound…': 'جارٍ جلب الصوت…', 'This sound can only be kept as it plays.': 'لا يمكن حفظ هذا الصوت إلا أثناء تشغيله.',
+    'Kept in Sounds.': 'حُفظ في صفحة الأصوات.', 'YouTube stopped sending the sound. Try again.': 'توقف يوتيوب عن إرسال الصوت. حاول مرة أخرى.',
+    'This video is live: it can be kept once it is over.': 'هذا الفيديو بث مباشر: يمكن حفظه بعد انتهائه.',
+    'YouTube could not be reached. Is this PC online?': 'تعذّر الوصول إلى يوتيوب. هل هذا الكمبيوتر متصل بالإنترنت؟',
+    'YouTube asks this computer to sign in before it plays videos.': 'يطلب يوتيوب تسجيل الدخول على هذا الكمبيوتر قبل تشغيل الفيديوهات.',
+    'Search YouTube, or paste a link': 'ابحث في يوتيوب، أو الصق رابطًا', 'Search': 'بحث', 'Searching YouTube…': 'جارٍ البحث في يوتيوب…',
+    'YouTube has nothing for these words.': 'لم يجد يوتيوب شيئًا بهذه الكلمات.', 'What you search for comes here.': 'تظهر هنا نتائج البحث.',
+    'YouTube could not be searched. Is this PC online?': 'تعذّر البحث في يوتيوب. هل هذا الكمبيوتر متصل بالإنترنت؟',
+    'That is not the link of a YouTube video.': 'هذا ليس رابط فيديو من يوتيوب.', 'Press a video to listen to it.': 'اضغط على فيديو لتستمع إليه.',
+    'Results for': 'نتائج', 'Live': 'بث مباشر', 'Kept': 'محفوظ',
+    'Try again': 'أعد المحاولة', 'Sign in to YouTube': 'تسجيل الدخول إلى يوتيوب', 'This video cannot be played here.': 'لا يمكن تشغيل هذا الفيديو هنا.',
+    'The sound could not be kept.': 'تعذّر حفظ الصوت.', 'The sound did not come whole.': 'لم يصل الصوت كاملًا.',
+    "This video's sound is of a kind this app cannot keep.": 'صوت هذا الفيديو من نوع لا يستطيع البرنامج حفظه.',
+  };
+  const ar = document.documentElement.dataset.ui === 'ar';
+  const t = s => (ar && AR[s]) || s;
+  document.title = t('A sound from YouTube');
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  $('name').placeholder = t('Name of the sound');
+  $('words').placeholder = t('Search YouTube, or paste a link');
+  for (const [e, s] of [['play', 'Play or pause (Space)'], ['vol', 'Volume'], ['aLess', '−0.1'], ['aMore', '+0.1'], ['bLess', '−0.1'], ['bMore', '+0.1']]) $(e).title = t(s);
+  const say = (s, kind) => { $('said').textContent = s ? t(s) : ''; $('said').className = kind || ''; };
+  // (WebView2's own channel on Windows; wry's window.ipc on a Mac)
+  const program = m => { try { (window.ipc || window.chrome.webview).postMessage(m); } catch { /* a page in a browser */ } };
+
+  // ------------------------------------------------------------------ times: 1:02.5, 1:02:03.4
+  const show = s => {
+    const d = Math.max(0, Math.round(s * 10)), h = Math.floor(d / 36000), m = Math.floor(d / 600) % 60, r = (d % 600) / 10;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + r.toFixed(1).padStart(4, '0');
+  };
+  const read = s => {
+    const p = s.trim().replace(/[٠-٩]/g, c => c.charCodeAt(0) - 0x660).replace(/[,٫]/g, '.').split(':').map(Number);
+    return p.length && p.length < 4 && p.every(x => x >= 0) ? p.reduce((a, x) => a * 60 + x, 0) : null;
+  };
+
+  // ------------------------------------------------------------------ what is seen
+  // (hearing: 'soon' until the video stands at the part's start, then 'now'; ad: an advertisement plays before the video;
+  // no: YouTube does not play it, and what is said of that: it often comes only when the video is to begin)
+  let player = null, at = 0, paused = true, long = 0, a = 0, b = 0, chosen = false, hearing = null, busy = null, live = false, ad = false, no = null;
+  function draw() {
+    const on = long > 0 && !busy && !live && !ad && !no;
+    const pc = s => (long > 0 ? 100 * Math.min(1, s / long) : 0) + '%';
+    $('list').classList.toggle('busy', !!busy);
+    $('line').classList.toggle('off', !on); $('line').classList.toggle('whole', !chosen); $('video').classList.toggle('ad', ad);
+    $('here').style.left = pc(at);
+    $('holdA').style.left = $('part').style.left = pc(a);
+    $('holdB').style.left = pc(b);
+    $('part').style.width = `calc(${pc(b)} - ${pc(a)})`;
+    $('now').textContent = show(at); $('long').textContent = show(long);
+    if (document.activeElement !== $('a')) $('a').value = show(a);
+    if (document.activeElement !== $('b')) $('b').value = show(b);
+    $('size').textContent = chosen ? show(b - a) : '';
+    $('playIc').setAttribute('d', paused ? 'm8 5 11 7-11 7z' : 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z');
+    $('hear').textContent = t(hearing ? 'Stop' : 'Play this part');
+    for (const e of ['play', 'aLess', 'aMore', 'aHere', 'bLess', 'bMore', 'bHere', 'a', 'b', 'keepAll']) $(e).disabled = !on;
+    $('hear').disabled = $('keep').disabled = !on || !chosen;
+    $('keep').classList.toggle('btn-primary', chosen); $('keepAll').classList.toggle('btn-primary', !chosen);
+  }
+  // the part: its two ends, never the wrong way round
+  function choose(which, s) {
+    s = Math.round(Math.max(0, Math.min(long, s)) * 1000) / 1000;
+    if (which === 'a') { a = s; if (b < a + 0.1) b = Math.min(long, a + 0.1); if (a > b - 0.05) a = Math.max(0, b - 0.1); }
+    else { b = s; if (a > b - 0.1) a = Math.max(0, b - 0.1); if (b < a + 0.05) b = Math.min(long, a + 0.1); }
+    chosen = a > 0.05 || b < long - 0.05;
+    say('');
+    draw();
+  }
+  const nudge = (which, by) => choose(which, Math.round(((which === 'a' ? a : b) + by) * 10) / 10);
+  function seek(s) { at = s; if (player) player.seekTo(s, true); draw(); }
+  function stopHearing() { if (hearing) { hearing = null; ask({ until: null }); } }
+
+  // ------------------------------------------------------------------ the player, and the script in its frame
+  const frame = () => $('video').querySelector('iframe');
+  const ask = m => { const f = frame(); if (f) f.contentWindow.postMessage({ acaSoundAsk: m }, new URL(f.src).origin); };
+  let runs = new Map(), sources = new Map(), heardOf = null, recorded = null;
+  addEventListener('message', e => {
+    const f = frame();
+    if (!f || e.source !== f.contentWindow || !e.data) return;
+    if (e.data.acaYouTube) return refused(e.data.acaYouTube);
+    const m = e.data.acaSound;
+    if (!m) return;
+    if ('recorded' in m) { if (recorded) recorded(m); return; }
+    if (m.piece) {
+      // (what was fed one after another between two jumps goes together)
+      const key = m.of + '/' + m.run + '/' + m.shift;
+      let r = runs.get(key);
+      if (!r) runs.set(key, r = { of: m.of, shift: m.shift, parts: [], bytes: 0 });
+      r.parts.push(m.piece); r.bytes += m.piece.byteLength;
+    } else if (m.have) {
+      const s = sources.get(m.of) || { have: [] };
+      sources.set(m.of, Object.assign(s, { long: m.long, have: join(s.have.concat(m.have)) }));
+      heardOf = performance.now();
+    } else if (m.done) {
+      stopHearing(); draw();
+    } else if ('at' in m) {
+      const says = player && player.getDuration ? player.getDuration() : 0;
+      ad = says > 0 && m.long > 0 && m.long < Infinity && Math.abs(m.long - says) > 2.5;
+      if (!ad) {
+        at = m.at; paused = m.paused;
+        if (m.long === Infinity) isLive(); else if (m.long > 0) known(m.long);
+        if (paused && hearing === 'now') stopHearing();
+      }
+      draw();
+    }
+  });
+  const join = list => {
+    const out = [];
+    for (const [x, y] of list.sort((p, r) => p[0] - r[0])) {
+      const l = out[out.length - 1];
+      if (l && x <= l[1] + 0.05) l[1] = Math.max(l[1], y); else out.push([x, y]);
+    }
+    return out;
+  };
+  // the video's own sound, not an advertisement's before it: the one as long as the video
+  const own = () => [...sources].filter(([, s]) => Math.abs(s.long - long) < 2.5).map(([n]) => n);
+  // the first moment from x to y whose sound has not come (null: all of it has)
+  function hole(x, y) {
+    const of = own(), all = join([].concat(...of.map(n => sources.get(n).have.map(r => r.slice()))));
+    let p = x;
+    for (const r of all) if (r[0] <= p + 0.05) p = Math.max(p, r[1]);
+    return p >= y - 0.05 ? null : p;
+  }
+  function known(l) {
+    if (Math.abs(l - long) < 0.05 || live) return;
+    const all = !chosen;
+    long = l;
+    if (all) { a = 0; b = l; } else { b = Math.min(b, l); a = Math.min(a, b); }
+  }
+  function isLive() { if (!live) { live = true; say('This video is live: it can be kept once it is over.', 'bad'); draw(); } }
+  function refused(y) {
+    no = y.signIn ? ['YouTube asks this computer to sign in before it plays videos.', ['Sign in to YouTube', () => program('sign-in')]] : [y.says];
+    draw();
+    cover(...no);
+  }
+  function cover(words, button, part) {
+    $('over').hidden = words === null;
+    if (words === null) return;
+    $('overSays').textContent = t(words);
+    $('fill').hidden = part === undefined;
+    if (part !== undefined) $('fill').firstChild.style.width = Math.round(100 * part) + '%';
+    $('overDo').hidden = !button;
+    if (button) { $('overDo').textContent = t(button[0]); $('overDo').onclick = button[1]; }
+  }
+  // ------------------------------------------------------------------ the video that is heard
+  // (heard: { id, title }; make: what waits for YouTube's player to be there)
+  let heard = null, ready = false, make = null;
+  const kept = new Set();
+  // This one in place of the one before it; now: heard at once.
+  function put(v, now) {
+    if (busy) return;
+    stopHearing();
+    if (player && player.destroy) { try { player.destroy(); } catch { /* it is gone already */ } }
+    for (const e of $('video').querySelectorAll('iframe, #ytbox')) e.remove();
+    player = null; at = long = a = b = 0; paused = true; chosen = live = ad = false; no = null;
+    runs = new Map(); sources = new Map(); heardOf = recorded = null;
+    heard = v;
+    $('name').value = v.title || ''; delete $('name').dataset.mine;
+    $('shut').hidden = true;
+    say(''); cover(null); mark(); draw();
+    make = () => begin(v, now);
+    if (ready) make();
+  }
+  function begin(v, now) {
+    const box = document.createElement('div');
+    box.id = 'ytbox';
+    $('video').prepend(box);
+    // (what the one before it still says is not of this one)
+    const its = e => e.target === player;
+    player = new YT.Player('ytbox', {
+      videoId: v.id,
+      playerVars: { autoplay: now ? 1 : 0, controls: 0, rel: 0, iv_load_policy: 3, playsinline: 1, fs: 0, disablekb: 1, cc_load_policy: 0, origin: location.origin },
+      events: {
+        onReady: e => {
+          if (!its(e)) return;
+          e.target.setVolume(+$('vol').value);
+          if (now) e.target.playVideo();
+          const look = setInterval(() => {
+            if (!its(e)) return clearInterval(look);
+            const v = e.target.getVideoData ? e.target.getVideoData() : null, l = e.target.getDuration ? e.target.getDuration() : 0;
+            if (v && v.title && !$('name').value && !$('name').dataset.mine) $('name').value = v.title;
+            if (l > 0) known(l);
+            if (v && v.isLive) isLive();
+            if (long > 0 && $('name').value) clearInterval(look);
+            draw();
+          }, 300);
+        },
+        // (its frame's own words come beside this: `refused`)
+        onError: e => setTimeout(() => { if (its(e) && !no) refused({ says: 'This video cannot be played here.' }); }, 2500),
+      },
+    });
+  }
+  window.onYouTubeIframeAPIReady = () => { ready = true; if (make) make(); };
+  const api = document.createElement('script');
+  // (tests: a stand-in for YouTube on this computer)
+  api.src = /^http:\/\/localhost:\d+\//.test(q.get('player') || '') ? q.get('player') : 'https://www.youtube.com/iframe_api';
+  const gone = () => cover('YouTube could not be reached. Is this PC online?', ['Try again', () => location.reload()]);
+  api.onerror = gone;
+  document.head.appendChild(api);
+  setTimeout(() => { if (!ready) gone(); }, 15000);
+
+  // ------------------------------------------------------------------ YouTube searched
+  // A video's id in a link (watch, youtu.be, shorts, embed, live), as the console reads it (crates/console/src/sounds.rs)
+  const idOf = link => (/youtu/.test(link) && (/(?:[?&]v=|youtu\.be\/|\/shorts\/|\/embed\/|\/live\/|\/v\/)([\w-]{11})(?![\w-])/.exec(link) || [])[1]) || null;
+  const note = s => { const p = document.createElement('p'); p.textContent = t(s); $('list').replaceChildren(p); };
+  let asks = 0;
+  async function find(words) {
+    words = words.trim().replace(/\s+/g, ' ');
+    if (!words) return $('words').focus();
+    const link = idOf(words);
+    if (link) return put({ id: link }, true);
+    if (/:\/\/|youtu\.be\/|youtube\.com\//.test(words)) return note('That is not the link of a YouTube video.');
+    const n = ++asks;
+    note('Searching YouTube…');
+    let j = null;
+    try { const r = await fetch('/api/youtube/search?q=' + encodeURIComponent(words)); if (r.ok) j = await r.json(); } catch { /* said below */ }
+    if (n !== asks) return;
+    if (!j) return note('YouTube could not be searched. Is this PC online?');
+    if (!j.videos.length) return note('YouTube has nothing for these words.');
+    const items = j.videos.map(item);
+    if (j.corrected) { const p = document.createElement('p'); p.textContent = t('Results for') + ' “' + j.corrected + '”'; items.unshift(p); }
+    $('list').replaceChildren(...items);
+    $('list').scrollTop = 0;
+    mark();
+  }
+  // one of what was found: a press plays it, another one stops it there
+  function item(v) {
+    const make = (name, cls, text) => { const e = document.createElement(name); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+    const b = make('button', 'item'), pic = make('span', 'thumb'), about = make('span', 'about'), img = make('img');
+    b.type = 'button'; b.dataset.id = v.id; b.title = v.title;
+    img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove();
+    img.src = `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`;
+    pic.append(img, make('i', '', v.duration || t('Live')));
+    about.append(make('b', '', v.title), make('span', '', v.channel));
+    b.append(pic, about);
+    b.onclick = () => { if (heard && heard.id === v.id && !no) toggle(); else put(v, true); };
+    return b;
+  }
+  // which of them is heard, and which were kept
+  function mark() {
+    for (const e of $('list').querySelectorAll('.item')) {
+      e.classList.toggle('on', !!heard && heard.id === e.dataset.id);
+      if (kept.has(e.dataset.id) && !e.querySelector('.got')) { const g = document.createElement('span'); g.className = 'got'; g.textContent = '✓ ' + t('Kept'); e.lastChild.append(g); }
+    }
+  }
+  $('find').onsubmit = e => { e.preventDefault(); find($('words').value); };
+  $('list').onkeydown = e => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...$('list').querySelectorAll('.item')], i = all.indexOf(document.activeElement);
+    if (by && i >= 0) { e.preventDefault(); (all[i + by] || all[i]).focus(); }
+  };
+
+  // ------------------------------------------------------------------ kept
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  // The sound from x to y fetched: the player asks YouTube only for what comes soon, so it is put, with no sound, where
+  // what has come ends, again and again.
+  async function fetched(x, y) {
+    const from = Math.max(0, x - 0.4);
+    let last = -1, since = performance.now(), jumped = 0;
+    for (;;) {
+      if (ad) since = performance.now();
+      // (YouTube says a video's length in whole seconds, up to one too many, until it plays)
+      const to = Math.min(long, y + 0.4);
+      const h = hole(from, to);
+      if (busy.stop || no) throw 0;
+      cover('Getting the sound…', ['Cancel', () => { busy.stop = true; }], h === null ? 1 : (h - from) / (to - from));
+      if (h === null) return true;
+      const now = performance.now();
+      if (h !== last) { last = h; since = now; }
+      // (a sound that ends before the picture: the player came past its end, which it does at no gap)
+      if (jumped && now - jumped > 700 && h > long - 5 && (player.getPlayerState() === 0 || at > h + 0.3)) return true;
+      // (it plays and nothing more comes: it has as much as it wants; still waiting for the first of it: longer)
+      if (!jumped || now - Math.max(since, jumped) > (player.getPlayerState() === 1 ? 450 : 5000)) {
+        // (no piece at all of a video that plays: the other way)
+        if (jumped && heardOf === null && at > from + 2.5) return false;
+        jumped = now;
+        if (heardOf !== null || at < from - 1 || at > from + 4) player.seekTo(Math.max(0, h - 0.5), true);
+        player.playVideo();
+      }
+      if (now - since > 25000) throw 'YouTube stopped sending the sound. Try again.';
+      await wait(60);
+    }
+  }
+  // The other way: the sound recorded as it plays.
+  async function record(x, y) {
+    const from = Math.max(0, x - 0.3), to = Math.min(long, y + 0.3);
+    player.seekTo(from, true);
+    player.playVideo();
+    for (let k = 0; Math.abs(at - from) > 1 || paused; k++) { if (busy.stop || no) throw 0; if (k > 200) throw 'YouTube stopped sending the sound. Try again.'; await wait(50); }
+    const come = new Promise(r => { recorded = r; });
+    ask({ record: true });
+    try {
+      while (at < to - 0.05 && !(paused && at > to - 1)) {
+        cover('This sound can only be kept as it plays.', ['Cancel', () => { busy.stop = true; }], (at - from) / (to - from));
+        if (busy.stop || no) throw 0;
+        await wait(100);
+      }
+    } finally { ask({ record: false }); }
+    const m = await come;
+    recorded = null;
+    if (m.recorded === null || !m.piece || !m.piece.byteLength) throw 'The sound could not be kept.';
+    return [{ parts: [m.piece], bytes: m.piece.byteLength, shift: m.recorded }];
+  }
+  async function keep(all) {
+    if (busy || !player || !(long > 0)) return;
+    stopHearing();
+    busy = { stop: false };
+    $('shut').hidden = true;
+    say(''); draw();
+    const [x, y] = all ? [0, long] : [a, b];
+    player.pauseVideo();
+    player.mute();
+    ask({ light: true });
+    $('video').classList.add('light');
+    try {
+      const pieces = await fetched(x, y);
+      player.pauseVideo();
+      const of = own(), list = pieces ? [...runs.values()].filter(r => of.includes(r.of)) : await record(x, y);
+      player.pauseVideo();
+      const head = new TextEncoder().encode(JSON.stringify({ runs: list.map(r => ({ bytes: r.bytes, shift: r.shift })) }));
+      const body = new Blob([new Uint32Array([head.length]), head].concat(...list.map(r => r.parts)));
+      const to = all ? '' : '&to=' + y;
+      const r = await fetch(`/api/sounds/part?name=${encodeURIComponent($('name').value.trim())}&from=${x}${to}`, { method: 'POST', body });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw j.error || 'The sound could not be kept.';
+      say('Kept in Sounds.', 'good');
+      kept.add(heard.id); mark();
+      $('shut').hidden = false;
+    } catch (e) {
+      if (e) say(typeof e === 'string' ? e : 'The sound could not be kept.', 'bad');
+    }
+    busy = null;
+    $('video').classList.remove('light');
+    if (no) cover(...no); else { cover(null); player.seekTo(all ? 0 : a, true); player.pauseVideo(); }
+    player.unMute();
+    draw();
+  }
+
+  // ------------------------------------------------------------------ pressed
+  const toggle = () => { if (busy || !player) return; stopHearing(); if (paused) player.playVideo(); else player.pauseVideo(); };
+  $('play').onclick = toggle;
+  // (the picture itself, as on YouTube; not what is said over it)
+  $('video').onclick = () => { if ($('over').hidden) toggle(); };
+  $('vol').oninput = () => { if (player && player.setVolume) player.setVolume(+$('vol').value); };
+  $('aHere').onclick = () => choose('a', at);
+  $('bHere').onclick = () => choose('b', at);
+  for (const [e, which, by] of [['aLess', 'a', -0.1], ['aMore', 'a', 0.1], ['bLess', 'b', -0.1], ['bMore', 'b', 0.1]]) {
+    // (held: again and again)
+    let again = 0;
+    const step = () => nudge(which, by);
+    $(e).onpointerdown = () => { step(); again = setTimeout(() => { again = setInterval(step, 90); }, 400); };
+    $(e).onpointerup = $(e).onpointerleave = () => { clearTimeout(again); clearInterval(again); };
+    $(e).onkeydown = k => { if (k.key === 'Enter') step(); };
+  }
+  for (const which of ['a', 'b']) {
+    const box = $(which);
+    box.onfocus = () => box.select();
+    box.onchange = () => { const s = read(box.value); if (s !== null) choose(which, s); };
+    box.onblur = draw;
+    box.onkeydown = e => {
+      if (e.key === 'Enter') box.blur();
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nudge(which, e.key === 'ArrowUp' ? 0.1 : -0.1); box.value = show(which === 'a' ? a : b); }
+    };
+  }
+  $('hear').onclick = () => {
+    if (hearing) { stopHearing(); player.pauseVideo(); return draw(); }
+    hearing = 'soon';
+    seek(a);
+    player.unMute();
+    player.playVideo();
+    // (looked at once it is there: before that it stands somewhere else)
+    const wanted = a, k = setInterval(() => {
+      if (hearing !== 'soon') return clearInterval(k);
+      if (!paused && at >= wanted - 0.05 && at < wanted + 1.5) { clearInterval(k); hearing = 'now'; ask({ until: b }); }
+    }, 60);
+    draw();
+  };
+  $('keep').onclick = () => keep(false);
+  $('keepAll').onclick = () => keep(true);
+  $('shut').onclick = () => program('close');
+  $('name').oninput = () => { $('name').dataset.mine = '1'; };
+  // the line: a press goes there; the handles are dragged, and the video follows when they are let go
+  const placed = e => { const r = $('line').getBoundingClientRect(); return long * Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  $('line').onpointerdown = e => {
+    if (e.target.classList.contains('grip')) return;
+    stopHearing();
+    $('line').setPointerCapture(e.pointerId);
+    const go = x => { at = placed(x); draw(); };
+    go(e);
+    $('line').onpointermove = go;
+    $('line').onpointerup = x => { $('line').onpointermove = $('line').onpointerup = null; seek(placed(x)); };
+  };
+  for (const [h, which] of [['holdA', 'a'], ['holdB', 'b']]) {
+    $(h).onpointerdown = e => {
+      const off = placed(e) - (which === 'a' ? a : b);
+      stopHearing();
+      $(h).setPointerCapture(e.pointerId);
+      $(h).onpointermove = x => choose(which, placed(x) - off);
+      $(h).onpointerup = () => { $(h).onpointermove = $(h).onpointerup = null; seek(which === 'a' ? a : Math.max(a, b - 2)); };
+    };
+    $(h).onkeydown = e => { const by = { ArrowLeft: -0.1, ArrowRight: 0.1 }[e.key]; if (by) { e.preventDefault(); e.stopPropagation(); nudge(which, by * (e.shiftKey ? 10 : 1)); } };
+  }
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+    if (e.key === ' ') { e.preventDefault(); toggle(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); if (long > 0 && !busy) seek(Math.max(0, Math.min(long, at + (e.key === 'ArrowLeft' ? -5 : 5)))); }
+  });
+  // what it was opened with: a video, or words to search for
+  draw();
+  if (q.get('v')) put({ id: q.get('v') }, false); else cover('Press a video to listen to it.');
+  if (q.get('q')) { $('words').value = q.get('q'); find(q.get('q')); } else { note('What you search for comes here.'); $('words').focus(); }
+})();
+</script>
+</body>
+</html>

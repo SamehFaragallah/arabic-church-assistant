@@ -1,50 +1,31 @@
-# What each PC keeps for itself: settings and keys (the paid speech services' keys, the phone PIN), and the record of
-# every service (history, logs, sound recordings). None of it belongs in the code.
-settings.json
-settings.json.tmp
-settings.broken.json
-data/chrome-speech/
-data/history/
-data/logs/
-data/recordings/
-data/uploads/
-data/images/
-data/lyrics.json
-data/lyrics-info.json
-data/lyrics-source.sqlite
-data/plan.json
-data/usage.json
-data/videos.json
-data/phrases.json
-data/remote-cert.pfx
-data/remote-*.pem
-data/*.tmp
-# recordings waiting to go to the developer (reports.js), and this copy's id for them
-data/reports.json
-data/reports/
-# API.Bible's text kept on this PC (theirs: never in the code or the download), and this PC's anonymous id for their reports
-data/english-cache.json
-data/fums-device.txt
-# whole translations downloaded with their publishers' permission, for this church only
-data/english/
-
-# Downloaded or made by Setup.bat and the app (dist/: the Mac build, macos/build.sh)
-bin/
-dist/
-engine/python/
-engine/python.tmp/
-engine/.venv/
-engine/models/
-engine/SamehASR/
-node_modules/
-__pycache__/
-*.pyc
-
-# The Hugging Face sign-in that goes in the download zip only
-engine/hf-token.json
-
-# Recordings of sermons used for trying the speech engines
-test-clips/
-
-# Shortcuts made on this PC
+# what is built
+/target
+*.pdb
+/dist
+# the speech model (over GitHub's 100 MB for a file): tools/get-model puts it in from the release
+/engine/models
+# this computer's own
+/settings.json
+/data/logs
+/data/history
+/data/recordings
+/data/webview
+/data/sounds
+# working notes, kept beside the code and not published
+/PORTING.md
+NOTES.md
+/notes
+/proto
+/web-dev
+# pictures the tests draw
+/crates/*/tests/shots
+/crates/qa/shots
+# what the test data was made with (the old app's scripts)
+/crates/*/tests/js
+/crates/*/tests/py
+# a church's recording: the tests that need it are left out without it
+/crates/speech/tests/data/church_cut.wav
+/crates/speech/tests/data/voice.*
+/crates/speech/tests/data/voice_44k_stereo.wav
 *.lnk
+__pycache__

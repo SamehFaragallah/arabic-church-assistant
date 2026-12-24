@@ -1,0 +1,734 @@
+[
+ {
+  "name": "en-top",
+  "scene": {
+   "settings": {
+    "uiLang": "en"
+   }
+  }
+ },
+ {
+  "name": "ar-top",
+  "scene": {
+   "settings": {
+    "uiLang": "ar"
+   }
+  }
+ },
+ {
+  "name": "en-1-language",
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "cardOnly": []
+   }
+  },
+  "h": 700,
+  "part": "language",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#language').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "en-2-engine",
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "cardOnly": []
+   }
+  },
+  "h": 2130,
+  "part": "engine",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#engine').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "en-3-english",
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "cardOnly": []
+   }
+  },
+  "h": 520,
+  "part": "english",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#english').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "en-4-detection",
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "cardOnly": [
+     "43:3:16"
+    ]
+   }
+  },
+  "h": 1880,
+  "part": "detection",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#detection').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "en-5-videos",
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "cardOnly": []
+   }
+  },
+  "h": 720,
+  "part": "videos",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#videos').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "en-6-display",
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "cardOnly": []
+   }
+  },
+  "h": 1320,
+  "part": "display",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#display').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "en-7-screens",
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "cardOnly": []
+   }
+  },
+  "h": 680,
+  "part": "screens",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#screens').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "en-8-about",
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "cardOnly": []
+   }
+  },
+  "h": 540,
+  "part": "about",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#about').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "en-9-side",
+  "scene": {
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 1520
+ },
+ {
+  "name": "ar-1-language",
+  "scene": {
+   "settings": {
+    "uiLang": "ar",
+    "cardOnly": []
+   }
+  },
+  "h": 700,
+  "part": "language",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#language').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "ar-2-engine",
+  "scene": {
+   "settings": {
+    "uiLang": "ar",
+    "cardOnly": []
+   }
+  },
+  "h": 2130,
+  "part": "engine",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#engine').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "ar-3-english",
+  "scene": {
+   "settings": {
+    "uiLang": "ar",
+    "cardOnly": []
+   }
+  },
+  "h": 520,
+  "part": "english",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#english').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "ar-4-detection",
+  "scene": {
+   "settings": {
+    "uiLang": "ar",
+    "cardOnly": [
+     "43:3:16"
+    ]
+   }
+  },
+  "h": 1880,
+  "part": "detection",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#detection').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "ar-5-videos",
+  "scene": {
+   "settings": {
+    "uiLang": "ar",
+    "cardOnly": []
+   }
+  },
+  "h": 720,
+  "part": "videos",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#videos').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "ar-6-display",
+  "scene": {
+   "settings": {
+    "uiLang": "ar",
+    "cardOnly": []
+   }
+  },
+  "h": 1320,
+  "part": "display",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#display').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "ar-7-screens",
+  "scene": {
+   "settings": {
+    "uiLang": "ar",
+    "cardOnly": []
+   }
+  },
+  "h": 680,
+  "part": "screens",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#screens').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "ar-8-about",
+  "scene": {
+   "settings": {
+    "uiLang": "ar",
+    "cardOnly": []
+   }
+  },
+  "h": 540,
+  "part": "about",
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=document.querySelector('#about').getBoundingClientRect().top-18"
+  ]
+ },
+ {
+  "name": "ar-9-side",
+  "scene": {
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 1520
+ },
+ {
+  "name": "en-a-log",
+  "scene": {
+   "speech": {
+    "state": "error",
+    "message": "The microphone was taken out. It is looked for again every few seconds."
+   },
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 900,
+  "old": [
+   "click #engLogBtn",
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#engine').getBoundingClientRect().top-18"
+  ],
+  "new": [
+   "log"
+  ],
+  "part": "engine"
+ },
+ {
+  "name": "ar-a-log",
+  "scene": {
+   "speech": {
+    "state": "error",
+    "message": "The microphone was taken out. It is looked for again every few seconds."
+   },
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 900,
+  "old": [
+   "click #engLogBtn",
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#engine').getBoundingClientRect().top-18"
+  ],
+  "new": [
+   "log"
+  ],
+  "part": "engine"
+ },
+ {
+  "name": "en-b-soniox",
+  "scene": {
+   "settings": {
+    "speechProvider": "soniox",
+    "uiLang": "en"
+   }
+  },
+  "h": 900,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#engine').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "engine"
+ },
+ {
+  "name": "ar-b-soniox",
+  "scene": {
+   "settings": {
+    "speechProvider": "soniox",
+    "uiLang": "ar"
+   }
+  },
+  "h": 900,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#engine').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "engine"
+ },
+ {
+  "name": "en-c-sonioxkey",
+  "scene": {
+   "settings": {
+    "speechProvider": "soniox",
+    "sonioxKeySet": true,
+    "sonioxKeyHint": "9f3c",
+    "uiLang": "en"
+   }
+  },
+  "h": 900,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#engine').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "engine"
+ },
+ {
+  "name": "ar-c-sonioxkey",
+  "scene": {
+   "settings": {
+    "speechProvider": "soniox",
+    "sonioxKeySet": true,
+    "sonioxKeyHint": "9f3c",
+    "uiLang": "ar"
+   }
+  },
+  "h": 900,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#engine').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "engine"
+ },
+ {
+  "name": "en-d-list",
+  "scene": {
+   "settings": {
+    "englishVersion": "kjv",
+    "apiBibleKeySet": true,
+    "apiBibleKeyBuiltIn": false,
+    "apiBibleKeyHint": "77aa",
+    "uiLang": "en"
+   }
+  },
+  "h": 760,
+  "old": [
+   "click #enPick",
+   300,
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#english').getBoundingClientRect().top-18"
+  ],
+  "new": [
+   "en"
+  ],
+  "part": "english"
+ },
+ {
+  "name": "ar-d-list",
+  "scene": {
+   "settings": {
+    "englishVersion": "kjv",
+    "apiBibleKeySet": true,
+    "apiBibleKeyBuiltIn": false,
+    "apiBibleKeyHint": "77aa",
+    "uiLang": "ar"
+   }
+  },
+  "h": 760,
+  "old": [
+   "click #enPick",
+   300,
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#english').getBoundingClientRect().top-18"
+  ],
+  "new": [
+   "en"
+  ],
+  "part": "english"
+ },
+ {
+  "name": "en-e-keys",
+  "scene": {
+   "settings": {
+    "englishVersion": "esv",
+    "apiBibleKeySet": false,
+    "uiLang": "en"
+   }
+  },
+  "h": 760,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#english').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "english"
+ },
+ {
+  "name": "ar-e-keys",
+  "scene": {
+   "settings": {
+    "englishVersion": "esv",
+    "apiBibleKeySet": false,
+    "uiLang": "ar"
+   }
+  },
+  "h": 760,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#english').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "english"
+ },
+ {
+  "name": "en-f-tunnel",
+  "scene": {
+   "tunnel": {
+    "state": "on",
+    "url": "https://abc-def.trycloudflare.com/r/123"
+   },
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 1000,
+  "old": [
+   "document.querySelector('#sideCol').scrollTop=0; document.querySelector('#sideCol').scrollTop=document.querySelector('#remote').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "sidepart": "remote"
+ },
+ {
+  "name": "ar-f-tunnel",
+  "scene": {
+   "tunnel": {
+    "state": "on",
+    "url": "https://abc-def.trycloudflare.com/r/123"
+   },
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 1000,
+  "old": [
+   "document.querySelector('#sideCol').scrollTop=0; document.querySelector('#sideCol').scrollTop=document.querySelector('#remote').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "sidepart": "remote"
+ },
+ {
+  "name": "en-g-write",
+  "scene": {
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 971,
+  "old": [
+   "click #fbOpen",
+   400,
+   "document.activeElement.blur()",
+   "document.querySelector('#sideCol').scrollTop=0"
+  ],
+  "new": [
+   "fb"
+  ]
+ },
+ {
+  "name": "ar-g-write",
+  "scene": {
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 971,
+  "old": [
+   "click #fbOpen",
+   400,
+   "document.activeElement.blur()",
+   "document.querySelector('#sideCol').scrollTop=0"
+  ],
+  "new": [
+   "fb"
+  ]
+ },
+ {
+  "name": "en-h-search",
+  "scene": {
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 971,
+  "old": [
+   "click #setSearch",
+   "type font",
+   "document.activeElement.blur()",
+   200
+  ],
+  "new": [
+   "search:font"
+  ]
+ },
+ {
+  "name": "ar-h-search",
+  "scene": {
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 971,
+  "old": [
+   "click #setSearch",
+   "type font",
+   "document.activeElement.blur()",
+   200
+  ],
+  "new": [
+   "search:font"
+  ]
+ },
+ {
+  "name": "en-i-nothing",
+  "scene": {
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 971,
+  "old": [
+   "click #setSearch",
+   "type phone",
+   "document.activeElement.blur()",
+   200
+  ],
+  "new": [
+   "search:phone"
+  ]
+ },
+ {
+  "name": "ar-i-nothing",
+  "scene": {
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 971,
+  "old": [
+   "click #setSearch",
+   "type phone",
+   "document.activeElement.blur()",
+   200
+  ],
+  "new": [
+   "search:phone"
+  ]
+ },
+ {
+  "name": "en-j-folded",
+  "scene": {
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 971,
+  "old": [
+   "click #foldAll",
+   200
+  ],
+  "new": [
+   "foldall"
+  ]
+ },
+ {
+  "name": "ar-j-folded",
+  "scene": {
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 971,
+  "old": [
+   "click #foldAll",
+   200
+  ],
+  "new": [
+   "foldall"
+  ]
+ },
+ {
+  "name": "en-k-update",
+  "scene": {
+   "update": {
+    "state": "manual",
+    "latest": "4.1.0",
+    "why": "this copy is in a git folder",
+    "page": "https://github.com/x"
+   },
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 560,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#about').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "about"
+ },
+ {
+  "name": "ar-k-update",
+  "scene": {
+   "update": {
+    "state": "manual",
+    "latest": "4.1.0",
+    "why": "this copy is in a git folder",
+    "page": "https://github.com/x"
+   },
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 560,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#about').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "about"
+ },
+ {
+  "name": "en-l-ready",
+  "scene": {
+   "update": {
+    "state": "ready",
+    "ready": "4.1.0"
+   },
+   "settings": {
+    "uiLang": "en"
+   }
+  },
+  "h": 560,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#about').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "about"
+ },
+ {
+  "name": "ar-l-ready",
+  "scene": {
+   "update": {
+    "state": "ready",
+    "ready": "4.1.0"
+   },
+   "settings": {
+    "uiLang": "ar"
+   }
+  },
+  "h": 560,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#about').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "about"
+ },
+ {
+  "name": "en-m-dim",
+  "scene": {
+   "settings": {
+    "transition": "none",
+    "background": "transparent",
+    "tashkeel": false,
+    "font": "cairo",
+    "uiLang": "en"
+   }
+  },
+  "h": 1320,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#display').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "display"
+ },
+ {
+  "name": "ar-m-dim",
+  "scene": {
+   "settings": {
+    "transition": "none",
+    "background": "transparent",
+    "tashkeel": false,
+    "font": "cairo",
+    "uiLang": "ar"
+   }
+  },
+  "h": 1320,
+  "old": [
+   "document.querySelector('#mainCol').scrollTop=0; document.querySelector('#mainCol').scrollTop=document.querySelector('#display').getBoundingClientRect().top-18"
+  ],
+  "new": [],
+  "part": "display"
+ }
+]

@@ -1,0 +1,666 @@
+//! tunnel.js ported (`aca_net::tunnel`): checked with a stand-in for cloudflared (examples/fake_cloudflared.rs, which
+//! writes what the real one writes) and stand-in downloads on 127.0.0.1. The real cloudflared is never run or got.
+mod common;
+
+use aca_host::{Body, Host, Module, Request, Response};
+use aca_net::tunnel::{EXE, RELEASES, Tunnel, TunnelOptions, TunnelWaits};
+use aca_net::updater::{CmdOut, RunFn};
+use common::{Reply, StandIn, TestHost, scratch};
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const PORT: u16 = 47123;
+const OPENING: &str = "Opening a temporary address on trycloudflare.com…";
+const DROPPED: &str = "The tunnel dropped: opening a new address…";
+
+/// The stand-in for cloudflared: the example cargo built beside the tests (`cargo test` builds the examples), or, when
+/// it is not there or older than its source (`cargo test --test tunnel` builds no examples), built here with rustc
+/// alone (it needs only the standard library).
+fn fake_exe() -> PathBuf {
+    static FAKE: OnceLock<PathBuf> = OnceLock::new();
+    FAKE.get_or_init(|| {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("fake_cloudflared.rs");
+        let name = format!("fake_cloudflared{}", std::env::consts::EXE_SUFFIX);
+        let fresh = |p: &Path| match (p.metadata().and_then(|m| m.modified()), src.metadata().and_then(|m| m.modified())) {
+            (Ok(a), Ok(b)) => a >= b,
+            _ => false,
+        };
+        if let Some(dir) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.to_path_buf())) {
+            let p = dir.join("examples").join(&name);
+            if fresh(&p) {
+                return p;
+            }
+        }
+        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(&name);
+        if !fresh(&out) {
+            let rustc = Path::new(env!("CARGO")).with_file_name(format!("rustc{}", std::env::consts::EXE_SUFFIX));
+            let rustc = if rustc.is_file() { rustc } else { PathBuf::from("rustc") };
+            let built = Command::new(rustc)
+                .args(["--edition", "2024", "--crate-name", "fake_cloudflared", "-C", "debuginfo=0"])
+                .arg(&src)
+                .arg("-o")
+                .arg(&out)
+                .status()
+                .is_ok_and(|s| s.success());
+            assert!(built, "the stand-in for cloudflared could not be built");
+        }
+        out
+    })
+    .clone()
+}
+
+fn wait_until(limit: Duration, mut f: impl FnMut() -> bool) -> bool {
+    let t0 = Instant::now();
+    loop {
+        if f() {
+            return true;
+        }
+        if t0.elapsed() > limit {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// One stand-in cloudflared as it said who it was (`ready`), and when it ended.
+#[derive(Clone)]
+struct Run {
+    args: Vec<String>,
+    address: String,
+    at: Instant,
+    gone: Arc<Mutex<Option<Instant>>>,
+}
+
+impl Run {
+    fn gone_within(&self, d: Duration) -> bool {
+        wait_until(d, || self.gone.lock().unwrap().is_some())
+    }
+    fn gone_at(&self) -> Instant {
+        self.gone.lock().unwrap().expect("ended")
+    }
+    fn alive(&self) -> bool {
+        self.gone.lock().unwrap().is_none()
+    }
+}
+
+/// Where the stand-ins say they started and are seen to end (their connection closes when the program ends).
+struct Watch {
+    addr: String,
+    runs: Arc<Mutex<Vec<Run>>>,
+}
+
+impl Watch {
+    fn start() -> Watch {
+        let l = TcpListener::bind("127.0.0.1:0").expect("watch port");
+        let addr = l.local_addr().expect("watch port").to_string();
+        let runs = Arc::new(Mutex::new(Vec::new()));
+        let r = runs.clone();
+        thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let r = r.clone();
+                thread::spawn(move || follow(s, r));
+            }
+        });
+        Watch { addr, runs }
+    }
+    fn count(&self) -> usize {
+        self.runs.lock().unwrap().len()
+    }
+    /// The n-th cloudflared started (from 0).
+    fn run(&self, n: usize) -> Run {
+        let mut got = None;
+        assert!(
+            wait_until(Duration::from_secs(20), || {
+                got = self.runs.lock().unwrap().get(n).cloned();
+                got.is_some()
+            }),
+            "cloudflared number {n} did not start"
+        );
+        got.expect("started")
+    }
+}
+
+fn follow(s: TcpStream, runs: Arc<Mutex<Vec<Run>>>) {
+    let mut rd = BufReader::new(s);
+    let mut run = Run { args: vec![], address: String::new(), at: Instant::now(), gone: Arc::new(Mutex::new(None)) };
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match rd.read_line(&mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let l = line.trim_end_matches(['\r', '\n']);
+        if let Some(a) = l.strip_prefix("arg ") {
+            run.args.push(a.to_string());
+        } else if let Some(a) = l.strip_prefix("address ") {
+            run.address = a.to_string();
+        } else if l == "ready" {
+            run.at = Instant::now();
+            runs.lock().unwrap().push(run.clone());
+        }
+    }
+    *run.gone.lock().unwrap() = Some(Instant::now());
+}
+
+struct Setup {
+    host: Arc<TestHost>,
+    tools: PathBuf,
+    watch: Watch,
+}
+
+fn setup(name: &str) -> Setup {
+    let dir = scratch(&format!("tunnel-{name}"));
+    let host = TestHost::new(&dir);
+    let tools = host.data.join("tools");
+    std::fs::create_dir_all(&tools).expect("tools folder");
+    Setup { host, tools, watch: Watch::start() }
+}
+
+impl Setup {
+    /// What the next cloudflared started does (`stay`, `die <ms>`, `offline`, `fail <code>`, `silent`).
+    fn orders(&self, mode: &str) {
+        std::fs::write(self.tools.join("fake-cloudflared.txt"), format!("watch {}\n{mode}\n", self.watch.addr)).expect("orders");
+    }
+    fn options(&self) -> TunnelOptions {
+        TunnelOptions {
+            port: Some(Arc::new(|| Some(PORT))),
+            releases: "http://127.0.0.1:9/".into(), // (never the real one: nothing answers there)
+            system: false,
+            program: Some(fake_exe()),
+            waits: TunnelWaits {
+                address: Duration::from_secs(20),
+                restart: Duration::from_millis(300),
+                auto_start: Duration::from_millis(200),
+            },
+            ..Default::default()
+        }
+    }
+    fn tunnel(&self, o: TunnelOptions) -> Tunnel {
+        Tunnel::new(self.host.clone(), o)
+    }
+    /// The `tunnel` events sent to the consoles.
+    fn events(&self) -> Vec<Value> {
+        self.host.events.lock().unwrap().iter().filter(|(e, _)| e == "tunnel").map(|(_, v)| v.clone()).collect()
+    }
+    fn logged(&self) -> Vec<String> {
+        let logs = self.host.logs.lock().unwrap();
+        assert!(logs.iter().all(|(tag, _)| tag == "app"));
+        logs.iter().map(|(_, l)| l.clone()).collect()
+    }
+    fn files(&self) -> Vec<String> {
+        let mut f: Vec<String> = std::fs::read_dir(&self.tools)
+            .expect("tools folder")
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        f.sort();
+        f
+    }
+}
+
+fn change(state: &str, message: &str) -> Value {
+    json!({ "state": state, "message": message })
+}
+
+/// The address and the code of a status that is on.
+fn parts(st: &Value) -> (String, String) {
+    let url = st["url"].as_str().unwrap_or_else(|| panic!("no address in {st}"));
+    let (base, code) = url.split_once("/remote#t=").expect("…/remote#t=…");
+    (base.to_string(), code.to_string())
+}
+
+fn req(method: &str, path: &str, remote: &str, outside: bool, body: &str) -> Request {
+    Request {
+        method: method.into(),
+        path: path.into(),
+        query: vec![],
+        headers: vec![("content-type".into(), "application/json".into())],
+        body: body.as_bytes().to_vec(),
+        remote: remote.into(),
+        outside,
+    }
+}
+
+fn body(r: &Response) -> Value {
+    match &r.body {
+        Body::Bytes(b) => serde_json::from_slice(b).expect("JSON"),
+        _ => panic!("not bytes"),
+    }
+}
+
+#[test]
+fn what_it_is_made_with() {
+    assert_eq!(TunnelWaits::default(), TunnelWaits {
+        address: Duration::from_secs(45),
+        restart: Duration::from_secs(3),
+        auto_start: Duration::from_secs(5)
+    });
+    let o = TunnelOptions::default();
+    assert_eq!(o.releases, RELEASES);
+    assert_eq!(RELEASES, "https://github.com/cloudflare/cloudflared/releases/latest/download/");
+    assert!(o.system && o.program.is_none() && o.port.is_none() && o.tools.is_none());
+    assert_eq!(EXE, if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" });
+    let s = setup("made");
+    let t = s.tunnel(TunnelOptions { program: None, ..s.options() });
+    assert_eq!(serde_json::to_string(&t.status()).unwrap(), r#"{"state":"off","message":"","url":null}"#);
+    assert!(!t.is_token("") && !t.is_token("abc"));
+    assert_eq!(t.installed(), None); // (only its own copy, and there is none)
+    assert_eq!(Module::name(&t), "tunnel");
+}
+
+#[test]
+fn starts_and_tells_the_address() {
+    let s = setup("start");
+    s.orders("stay");
+    let t = s.tunnel(s.options());
+    let st = t.start();
+    assert_eq!(st["state"], "on", "{st}");
+    assert_eq!(st["message"], "");
+    let run = s.watch.run(0);
+    let (base, code) = parts(&st);
+    assert_eq!(base, run.address);
+    assert!(base.starts_with("https://quiet-river-") && base.ends_with(".trycloudflare.com"));
+    // the code: 24 random bytes in base64url, as remote.html takes it (/[A-Za-z0-9_-]{16,}/)
+    assert_eq!(code.len(), 32);
+    assert!(code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
+    assert_eq!(t.status(), st);
+    let order: Vec<&str> = st.as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(order, ["state", "message", "url"]);
+    // run as the old code ran it, with an empty config of its own
+    let cfg = s.tools.join("cloudflared-quick.yml");
+    let cfg_s = cfg.to_string_lossy().into_owned();
+    assert_eq!(run.args, ["tunnel", "--no-autoupdate", "--config", cfg_s.as_str(), "--url", "http://127.0.0.1:47123"]);
+    assert_eq!(std::fs::read(&cfg).unwrap(), b"");
+    // the code in the link, and only it
+    assert!(t.is_token(&code));
+    let mut wrong = code.clone().into_bytes();
+    wrong[5] = if wrong[5] == b'A' { b'B' } else { b'A' };
+    assert!(!t.is_token(&String::from_utf8(wrong).unwrap()));
+    assert!(!t.is_token(&code[1..]) && !t.is_token("") && !t.is_token(&format!("{code}x")));
+    // told
+    assert_eq!(s.events(), [change("starting", OPENING), change("on", "")]);
+    assert_eq!(s.logged(), ["Tunnel: starting cloudflared (the one installed on this PC)".to_string(), format!("Tunnel: {base}")]);
+    // started once: a second start answers the same
+    assert_eq!(t.start(), st);
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(s.watch.count(), 1);
+    // stopped: the program gone, the code forgotten, and not opened again
+    assert_eq!(t.stop(), json!({ "state": "off", "message": "", "url": null }));
+    assert!(run.gone_within(Duration::from_secs(5)), "cloudflared still runs");
+    assert!(!t.is_token(&code));
+    assert_eq!(s.events().last(), Some(&change("off", "")));
+    thread::sleep(Duration::from_millis(600));
+    assert_eq!(t.status()["state"], "off");
+    assert_eq!(s.watch.count(), 1);
+    assert_eq!(s.logged().len(), 2);
+}
+
+#[test]
+fn its_own_copy_in_data_tools() {
+    let s = setup("own");
+    s.orders("stay");
+    let t = s.tunnel(TunnelOptions { program: None, ..s.options() });
+    assert_eq!(t.installed(), None);
+    std::fs::copy(fake_exe(), s.tools.join(EXE)).expect("copy");
+    assert_eq!(t.installed(), Some(s.tools.join(EXE)));
+    let st = t.start();
+    assert_eq!(st["state"], "on", "{st}");
+    assert_eq!(s.logged()[0], "Tunnel: starting cloudflared (its copy in data\\tools)");
+    t.stop();
+    assert!(s.watch.run(0).gone_within(Duration::from_secs(5)));
+}
+
+#[test]
+fn a_dropped_tunnel_opens_again_with_a_new_address() {
+    let s = setup("dropped");
+    s.orders("die 400");
+    let t = s.tunnel(TunnelOptions {
+        waits: TunnelWaits { restart: Duration::from_millis(700), ..s.options().waits },
+        ..s.options()
+    });
+    let st = t.start();
+    assert_eq!(st["state"], "on", "{st}");
+    let (base1, code1) = parts(&st);
+    s.orders("stay"); // (the next one stays)
+    let first = s.watch.run(0);
+    assert!(first.gone_within(Duration::from_secs(5)));
+    let second = s.watch.run(1);
+    assert!(second.at.duration_since(first.gone_at()) >= Duration::from_millis(650), "opened again before the wait");
+    assert!(wait_until(Duration::from_secs(10), || t.status()["state"] == "on"));
+    let (base2, code2) = parts(&t.status());
+    assert_eq!(base2, second.address);
+    assert_ne!(base2, base1);
+    assert_ne!(code2, code1);
+    assert!(!t.is_token(&code1) && t.is_token(&code2));
+    assert_eq!(s.events(), [
+        change("starting", OPENING),
+        change("on", ""),
+        change("starting", DROPPED),
+        change("starting", OPENING),
+        change("on", "")
+    ]);
+    assert_eq!(s.logged(), [
+        "Tunnel: starting cloudflared (the one installed on this PC)".to_string(),
+        format!("Tunnel: {base1}"),
+        "Tunnel: cloudflared stopped (1)".to_string(),
+        "Tunnel: starting cloudflared (the one installed on this PC)".to_string(),
+        format!("Tunnel: {base2}"),
+    ]);
+    t.stop();
+    assert!(second.gone_within(Duration::from_secs(5)));
+}
+
+#[test]
+fn keeps_opening_again_while_it_keeps_dropping() {
+    // (as the old code: each start that gets its address counts the drops from 0 again, so "The tunnel stopped. Turn it
+    // on again." does not come while each new one opens)
+    let s = setup("drops");
+    s.orders("die 100");
+    let t = s.tunnel(TunnelOptions { waits: TunnelWaits { restart: Duration::from_millis(100), ..s.options().waits }, ..s.options() });
+    assert_eq!(t.start()["state"], "on");
+    assert!(wait_until(Duration::from_secs(20), || s.watch.count() >= 5), "opened {} times", s.watch.count());
+    t.stop();
+    thread::sleep(Duration::from_millis(300));
+    let n = s.watch.count();
+    for i in 0..n {
+        assert!(s.watch.run(i).gone_within(Duration::from_secs(5)), "cloudflared {i} still runs");
+    }
+    thread::sleep(Duration::from_millis(500));
+    assert_eq!(s.watch.count(), n, "opened after the stop");
+    assert_eq!(t.status()["state"], "off");
+    assert!(!s.events().iter().any(|e| e["state"] == "error"));
+    assert!(s.logged().iter().filter(|l| *l == "Tunnel: cloudflared stopped (1)").count() >= 4);
+}
+
+#[test]
+fn stopping_before_its_address_is_an_error() {
+    let s = setup("early");
+    // no internet: cloudflared names api.trycloudflare.com, which is not the address (the old code took it for one)
+    s.orders("offline");
+    let t = s.tunnel(s.options());
+    let st = t.start();
+    assert_eq!(st, json!({ "state": "error", "message": "cloudflared stopped (1):", "url": null }));
+    assert_eq!(s.events(), [change("starting", OPENING), change("error", "cloudflared stopped (1):")]);
+    assert_eq!(s.logged()[1], "Tunnel: cloudflared stopped (1):");
+    thread::sleep(Duration::from_millis(800));
+    assert_eq!(s.watch.count(), 1, "not opened again");
+    assert_eq!(t.status()["state"], "error");
+    // the last line about an error is said, with its code
+    s.orders("fail 3");
+    let st = t.start();
+    let why = "cloudflared stopped (3): 2026-12-21T10:00:00Z ERR Couldn't start tunnel error=\"failed to unmarshal quick Tunnel: unexpected end of JSON input\"";
+    assert_eq!(st, json!({ "state": "error", "message": why, "url": null }));
+    assert_eq!(s.logged().last().unwrap(), &format!("Tunnel: {why}"));
+    // no port for it
+    let t = s.tunnel(TunnelOptions { port: None, ..s.options() });
+    assert_eq!(t.start()["message"], "the tunnel's own port is not open");
+    assert_eq!(s.watch.count(), 2);
+}
+
+#[test]
+fn no_address_in_time() {
+    let s = setup("silent");
+    s.orders("silent");
+    let t = s.tunnel(TunnelOptions { waits: TunnelWaits { address: Duration::from_secs(1), ..s.options().waits }, ..s.options() });
+    let t0 = Instant::now();
+    let st = t.start();
+    assert!(t0.elapsed() >= Duration::from_secs(1) && t0.elapsed() < Duration::from_secs(10));
+    let why = "Cloudflare did not give an address in 1 s (is there internet?)";
+    assert_eq!(st, json!({ "state": "error", "message": why, "url": null }));
+    assert!(s.watch.run(0).gone_within(Duration::from_secs(5)), "cloudflared still runs");
+    assert_eq!(s.logged().last().unwrap(), &format!("Tunnel: {why}"));
+}
+
+#[test]
+fn renew_gives_a_new_address() {
+    let s = setup("renew");
+    s.orders("stay");
+    let t = s.tunnel(s.options());
+    let (base1, code1) = parts(&t.start());
+    let st = t.renew();
+    assert_eq!(st["state"], "on", "{st}");
+    let (base2, code2) = parts(&st);
+    assert_ne!(base1, base2);
+    assert_ne!(code1, code2);
+    assert!(s.watch.run(0).gone_within(Duration::from_secs(5)), "the old cloudflared still runs");
+    let second = s.watch.run(1);
+    assert_eq!(second.address, base2);
+    assert!(second.alive());
+    assert!(!t.is_token(&code1) && t.is_token(&code2));
+    assert_eq!(s.events()[2..], [change("off", ""), change("starting", OPENING), change("on", "")]);
+    t.stop();
+    assert!(second.gone_within(Duration::from_secs(5)));
+}
+
+#[test]
+fn stop_or_renew_while_it_starts() {
+    // (the old code's start waited for ever when it was stopped before cloudflared gave its address)
+    let s = setup("midway");
+    s.orders("silent");
+    let t = s.tunnel(s.options());
+    let t2 = t.clone();
+    let h = thread::spawn(move || t2.start());
+    let first = s.watch.run(0);
+    let t0 = Instant::now();
+    assert_eq!(t.stop()["state"], "off");
+    let st = h.join().expect("start");
+    assert!(t0.elapsed() < Duration::from_secs(5));
+    assert_eq!(st["state"], "off");
+    assert!(first.gone_within(Duration::from_secs(5)));
+    // "New link" while it starts: a start of its own
+    let t2 = t.clone();
+    let h = thread::spawn(move || t2.start());
+    let second = s.watch.run(1);
+    s.orders("stay");
+    let st = t.renew();
+    assert_eq!(st["state"], "on", "{st}");
+    assert_eq!(parts(&st).0, s.watch.run(2).address);
+    assert!(second.gone_within(Duration::from_secs(5)));
+    let _ = h.join().expect("start");
+    assert_eq!(t.status()["state"], "on");
+    t.stop();
+    assert!(s.watch.run(2).gone_within(Duration::from_secs(5)));
+    assert_eq!(s.watch.count(), 3);
+}
+
+#[test]
+fn routes_only_on_this_pc() {
+    let s = setup("routes");
+    s.orders("stay");
+    let t = s.tunnel(s.options());
+    for remote in ["127.0.0.1", "::1", "::ffff:127.0.0.1"] {
+        let r = t.handle(&req("GET", "/api/tunnel", remote, false, "")).expect("answered");
+        assert_eq!(r.status, 200);
+        assert_eq!(body(&r), t.status());
+        assert!(r.headers.iter().any(|(k, v)| k == "Cache-Control" && v == "no-store"));
+    }
+    for (remote, outside) in [("192.168.1.20", false), ("127.0.0.1", true), ("::1", true), ("10.0.0.7", true)] {
+        for method in ["GET", "POST"] {
+            let r = t.handle(&req(method, "/api/tunnel", remote, outside, r#"{"action":"start"}"#)).expect("answered");
+            assert_eq!(r.status, 403);
+            assert_eq!(body(&r), json!({ "error": "Only on this PC." }));
+        }
+    }
+    assert_eq!(s.host.setting("remoteTunnel"), Value::Null);
+    assert_eq!(s.watch.count(), 0);
+    let post = |b: &str| {
+        let r = t.handle(&req("POST", "/api/tunnel", "127.0.0.1", false, b)).expect("answered");
+        assert_eq!(r.status, 200);
+        body(&r)
+    };
+    // start: on, and on with the app from now on
+    let st = post(r#"{"action":"start"}"#);
+    assert_eq!(st["state"], "on", "{st}");
+    assert_eq!(s.host.setting("remoteTunnel"), json!(true));
+    // anything else: the status
+    assert_eq!(post("{}"), st);
+    assert_eq!(post(""), st);
+    assert_eq!(post(r#"{"action":"open"}"#), st);
+    // renew: a new address, the setting as it was
+    let st2 = post(r#"{"action":"renew"}"#);
+    assert_eq!(st2["state"], "on");
+    assert_ne!(parts(&st2).0, parts(&st).0);
+    assert_eq!(s.host.setting("remoteTunnel"), json!(true));
+    // stop: off, and not with the app
+    assert_eq!(post(r#"{"action":"stop"}"#), json!({ "state": "off", "message": "", "url": null }));
+    assert_eq!(s.host.setting("remoteTunnel"), json!(false));
+    assert!(s.watch.run(1).gone_within(Duration::from_secs(5)));
+    // not its routes
+    assert!(t.handle(&req("GET", "/api/tunnels", "127.0.0.1", false, "")).is_none());
+    assert!(t.handle(&req("PUT", "/api/tunnel", "127.0.0.1", false, "")).is_none());
+    assert!(t.handle(&req("GET", "/api/remote", "127.0.0.1", false, "")).is_none());
+}
+
+#[test]
+fn opens_with_the_app_when_it_was_on() {
+    let s = setup("auto");
+    s.orders("stay");
+    s.host.set("remoteTunnel", json!(true));
+    let t = s.tunnel(s.options());
+    Module::start(&t);
+    assert_eq!(t.status()["state"], "off");
+    assert!(wait_until(Duration::from_secs(15), || t.status()["state"] == "on"));
+    let run = s.watch.run(0);
+    Module::stop(&t);
+    assert_eq!(t.status()["state"], "off");
+    assert!(run.gone_within(Duration::from_secs(5)));
+    // off: not opened
+    let s = setup("auto-off");
+    s.orders("stay");
+    s.host.set("remoteTunnel", json!(false));
+    let t = s.tunnel(s.options());
+    Module::start(&t);
+    thread::sleep(Duration::from_millis(700));
+    assert_eq!(t.status()["state"], "off");
+    assert_eq!(s.watch.count(), 0);
+    // turned off (or the app closing) in those seconds: it stays closed
+    s.host.set("remoteTunnel", json!(true));
+    Module::start(&t);
+    Module::stop(&t);
+    thread::sleep(Duration::from_millis(700));
+    assert_eq!(t.status()["state"], "off");
+    assert_eq!(s.watch.count(), 0);
+}
+
+/// The answer PowerShell gives for a file signed by Cloudflare (its certificate's subject).
+fn signed_by(subject: &str) -> (RunFn, Arc<Mutex<Vec<(String, Vec<String>, u64)>>>) {
+    let asked = Arc::new(Mutex::new(vec![]));
+    let a = asked.clone();
+    let out = format!("Valid|{subject}\r\n");
+    let run: RunFn = Arc::new(move |cmd: &str, args: &[String], ms: u64| {
+        a.lock().unwrap().push((cmd.to_string(), args.to_vec(), ms));
+        CmdOut { code: 0, out: out.clone(), err: String::new() }
+    });
+    (run, asked)
+}
+
+#[cfg(windows)]
+#[test]
+fn downloads_cloudflared_once() {
+    let s = setup("download");
+    s.orders("stay");
+    let bytes = std::fs::read(fake_exe()).expect("stand-in");
+    let base: Arc<OnceLock<String>> = Arc::new(OnceLock::new());
+    let (b, file) = (base.clone(), bytes.clone());
+    // (GitHub sends the newest release's file from elsewhere)
+    let stand = StandIn::start(move |hit| match hit.url.as_str() {
+        "/latest/download/cloudflared-windows-amd64.exe" => {
+            Reply::status(302, "").header("Location", &format!("{}/files/cloudflared-windows-amd64.exe", b.get().cloned().unwrap_or_default()))
+        }
+        "/files/cloudflared-windows-amd64.exe" => Reply::bytes(file.clone()),
+        _ => Reply::status(404, "Not Found"),
+    });
+    base.set(stand.url.clone()).expect("once");
+    let (run, asked) = signed_by("CN=\"Cloudflare, Inc.\", O=\"Cloudflare, Inc.\", L=San Francisco, S=California, C=US");
+    let t = s.tunnel(TunnelOptions { program: None, releases: format!("{}/latest/download/", stand.url), run: Some(run), ..s.options() });
+    let st = t.start();
+    assert_eq!(st["state"], "on", "{st}");
+    let urls: Vec<String> = stand.hits().iter().map(|h| format!("{} {}", h.method, h.url)).collect();
+    assert_eq!(urls, ["GET /latest/download/cloudflared-windows-amd64.exe", "GET /files/cloudflared-windows-amd64.exe"]);
+    // its signature looked at before it was put in
+    let asked = asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    let (cmd, args, ms) = &asked[0];
+    assert_eq!((cmd.as_str(), *ms), ("powershell.exe", 60000));
+    assert_eq!(args[..3], ["-NoProfile", "-NonInteractive", "-Command"]);
+    let part = s.tools.join("cloudflared-windows-amd64.exe.part");
+    assert_eq!(
+        args[3],
+        format!(
+            "$s = Get-AuthenticodeSignature -LiteralPath '{}'; Write-Output ([string]$s.Status + '|' + $s.SignerCertificate.Subject)",
+            part.display()
+        )
+    );
+    // kept in data\tools, and nothing else left
+    assert_eq!(s.files(), ["cloudflared-quick.yml", "cloudflared.exe", "fake-cloudflared.txt"]);
+    assert_eq!(std::fs::read(s.tools.join(EXE)).unwrap(), bytes);
+    let (base, _) = parts(&st);
+    assert_eq!(s.logged(), [
+        "Tunnel: downloading cloudflared-windows-amd64.exe".to_string(),
+        "Tunnel: cloudflared is in data\\tools".to_string(),
+        "Tunnel: starting cloudflared (its copy in data\\tools)".to_string(),
+        format!("Tunnel: {base}"),
+    ]);
+    assert_eq!(s.events(), [
+        change("starting", "Getting cloudflared from Cloudflare (once, about 40 MB)…"),
+        change("starting", OPENING),
+        change("on", "")
+    ]);
+    // once: the next time it is there
+    t.stop();
+    assert_eq!(t.start()["state"], "on");
+    assert_eq!(stand.count(), 2);
+    t.stop();
+    assert!(s.watch.run(1).gone_within(Duration::from_secs(5)));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_download_refused() {
+    let s = setup("refused");
+    s.orders("stay");
+    let try_with = |releases: String, run: Option<RunFn>| {
+        let t = s.tunnel(TunnelOptions { program: None, releases, run, ..s.options() });
+        let st = t.start();
+        assert_eq!(st["state"], "error");
+        assert_eq!(st["url"], Value::Null);
+        assert!(!s.files().iter().any(|f| f.ends_with(".part") || f == EXE), "left: {:?}", s.files());
+        st["message"].as_str().unwrap_or("").to_string()
+    };
+    // not there
+    let missing = StandIn::start(|_| Reply::status(404, "Not Found"));
+    assert_eq!(try_with(format!("{}/", missing.url), None), "the download failed (HTTP 404)");
+    assert_eq!(s.logged()[..2], ["Tunnel: downloading cloudflared-windows-amd64.exe", "Tunnel: the download failed (HTTP 404)"]);
+    // no answer at all
+    assert_eq!(try_with("http://127.0.0.1:9/".into(), None), "fetch failed");
+    // signed by someone else, or not signed
+    let bytes = std::fs::read(fake_exe()).expect("stand-in");
+    let stand = StandIn::start(move |_| Reply::bytes(bytes.clone()));
+    let other = "the file downloaded is signed by someone other than Cloudflare";
+    for subject in ["CN=Someone Else, O=Someone Else, C=US", "CN=x, XO=Cloudflare, Inc., C=US", ""] {
+        assert_eq!(try_with(format!("{}/", stand.url), Some(signed_by(subject).0)), other, "{subject}");
+    }
+    let unsigned: RunFn = Arc::new(|_: &str, _: &[String], _: u64| CmdOut { code: 0, out: "NotSigned|\r\n".into(), err: String::new() });
+    assert_eq!(try_with(format!("{}/", stand.url), Some(unsigned)), "the file downloaded is not signed as it should be (NotSigned)");
+    let nothing: RunFn = Arc::new(|_: &str, _: &[String], _: u64| CmdOut { code: 1, out: String::new(), err: String::new() });
+    assert_eq!(try_with(format!("{}/", stand.url), Some(nothing)), "the file downloaded is not signed as it should be (no signature)");
+    // the real check (PowerShell) on the stand-in, which is not signed
+    assert_eq!(try_with(format!("{}/", stand.url), None), "the file downloaded is not signed as it should be (NotSigned)");
+    // a subject as Windows writes it without quotes is Cloudflare's too
+    let ok = s.tunnel(TunnelOptions {
+        program: None,
+        releases: format!("{}/", stand.url),
+        run: Some(signed_by("CN=Cloudflare, Inc., O=Cloudflare, Inc., L=San Francisco, S=California, C=US").0),
+        ..s.options()
+    });
+    assert_eq!(ok.start()["state"], "on");
+    ok.stop();
+    assert!(s.watch.run(0).gone_within(Duration::from_secs(5)));
+}

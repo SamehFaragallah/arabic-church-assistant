@@ -1,0 +1,18 @@
+{
+ "screen": {
+  "type": "clear",
+  "at": 1766300000000
+ },
+ "settings": {
+  "font": "naskh",
+  "layout": "full",
+  "background": "dark",
+  "showEnglish": false,
+  "textSize": 1,
+  "lineSpacing": 1,
+  "tashkeel": true,
+  "transition": "rise",
+  "transitionMs": 450,
+  "showReference": true
+ }
+}

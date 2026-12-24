@@ -1,0 +1,42 @@
+{
+ "screen": {
+  "type": "show",
+  "at": 1766300000000,
+  "by": "operator",
+  "ref": {
+   "book": 43,
+   "chapter": 3,
+   "verse": 16
+  },
+  "label": "يوحنا ٣: ١٦",
+  "labelEn": "John 3:16",
+  "verses": [
+   {
+    "n": 16,
+    "text": "لِأَنَّهُ هَكَذَا أَحَبَّ ٱللهُ ٱلْعَالَمَ حَتَّى بَذَلَ ٱبْنَهُ ٱلْوَحِيدَ، لِكَيْ لَا يَهْلِكَ كُلُّ مَنْ يُؤْمِنُ بِهِ، بَلْ تَكُونُ لَهُ ٱلْحَيَاةُ ٱلْأَبَدِيَّةُ."
+   }
+  ],
+  "en": [
+   {
+    "n": 16,
+    "text": "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life."
+   }
+  ],
+  "enVersion": "KJV",
+  "fumsToken": null,
+  "forceEnglish": false,
+  "why": "card"
+ },
+ "settings": {
+  "font": "cairo",
+  "layout": "full",
+  "background": "dark",
+  "showEnglish": false,
+  "textSize": 1,
+  "lineSpacing": 1,
+  "tashkeel": true,
+  "transition": "rise",
+  "transitionMs": 450,
+  "showReference": true
+ }
+}

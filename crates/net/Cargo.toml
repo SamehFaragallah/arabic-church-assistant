@@ -1,0 +1,19 @@
+[package]
+name = "aca-net"
+version = "4.0.0"
+edition = "2024"
+
+[dependencies]
+aca-host = { path = "../host" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+indexmap = "2"
+# HTTPS with rustls on ring (ureq's own "rustls" feature would build aws-lc, which needs a C toolchain)
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+sha2 = "0.10"
+flate2 = "1"
+
+[dev-dependencies]
+tiny_http = "0.12"
+aca-speech-api = { path = "../speech-api" }

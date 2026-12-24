@@ -1,0 +1,22 @@
+[package]
+name = "aca-display"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The native display of Arabic Church Assistant: what is on the screen, drawn as public/display.html drew it"
+
+[dependencies]
+aca-ui = { path = "../ui" }
+iced = { version = "0.14", features = ["advanced", "image-without-codecs", "canvas", "tokio"] }
+iced_graphics = "0.14"
+iced_runtime = "0.14"
+# (which of the two is drawing: the graphics card or the processor)
+iced_renderer = "0.14"
+serde_json = { workspace = true }
+qrcode = { version = "0.14", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+
+[dev-dependencies]
+# examples/processor_time.rs: a frame drawn by the processor, timed
+iced_tiny_skia = "0.14"
+tiny-skia = "0.11"

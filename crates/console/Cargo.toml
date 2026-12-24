@@ -1,0 +1,35 @@
+[package]
+name = "aca-console"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The operator's main window of Arabic Church Assistant, native (a port of public/index.html + public/app.js)"
+
+[dependencies]
+aca-ui = { path = "../ui" }
+aca-client = { path = "../client" }
+aca-text = { path = "../text" }
+aca-quotes = { path = "../quotes" }
+aca-songs = { path = "../songs" }
+iced = { version = "0.14", features = ["advanced", "image-without-codecs", "canvas", "tokio", "svg"] }
+iced_runtime = "0.14"
+serde_json = { workspace = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+regex = "1"
+indexmap = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+# (as aca-display and aca-settings make their codes)
+qrcode = { version = "0.14", default-features = false }
+# uploads with their name in X-File-Name (aca-client's post_bytes sends no headers of its own)
+ureq = { version = "3", default-features = false }
+
+[dev-dependencies]
+tiny_http = "0.12"
+# examples/look.rs: the console as the program puts it together (the real rules, the display's previews), drawn without
+# a window beside the old page
+aca-brain = { path = "../brain" }
+aca-display = { path = "../display" }
+# tests/window.rs: the window as the processor draws it, frame after frame
+iced_renderer = "0.14"
+iced_tiny_skia = "0.14"
+tiny-skia = "0.11"

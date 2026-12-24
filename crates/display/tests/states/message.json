@@ -1,0 +1,20 @@
+{
+ "screen": {
+  "type": "message",
+  "at": 1766300000000,
+  "title": "إعلان",
+  "text": "اجتماع الصلاة يوم الأربعاء الساعة السابعة مساءً\nPrayer meeting on Wednesday at 7 PM"
+ },
+ "settings": {
+  "font": "naskh",
+  "layout": "full",
+  "background": "dark",
+  "showEnglish": false,
+  "textSize": 1,
+  "lineSpacing": 1,
+  "tashkeel": true,
+  "transition": "rise",
+  "transitionMs": 450,
+  "showReference": true
+ }
+}

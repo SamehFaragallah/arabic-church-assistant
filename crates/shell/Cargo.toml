@@ -1,0 +1,54 @@
+[package]
+name = "aca-shell"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The windows of Arabic Church Assistant (electron/main.js + preload.js, native): console, Settings, display"
+
+[dependencies]
+aca-ui = { path = "../ui" }
+aca-client = { path = "../client" }
+aca-console = { path = "../console" }
+aca-settings = { path = "../settings" }
+aca-display = { path = "../display" }
+# a YouTube video on the display: the web display page in a web view inside the display window (SEAM(video))
+aca-video = { path = "../video" }
+# the welcome at the first start, the tutorial and the Soniox steps (SEAM(welcome))
+aca-welcome = { path = "../welcome" }
+iced = { version = "0.14", features = ["advanced", "image-without-codecs", "canvas", "tokio", "svg", "qr_code"] }
+iced_runtime = "0.14"
+# the check whether the graphics card draws right (src/graphics_check.rs): the two renderers iced chooses from
+iced_renderer = "0.14"
+iced_wgpu = "0.14"
+wgpu = "27"
+serde_json = { workspace = true }
+# the window and tray icons, the clipboard's picture (BMP -> PNG), the self-check's pictures
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
+# YouTube's pictures for the console (i.ytimg.com), as media and net reach the internet (rustls on ring)
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# the windows' own handles (placing a window exactly on a screen)
+raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_Devices_Display", "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell", "Win32_UI_Controls_Dialogs", "Win32_System_Power", "Win32_System_Com", "Win32_System_DataExchange",
+  "Win32_System_Memory", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Diagnostics_Debug",
+  # the display: no border line or rounded corners on Windows 11
+  "Win32_Graphics_Dwm",
+  # PrintWindow (a window's own picture, the self-check); the hidden desktop of examples/hidden.rs
+  "Win32_Storage_Xps", "Win32_System_StationsAndDesktops", "Win32_System_JobObjects", "Win32_Security",
+] }
+
+# A Mac (not compiled here: see NOTES.md)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+
+[dev-dependencies]
+iced_runtime = "0.14"
+aca-console = { path = "../console" }
+aca-client = { path = "../client" }

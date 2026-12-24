@@ -1,0 +1,15 @@
+[package]
+name = "aca-detect"
+version = "4.0.0"
+edition = "2024"
+
+# No dependencies: the .onnx reader and the loops are our own (21 Dec 2026: this replaced tract-onnx, ~20 MB of the
+# program, for the voice detector and the singing detector).
+[dependencies]
+
+# The tests and the timing example compare every number with tract's (the library this replaced) and run the speech
+# crate's own pieces on its outputs; none of this is linked into the program.
+[dev-dependencies]
+tract-onnx = { version = "0.23", default-features = false }
+aca-speech = { path = "../speech" }
+serde_json = { workspace = true }

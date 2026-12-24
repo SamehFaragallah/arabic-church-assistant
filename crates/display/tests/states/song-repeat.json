@@ -1,0 +1,32 @@
+{
+ "screen": {
+  "type": "lyrics",
+  "at": 1766300000000,
+  "by": "operator",
+  "song": {
+   "id": "sample-1",
+   "title": "سبحوا الرب",
+   "slide": 0,
+   "total": 4,
+   "tag": "القرار",
+   "lines": [
+    "سَبِّحُوا الرَّبَّ يَا كُلَّ الأُمَمِ",
+    "هَلِّلُويَا هَلِّلُويَا ×2",
+    "لأَنَّ رَحْمَتَهُ إِلَى الأَبَدِ"
+   ],
+   "next": []
+  }
+ },
+ "settings": {
+  "font": "naskh",
+  "layout": "full",
+  "background": "dark",
+  "showEnglish": false,
+  "textSize": 1,
+  "lineSpacing": 1,
+  "tashkeel": true,
+  "transition": "rise",
+  "transitionMs": 450,
+  "showReference": true
+ }
+}

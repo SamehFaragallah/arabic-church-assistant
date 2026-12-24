@@ -1,0 +1,96 @@
+<!doctype html><html><head><meta charset="utf-8"><title>stand-in</title>
+<style>html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 14px sans-serif; overflow: hidden } video { width: 100%; height: 100% } .ytp-error { padding: 20px }</style></head>
+<body><video id="v" playsinline></video>
+<script>
+// The stand-in's own player (tools/sound/standin.py): as YouTube's does, it feeds the video its sound and its picture apart
+// through Media Source Extensions, in chunks as they arrive (not whole pieces), only so far ahead, takes what is long
+// played out again, and begins anew after a jump out of what it has.
+(async () => {
+  const q = new URLSearchParams(location.search), id = q.get('v') || '', v = document.getElementById('v'), $ = x => id.toLowerCase().startsWith(x);
+  const say = m => window.top.postMessage({ standin: m }, '*');
+  const index = await (await fetch('index.json')).json();
+  const base = { title: 'ترنيمة للتجربة | Test hymn', long: Math.round(index.long) };
+  // (refused: at once, or, "late…", only when the video is to begin, as YouTube did on 23 Dec 2026)
+  const sign = $('signin') || $('late');
+  const refuse = () => {
+    const e = document.createElement('div'); e.className = 'ytp-error';
+    e.textContent = $('gone') ? 'This video is unavailable' : 'Sign in to confirm you’re not a bot';
+    if (sign) { const a = document.createElement('a'); a.href = 'https://accounts.google.com/x'; a.textContent = 'Sign in'; e.append(document.createElement('br'), a); }
+    setTimeout(() => { v.remove(); document.body.append(e); say({ error: 150 }); window.top.postMessage({ acaYouTube: { says: e.textContent.split('Sign in')[0].trim() || 'Sign in to confirm you’re not a bot', signIn: sign } }, '*'); }, 300);
+  };
+  if ($('signin') || $('gone')) { say(Object.assign({ ready: true }, base)); refuse(); return; }
+  const state = () => say({ state: v.ended ? 0 : v.paused ? 2 : v.readyState < 3 || v.seeking ? 3 : 1, t: v.currentTime });
+  for (const e of ['play', 'playing', 'pause', 'waiting', 'seeking', 'seeked', 'ended', 'canplay', 'timeupdate']) v.addEventListener(e, state);
+
+  const GOAL = $('slow') ? 20 : 45, KEEP = 30, kind = $('aac') ? 'mp4' : 'webm', speed = $('slow') ? '&speed=60' : '&speed=4000';
+  const types = { webm: { a: 'audio/webm; codecs="opus"', v: 'video/webm; codecs="vp9"' }, mp4: { a: 'audio/mp4; codecs="mp4a.40.2"', v: 'video/mp4; codecs="avc1.42c00b"' } };
+  let started = false;
+  async function feed() {
+    started = true;
+    if ($('worker') || $('plain')) { v.src = 'whole.webm'; return; }
+    if ($('ad')) {
+      v.src = 'ad.webm'; say({ ad: true });
+      await v.play(); await new Promise(r => v.addEventListener('ended', r, { once: true }));
+    }
+    const ms = new MediaSource();
+    v.src = URL.createObjectURL(ms);
+    await new Promise(r => ms.addEventListener('sourceopen', r, { once: true }));
+    ms.duration = index.long;
+    if ($('ad')) v.play();
+    const tracks = ['a', 'v'].map(n => ({ n, i: index[`${n}.${kind}`], sb: ms.addSourceBuffer(types[kind][n]), next: 0, head: false, gen: 0 }));
+    const idle = sb => sb.updating ? new Promise(r => sb.addEventListener('updateend', r, { once: true })) : null;
+    const end = sb => { for (let i = 0; i < sb.buffered.length; i++) if (v.currentTime >= sb.buffered.start(i) - 0.3 && v.currentTime < sb.buffered.end(i) + 0.05) return sb.buffered.end(i); return null; };
+    const put = async (tr, b, gen) => {
+      for (;;) {
+        await idle(tr.sb);
+        if (gen !== tr.gen) return false;
+        try { tr.sb.appendBuffer(b); await idle(tr.sb); return true; } catch (e) { if (e.name !== 'QuotaExceededError') throw e; tr.sb.remove(0, Math.max(0.1, v.currentTime - 5)); }
+      }
+    };
+    v.addEventListener('seeking', () => {
+      for (const tr of tracks) {
+        if (end(tr.sb) !== null) continue;
+        // (out of what is there: it begins anew at the piece this moment is in)
+        tr.gen++; tr.head = false;
+        if (ms.readyState === 'open') tr.sb.abort();
+        tr.next = Math.max(0, tr.i.pieces.findLastIndex(p => p[0] <= v.currentTime + 0.01));
+      }
+    });
+    for (const tr of tracks) (async () => {
+      const file = `${tr.n}.${kind}`;
+      for (;;) {
+        const e = end(tr.sb), gen = tr.gen;
+        if (tr.next >= tr.i.pieces.length) {
+          if (tracks.every(x => x.next >= x.i.pieces.length && !x.sb.updating) && ms.readyState === 'open') ms.endOfStream();
+          await new Promise(r => setTimeout(r, 100)); continue;
+        }
+        if (e !== null && e - v.currentTime > GOAL) { await new Promise(r => setTimeout(r, 100)); continue; }
+        if (tr.sb.buffered.length && v.currentTime - tr.sb.buffered.start(0) > KEEP + 10 && !tr.sb.updating) { tr.sb.remove(0, v.currentTime - KEEP); await idle(tr.sb); }
+        const p = tr.i.pieces[tr.next];
+        if (!tr.head) { if (!await put(tr, await (await fetch(`${file}?from=0&to=${tr.i.head}`)).arrayBuffer(), gen)) continue; tr.head = true; }
+        const r = (await fetch(`${file}?from=${p[1]}&to=${p[2]}${speed}`)).body.getReader();
+        let whole = true;
+        for (;;) {
+          const { done, value } = await r.read();
+          if (done) break;
+          if (gen !== tr.gen || !await put(tr, value, gen)) { whole = false; r.cancel(); break; }
+        }
+        if (whole && gen === tr.gen) tr.next++;
+      }
+    })();
+  }
+  addEventListener('message', async e => {
+    const m = e.data && e.data.standinAsk;
+    if (!m) return;
+    if ('muted' in m) v.muted = m.muted;
+    if ('volume' in m) v.volume = m.volume / 100;
+    if ($('late')) { if (m.go === 'play' && !started) { started = true; refuse(); } return; }
+    if (m.go && !started) feed();
+    if (m.go === 'play') v.play().catch(() => {});
+    if (m.go === 'pause') v.pause();
+    if (m.go === 'seek') { const go = () => { v.currentTime = m.t; }; if (v.readyState) go(); else v.addEventListener('loadedmetadata', go, { once: true }); }
+    state();
+  });
+  say(Object.assign({ ready: true, state: 5 }, base));
+})();
+</script></body></html>

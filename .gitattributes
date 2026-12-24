@@ -1,10 +1,4 @@
-# Windows scripts keep Windows line endings
-*.bat text eol=crlf
-*.ps1 text eol=crlf
-*.onnx binary
-# The Mac build script and its files are run on a Mac: Unix line endings, whatever the PC that checked them out
-*.sh text eol=lf
-macos/*.plist text eol=lf
-macos/*.md text eol=lf
-# Tasbe7na's song database (data/songs.db)
+# every file is kept byte for byte (the test data too)
+* -text
 *.db binary
+*.onnx binary

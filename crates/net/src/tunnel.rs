@@ -1,0 +1,766 @@
+//! The phone remote from any network (tunnel.js; the user, 5 Dec 2026: "use try cloudflare to set up a temporary tunnel
+//! so the user can connect even if they are not on the same network"; the QR code in Settings → Phone remote opens it).
+//!
+//! A Cloudflare quick tunnel (trycloudflare.com: no account, a new address each time it starts) leads to a small server of
+//! its own on this PC, on 127.0.0.1 only, which answers the remote's page and its two calls and nothing else, and only for
+//! the long random code in the link (made afresh each time; the PIN is not taken there: four digits are guessed too easily
+//! from the internet). The app's own server is never reached through it: cloudflared's requests come from 127.0.0.1,
+//! which that server takes for this PC. That small server is the app server's tunnel port (`Server::tunnel_port()`,
+//! answered by `Server::handle_tunnel`, which asks [`Tunnel::is_token`]); its port is given here as [`TunnelOptions::port`].
+//!
+//! cloudflared: the one installed on this PC (Program Files, Homebrew, the PATH), else downloaded once from Cloudflare's
+//! releases on GitHub into data\tools; on Windows its signature must be Cloudflare's, on a Mac too (codesign).
+use crate::updater::{CmdOut, RunFn};
+use crate::{http_agent, js, lock};
+use aca_host::{Host, Module, Request, Response};
+use serde_json::{Value, json};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// Cloudflare's releases on GitHub: cloudflared is downloaded from here (the newest).
+pub const RELEASES: &str = "https://github.com/cloudflare/cloudflared/releases/latest/download/";
+/// cloudflared's file name on this system.
+pub const EXE: &str = if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" };
+
+/// The port of the tunnel's own server on 127.0.0.1 (the server's `tunnel_port()`), asked each time the tunnel opens.
+pub type PortFn = Arc<dyn Fn() -> Option<u16> + Send + Sync>;
+/// Told of each change, `{ state, message }` (the old `onChange`; the server's `tunnel_changed`). It must not call
+/// `start`, `stop` or `renew` (it is called in their turn); `status` is fine.
+pub type ChangeFn = Arc<dyn Fn(&Value) + Send + Sync>;
+
+/// The old code's waits.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TunnelWaits {
+    /// for Cloudflare's address once cloudflared runs (45 s)
+    pub address: Duration,
+    /// before a tunnel that dropped is opened again (3 s)
+    pub restart: Duration,
+    /// after the app starts, before the tunnel is opened when it was on (5 s)
+    pub auto_start: Duration,
+}
+
+impl Default for TunnelWaits {
+    fn default() -> Self {
+        TunnelWaits { address: Duration::from_secs(45), restart: Duration::from_secs(3), auto_start: Duration::from_secs(5) }
+    }
+}
+
+/// What the old `createTunnel(o)` took besides the data folder and the log (those come from the `Host`), and every
+/// outside thing, which tests replace.
+#[derive(Clone)]
+pub struct TunnelOptions {
+    /// The tunnel's own server (`None`, or `None` from it: the tunnel cannot open).
+    pub port: Option<PortFn>,
+    /// `None`: the change is sent to every console as the event `tunnel` (`Host::broadcast`); the app passes the
+    /// server's `tunnel_changed`, which also moves the QR code on the screen to the new address.
+    pub on_change: Option<ChangeFn>,
+    /// Where cloudflared is downloaded from ([`RELEASES`]; the file's name is added).
+    pub releases: String,
+    /// Where it is kept (`None`: `tools` in the data folder).
+    pub tools: Option<PathBuf>,
+    /// One installed on this PC is used (Program Files, Homebrew, the PATH); `false`: only its own copy (tests).
+    pub system: bool,
+    /// The program run as cloudflared (`None`: found as above, or downloaded). Tests: the stand-in.
+    pub program: Option<PathBuf>,
+    /// Runs PowerShell, codesign and tar to check and unpack a download (`None`: [`run_hidden`]).
+    pub run: Option<RunFn>,
+    pub waits: TunnelWaits,
+}
+
+impl Default for TunnelOptions {
+    fn default() -> Self {
+        TunnelOptions {
+            port: None,
+            on_change: None,
+            releases: RELEASES.into(),
+            tools: None,
+            system: true,
+            program: None,
+            run: None,
+            waits: TunnelWaits::default(),
+        }
+    }
+}
+
+// one cloudflared started
+struct Proc {
+    n: u64,
+    child: Mutex<Child>,
+    // its two pipes still open
+    pipes: Mutex<u8>,
+    closed: Condvar,
+}
+
+struct St {
+    state: &'static str,
+    message: String,
+    base: Option<String>,
+    token: Option<String>,
+    proc: Option<Arc<Proc>>,
+    // what the cloudflared starting now wrote (the last 4000 letters)
+    seen: String,
+    // a cloudflared that stopped before giving its address: its number and why (for the start waiting on it)
+    early: Option<(u64, String)>,
+    // the start under way (the old `job`), how many there were, and the last one a stop broke off
+    job: Option<u64>,
+    jobs: u64,
+    aborted: u64,
+    wanted: bool,
+    restarts: u32,
+    // stop() calls: a start that sees this change was stopped meanwhile
+    stops: u64,
+    procs: u64,
+}
+
+// done once the state is unlocked, in order
+enum Fx {
+    Change(Value),
+    Log(String),
+    Kill(Arc<Proc>),
+    Restart,
+}
+
+enum Fail {
+    // stop() was called meanwhile: the state is left as stop() set it
+    Stopped,
+    Msg(String),
+}
+
+fn io_fail(e: std::io::Error) -> Fail {
+    Fail::Msg(e.to_string())
+}
+
+struct Inner {
+    host: Arc<dyn Host>,
+    o: TunnelOptions,
+    tools: PathBuf,
+    // held while the state changes and its effects are done, so that they are told in the order they happened
+    order: Mutex<()>,
+    st: Mutex<St>,
+    changed: Condvar,
+}
+
+/// The phone remote from any network: the old `createTunnel` (start, stop, renew, status, installed, isToken).
+/// `Module`: `GET /api/tunnel` and `POST /api/tunnel` (on this PC only); its `start` opens the tunnel 5 s after the app
+/// starts when `remoteTunnel` is on, its `stop` closes it.
+#[derive(Clone)]
+pub struct Tunnel(Arc<Inner>);
+
+fn set(st: &mut St, fx: &mut Vec<Fx>, state: &'static str, message: &str) {
+    st.state = state;
+    st.message = message.to_string();
+    fx.push(Fx::Change(json!({ "state": state, "message": message })));
+}
+
+fn close_in(st: &mut St, fx: &mut Vec<Fx>) {
+    if let Some(p) = st.proc.take() {
+        fx.push(Fx::Kill(p));
+    }
+    st.base = None;
+    st.token = None;
+}
+
+fn status_of(st: &St) -> Value {
+    let url = match (&st.base, &st.token) {
+        (Some(b), Some(t)) if st.state == "on" => Value::String(format!("{b}/remote#t={t}")),
+        _ => Value::Null,
+    };
+    json!({ "state": st.state, "message": st.message, "url": url })
+}
+
+fn is_current(st: &St, p: &Proc) -> bool {
+    st.proc.as_ref().is_some_and(|q| q.n == p.n)
+}
+
+/// `https://<name>.trycloudflare.com`, the first in what cloudflared wrote (`/https:\/\/[a-z0-9-]+\.trycloudflare\.com/`).
+/// Not api.trycloudflare.com: cloudflared names that one when it could not ask for a tunnel (no internet: `failed to
+/// request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": ...`), and the old code took it for the address.
+fn address_in(s: &str) -> Option<String> {
+    const HOST: &str = ".trycloudflare.com";
+    for (i, _) in s.match_indices("https://") {
+        let rest = &s[i + 8..];
+        let n = rest.bytes().take_while(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-').count();
+        if n > 0 && rest[n..].starts_with(HOST) && &rest[..n] != "api" {
+            return Some(s[i..i + 8 + n + HOST.len()].to_string());
+        }
+    }
+    None
+}
+
+// `/\bO="?Cloudflare, Inc\.?"?/` on the signer's name
+fn cloudflare_subject(s: &str) -> bool {
+    s.match_indices("O=").any(|(i, _)| {
+        let edge = s[..i].chars().last().is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'));
+        let rest = &s[i + 2..];
+        edge && rest.strip_prefix('"').unwrap_or(rest).starts_with("Cloudflare, Inc")
+    })
+}
+
+// `crypto.randomBytes(24).toString('base64url')`: 32 letters of A-Z a-z 0-9 - _ (ring's random numbers, through rustls)
+#[allow(deprecated)] // (ring's provider has no post-quantum key exchange; only its random numbers are used here)
+fn random_code() -> Result<String, Fail> {
+    let mut b = [0u8; 24];
+    rustls::crypto::ring::default_provider()
+        .secure_random
+        .fill(&mut b)
+        .map_err(|_| Fail::Msg("no random numbers on this computer".into()))?;
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut s = String::with_capacity(32);
+    for c in b.chunks(3) {
+        let n = (c[0] as u32) << 16 | (c.get(1).copied().unwrap_or(0) as u32) << 8 | c.get(2).copied().unwrap_or(0) as u32;
+        for i in 0..=c.len() {
+            s.push(A[(n >> (18 - 6 * i)) as usize & 63] as char);
+        }
+    }
+    Ok(s)
+}
+
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+fn is_local(req: &Request) -> bool {
+    !req.outside && matches!(req.remote.as_str(), "::1" | "127.0.0.1" | "::ffff:127.0.0.1")
+}
+
+// `windowsHide: true`: no console window opens for it
+fn hide(c: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    #[cfg(not(windows))]
+    let _ = c;
+}
+
+fn set_exec(p: &Path) -> Result<(), Fail> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(p, fs::Permissions::from_mode(0o755)).map_err(io_fail)?;
+    }
+    #[cfg(not(unix))]
+    let _ = p;
+    Ok(())
+}
+
+/// A program's answer, with no window, given up (and the program stopped) after `ms`: the old `run` (execFile with
+/// `windowsHide` and a timeout). Code 1 when it could not run or was stopped.
+pub fn run_hidden(cmd: &str, args: &[String], ms: u64) -> CmdOut {
+    let mut c = Command::new(cmd);
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    hide(&mut c);
+    let mut child = match c.spawn() {
+        Ok(ch) => ch,
+        Err(e) => return CmdOut { code: 1, out: String::new(), err: e.to_string() },
+    };
+    fn pipe(r: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
+        thread::spawn(move || {
+            let mut b = Vec::new();
+            if let Some(mut r) = r {
+                let _ = r.read_to_end(&mut b);
+            }
+            String::from_utf8_lossy(&b).into_owned()
+        })
+    }
+    let (out, err) = (pipe(child.stdout.take()), pipe(child.stderr.take()));
+    let t0 = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break Some(s),
+            Ok(None) if t0.elapsed() < Duration::from_millis(ms) => thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let code = match status {
+        Some(s) => s.code().unwrap_or(1),
+        None => 1,
+    };
+    CmdOut { code, out: out.join().unwrap_or_default(), err: err.join().unwrap_or_default() }
+}
+
+impl Tunnel {
+    pub fn new(host: Arc<dyn Host>, o: TunnelOptions) -> Tunnel {
+        let tools = o.tools.clone().unwrap_or_else(|| host.data().join("tools"));
+        let st = St {
+            state: "off",
+            message: String::new(),
+            base: None,
+            token: None,
+            proc: None,
+            seen: String::new(),
+            early: None,
+            job: None,
+            jobs: 0,
+            aborted: 0,
+            wanted: false,
+            restarts: 0,
+            stops: 0,
+            procs: 0,
+        };
+        Tunnel(Arc::new(Inner { host, o, tools, order: Mutex::new(()), st: Mutex::new(st), changed: Condvar::new() }))
+    }
+
+    /// `{ state, message, url }`: `state` is off, starting, on or error; `url` is the remote's address with its code
+    /// (`https://….trycloudflare.com/remote#t=…`) while it is on, else null.
+    pub fn status(&self) -> Value {
+        status_of(&lock(&self.0.st))
+    }
+
+    /// `isToken(code)`: the code in the link (the tunnel's server asks it for each call of the remote).
+    pub fn is_token(&self, t: &str) -> bool {
+        let st = lock(&self.0.st);
+        let Some(tok) = &st.token else { return false };
+        t.len() == tok.len() && t.bytes().zip(tok.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
+    }
+
+    /// cloudflared on this PC: its own copy in data\tools, else one installed (Program Files, Homebrew, the PATH).
+    pub fn installed(&self) -> Option<PathBuf> {
+        if let Some(p) = &self.0.o.program {
+            return Some(p.clone());
+        }
+        let mut c = vec![self.0.tools.join(EXE)];
+        if !self.0.o.system {
+            return c.pop().filter(|f| f.is_file()); // (tests: only its own copy)
+        }
+        if cfg!(windows) {
+            let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+            let pfs = [env("ProgramFiles(x86)"), env("ProgramFiles"), Some("C:\\Program Files (x86)".into()), Some("C:\\Program Files".into())];
+            c.extend(pfs.into_iter().flatten().map(|pf| pf.join("cloudflared").join(EXE)));
+        } else {
+            c.extend(["/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared", "/usr/bin/cloudflared"].map(PathBuf::from));
+        }
+        if let Some(path) = std::env::var_os("PATH") {
+            c.extend(std::env::split_paths(&path).filter(|d| d.has_root()).map(|d| d.join(EXE)));
+        }
+        c.into_iter().find(|f| f.is_file())
+    }
+
+    /// Opens the tunnel (or waits for the start under way) and answers `status()`: on with its address, or the error.
+    /// Blocks until then (45 s at most once cloudflared runs; a first download of it takes longer).
+    pub fn start(&self) -> Value {
+        let mut st = lock(&self.0.st);
+        st.wanted = true;
+        while let Some(id) = st.job {
+            while st.job == Some(id) {
+                st = self.0.changed.wait(st).unwrap_or_else(|e| e.into_inner());
+            }
+            // stopped while it was starting, and asked for again since (as "New link" does then): a start of its own.
+            // (The old code waited for that start for ever.)
+            if !(st.aborted == id && st.wanted) {
+                return status_of(&st);
+            }
+        }
+        if st.state == "on" && st.proc.is_some() {
+            return status_of(&st);
+        }
+        st.jobs += 1;
+        let (id, stops) = (st.jobs, st.stops);
+        st.job = Some(id);
+        drop(st);
+        let r = self.begin(stops);
+        self.section(|st, fx| {
+            match r {
+                // (stopped meanwhile: left as stop() set it)
+                Err(_) if st.stops != stops => st.aborted = id,
+                Err(Fail::Stopped) => st.aborted = id,
+                Err(Fail::Msg(m)) => {
+                    close_in(st, fx);
+                    fx.push(Fx::Log(format!("Tunnel: {m}")));
+                    set(st, fx, "error", &m);
+                }
+                Ok(()) => {}
+            }
+            st.job = None;
+            status_of(st)
+        })
+    }
+
+    /// Closes the tunnel: cloudflared stopped, the link's code forgotten. Answers `status()`.
+    pub fn stop(&self) -> Value {
+        self.section(|st, fx| {
+            st.wanted = false;
+            st.stops += 1;
+            close_in(st, fx);
+            set(st, fx, "off", "");
+            status_of(st)
+        })
+    }
+
+    /// A new address (and code): the old link stops working.
+    pub fn renew(&self) -> Value {
+        self.stop();
+        self.start()
+    }
+
+    fn log(&self, text: &str) {
+        self.0.host.log_line("app", text);
+    }
+
+    fn run(&self, cmd: &str, args: &[&str]) -> CmdOut {
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        match &self.0.o.run {
+            Some(run) => run(cmd, &args, 60000),
+            None => run_hidden(cmd, &args, 60000),
+        }
+    }
+
+    // changes the state, then tells what changed (in that order, the state unlocked)
+    fn section<R>(&self, f: impl FnOnce(&mut St, &mut Vec<Fx>) -> R) -> R {
+        let _order = lock(&self.0.order);
+        let mut fx = Vec::new();
+        let r = {
+            let mut st = lock(&self.0.st);
+            let r = f(&mut st, &mut fx);
+            self.0.changed.notify_all();
+            r
+        };
+        for e in fx {
+            match e {
+                Fx::Change(v) => match &self.0.o.on_change {
+                    Some(tell) => tell(&v),
+                    None => self.0.host.broadcast("tunnel", &v),
+                },
+                Fx::Log(t) => self.log(&t),
+                Fx::Kill(p) => {
+                    let _ = lock(&p.child).kill();
+                }
+                Fx::Restart => {
+                    let (t, wait) = (self.clone(), self.0.o.waits.restart);
+                    thread::spawn(move || {
+                        thread::sleep(wait);
+                        let wanted = lock(&t.0.st).wanted;
+                        if wanted {
+                            t.start();
+                        }
+                    });
+                }
+            }
+        }
+        r
+    }
+
+    // the file's signature is Cloudflare's
+    fn signed(&self, file: &Path) -> Result<(), Fail> {
+        let f = file.to_string_lossy().into_owned();
+        if cfg!(windows) {
+            let q = f.replace('\'', "''");
+            let script = format!(
+                "$s = Get-AuthenticodeSignature -LiteralPath '{q}'; Write-Output ([string]$s.Status + '|' + $s.SignerCertificate.Subject)"
+            );
+            let r = self.run("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", &script]);
+            let out = js::trim(&r.out);
+            let mut parts = out.split('|');
+            let (st, subject) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+            if st != "Valid" {
+                let st = if st.is_empty() { "no signature" } else { st };
+                return Err(Fail::Msg(format!("the file downloaded is not signed as it should be ({})", js::trim(st))));
+            }
+            if !cloudflare_subject(subject) {
+                return Err(Fail::Msg("the file downloaded is signed by someone other than Cloudflare".into()));
+            }
+            return Ok(());
+        }
+        if cfg!(target_os = "macos") {
+            let v = self.run("codesign", &["--verify", "--strict", &f]);
+            let d = self.run("codesign", &["-dv", "--verbose=2", &f]);
+            if v.code != 0 || !format!("{}{}", d.err, d.out).contains("Authority=Developer ID Application: Cloudflare") {
+                return Err(Fail::Msg("its signature is not Cloudflare's".into()));
+            }
+        }
+        Ok(())
+    }
+
+    fn download(&self, stops: u64) -> Result<PathBuf, Fail> {
+        let tools = &self.0.tools;
+        fs::create_dir_all(tools).map_err(io_fail)?;
+        let arch = if std::env::consts::ARCH == "aarch64" { "arm64" } else { "amd64" };
+        let name = if cfg!(windows) {
+            "cloudflared-windows-amd64.exe".to_string()
+        } else if cfg!(target_os = "macos") {
+            format!("cloudflared-darwin-{arch}.tgz")
+        } else {
+            format!("cloudflared-linux-{arch}")
+        };
+        let part = tools.join(format!("{name}.part"));
+        self.section(|st, fx| {
+            if st.stops != stops {
+                return Err(Fail::Stopped);
+            }
+            set(st, fx, "starting", "Getting cloudflared from Cloudflare (once, about 40 MB)…");
+            fx.push(Fx::Log(format!("Tunnel: downloading {name}")));
+            Ok(())
+        })?;
+        // (the old fetch had no time limit: half an hour keeps a download that hangs from holding the start for ever)
+        let res = http_agent(Some(Duration::from_secs(30 * 60)))
+            .get(&format!("{}{name}", self.0.o.releases))
+            .call()
+            .map_err(|_| Fail::Msg("fetch failed".into()))?;
+        let status = res.status().as_u16();
+        if !(200..300).contains(&status) {
+            return Err(Fail::Msg(format!("the download failed (HTTP {status})")));
+        }
+        let r = self.put_in(res.into_body().into_reader(), &part, &name);
+        let _ = fs::remove_file(&part);
+        r
+    }
+
+    fn put_in(&self, mut body: impl Read, part: &Path, name: &str) -> Result<PathBuf, Fail> {
+        let tools = &self.0.tools;
+        {
+            let mut f = fs::File::create(part).map_err(io_fail)?;
+            std::io::copy(&mut body, &mut f).map_err(io_fail)?;
+            f.flush().map_err(io_fail)?;
+        }
+        let out = tools.join(EXE);
+        if name.ends_with(".tgz") {
+            let (p, t) = (part.to_string_lossy().into_owned(), tools.to_string_lossy().into_owned());
+            if self.run("tar", &["-xzf", &p, "-C", &t, "cloudflared"]).code != 0 {
+                return Err(Fail::Msg("it could not be unpacked".into()));
+            }
+            set_exec(&out)?;
+            if let Err(e) = self.signed(&out) {
+                let _ = fs::remove_file(&out);
+                return Err(e);
+            }
+        } else {
+            if !cfg!(windows) {
+                set_exec(part)?;
+            }
+            self.signed(part)?;
+            fs::rename(part, &out).map_err(io_fail)?;
+        }
+        self.log("Tunnel: cloudflared is in data\\tools");
+        Ok(out)
+    }
+
+    fn begin(&self, stops: u64) -> Result<(), Fail> {
+        let bin = match self.installed() {
+            Some(b) => b,
+            None => self.download(stops)?,
+        };
+        let port = self.0.o.port.as_ref().and_then(|p| p()).ok_or_else(|| Fail::Msg("the tunnel's own port is not open".into()))?;
+        let token = random_code()?;
+        let empty = self.0.tools.join("cloudflared-quick.yml"); // (not the config of a tunnel set up on this PC for something else)
+        fs::create_dir_all(&self.0.tools).map_err(io_fail)?;
+        fs::write(&empty, "").map_err(io_fail)?;
+        let own = bin == self.0.tools.join(EXE);
+        self.section(|st, fx| {
+            if st.stops != stops {
+                return Err(Fail::Stopped);
+            }
+            st.token = Some(token);
+            set(st, fx, "starting", "Opening a temporary address on trycloudflare.com…");
+            // (no folder names in the log: they hold the Windows user's name)
+            let which = if own { "its copy in data\\tools" } else { "the one installed on this PC" };
+            fx.push(Fx::Log(format!("Tunnel: starting cloudflared ({which})")));
+            Ok(())
+        })?;
+        let mut cmd = Command::new(&bin);
+        cmd.args(["tunnel", "--no-autoupdate", "--config"])
+            .arg(&empty)
+            .arg("--url")
+            .arg(format!("http://127.0.0.1:{port}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        hide(&mut cmd);
+        // (its folder is not said: it holds the Windows user's name)
+        let mut child = cmd.spawn().map_err(|e| Fail::Msg(format!("cloudflared could not be started ({e})")))?;
+        let (out, err) = (child.stdout.take(), child.stderr.take());
+        let mut spare = None;
+        let proc = self.section(|st, _| {
+            if st.stops != stops {
+                spare = Some(child);
+                return None;
+            }
+            st.procs += 1;
+            let p = Arc::new(Proc { n: st.procs, child: Mutex::new(child), pipes: Mutex::new(2), closed: Condvar::new() });
+            st.proc = Some(p.clone());
+            st.base = None;
+            st.seen.clear();
+            st.early = None;
+            Some(p)
+        });
+        let Some(proc) = proc else {
+            if let Some(mut c) = spare {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            return Err(Fail::Stopped);
+        };
+        let (t1, p1, t2, p2, t3, p3) = (self.clone(), proc.clone(), self.clone(), proc.clone(), self.clone(), proc.clone());
+        thread::spawn(move || t1.read_pipe(&p1, out));
+        thread::spawn(move || t2.read_pipe(&p2, err));
+        thread::spawn(move || t3.watch(&p3));
+        // its address, or why there is none
+        let wait = self.0.o.waits.address;
+        let deadline = Instant::now() + wait;
+        let mut st: MutexGuard<'_, St> = lock(&self.0.st);
+        loop {
+            if !is_current(&st, &proc) {
+                return match st.early.take() {
+                    Some((n, m)) if n == proc.n => Err(Fail::Msg(m)),
+                    _ => Err(Fail::Stopped),
+                };
+            }
+            if st.base.is_some() {
+                return Ok(());
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                let secs = wait.as_millis() as f64 / 1000.0;
+                return Err(Fail::Msg(format!("Cloudflare did not give an address in {secs} s (is there internet?)")));
+            }
+            st = match self.0.changed.wait_timeout(st, deadline - now) {
+                Ok((g, _)) => g,
+                Err(e) => e.into_inner().0,
+            };
+        }
+    }
+
+    // what cloudflared writes (stdout and stderr): its address, once
+    fn read_pipe(&self, p: &Proc, pipe: Option<impl Read>) {
+        if let Some(mut r) = pipe {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = r.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                let d = String::from_utf8_lossy(&buf[..n]);
+                self.section(|st, fx| {
+                    if !is_current(st, p) || st.base.is_some() {
+                        return;
+                    }
+                    st.seen.push_str(&d);
+                    st.seen = js::tail16(&st.seen, 4000).to_string();
+                    if let Some(base) = address_in(&st.seen) {
+                        st.base = Some(base.clone());
+                        st.restarts = 0;
+                        set(st, fx, "on", "");
+                        fx.push(Fx::Log(format!("Tunnel: {base}")));
+                    }
+                });
+            }
+        }
+        let mut open = lock(&p.pipes);
+        *open = open.saturating_sub(1);
+        p.closed.notify_all();
+    }
+
+    // its end: before its address, the start waiting on it says why; after, the tunnel dropped and opens again
+    fn watch(&self, p: &Proc) {
+        let status = loop {
+            // (the lock let go before the wait: stop() takes it to end the program)
+            let r = lock(&p.child).try_wait();
+            match r {
+                Ok(Some(s)) => break Some(s),
+                Ok(None) => thread::sleep(Duration::from_millis(100)),
+                Err(_) => break None,
+            }
+        };
+        // (what it wrote last is read before its end is looked at)
+        {
+            let open = lock(&p.pipes);
+            let _ = p.closed.wait_timeout_while(open, Duration::from_secs(2), |n| *n > 0);
+        }
+        #[cfg(windows)]
+        let code = status.and_then(|s| s.code()).map(|c| (c as u32).to_string());
+        #[cfg(not(windows))]
+        let code = status.and_then(|s| s.code()).map(|c| c.to_string());
+        let code = code.unwrap_or_else(|| "null".into());
+        self.section(|st, fx| {
+            if !is_current(st, p) {
+                return; // (stopped here)
+            }
+            st.proc = None;
+            if st.base.is_none() {
+                let line = st.seen.split('\n').filter(|l| l.to_ascii_lowercase().contains("err")).last().unwrap_or("");
+                st.early = Some((p.n, js::trim(&format!("cloudflared stopped ({code}): {line}")).to_string()));
+                return;
+            }
+            fx.push(Fx::Log(format!("Tunnel: cloudflared stopped ({code})")));
+            close_in(st, fx);
+            let again = st.wanted && {
+                st.restarts += 1;
+                st.restarts <= 3
+            };
+            if again {
+                set(st, fx, "starting", "The tunnel dropped: opening a new address…");
+                fx.push(Fx::Restart);
+            } else {
+                set(st, fx, "error", "The tunnel stopped. Turn it on again.");
+            }
+        });
+    }
+}
+
+impl Module for Tunnel {
+    fn name(&self) -> &'static str {
+        "tunnel"
+    }
+
+    /// `GET /api/tunnel`: `status()`; `POST /api/tunnel` `{ action: start | stop | renew }`: start and stop also turn
+    /// `remoteTunnel` on or off (it opens with the app then); answers `status()`. On this PC only.
+    fn handle(&self, req: &Request) -> Option<Response> {
+        if req.path != "/api/tunnel" {
+            return None;
+        }
+        match req.method.as_str() {
+            "GET" => Some(if is_local(req) { Response::ok(&self.status()) } else { Response::error(403, "Only on this PC.") }),
+            "POST" => {
+                if !is_local(req) {
+                    return Some(Response::error(403, "Only on this PC."));
+                }
+                let a = js::string_of(req.json().get("action").unwrap_or(&Value::Null));
+                if a == "start" || a == "stop" {
+                    self.0.host.change_settings(json!({ "remoteTunnel": a == "start" }));
+                }
+                let st = match a.as_str() {
+                    "start" => Tunnel::start(self),
+                    "stop" => Tunnel::stop(self),
+                    "renew" => self.renew(),
+                    _ => self.status(),
+                };
+                Some(Response::ok(&st))
+            }
+            _ => None,
+        }
+    }
+
+    /// The phone remote from any network, when it was on: opened 5 s after the app starts.
+    fn start(&self) {
+        if !truthy(&self.0.host.setting("remoteTunnel")) {
+            return;
+        }
+        let (t, stops) = (self.clone(), lock(&self.0.st).stops);
+        thread::spawn(move || {
+            thread::sleep(t.0.o.waits.auto_start);
+            // (turned off, or the app closing, in those seconds: it stays closed)
+            let stopped = lock(&t.0.st).stops != stops;
+            if !stopped && truthy(&t.0.host.setting("remoteTunnel")) {
+                Tunnel::start(&t);
+            }
+        });
+    }
+
+    fn stop(&self) {
+        Tunnel::stop(self);
+    }
+}

@@ -1,0 +1,46 @@
+[package]
+name = "aca-app"
+version = "4.0.0"
+edition = "2024"
+
+[lib]
+name = "aca_app"
+path = "src/lib.rs"
+
+# The program. Cargo cannot name a program with spaces (rustc refuses the crate name): packaging copies
+# `arabic-church-assistant.exe` to `Arabic Church Assistant.exe`.
+[[bin]]
+name = "arabic-church-assistant"
+path = "src/main.rs"
+
+[dependencies]
+aca-host = { path = "../host" }
+# the display's picture for a TV (src/tv.rs)
+jpeg-encoder = { version = "0.6", features = ["simd"] }
+aca-speech-api = { path = "../speech-api" }
+aca-speech = { path = "../speech" }
+aca-server = { path = "../server" }
+aca-media = { path = "../media" }
+aca-songs = { path = "../songs" }
+aca-net = { path = "../net" }
+# the Sounds tab's sounds: kept and played on this computer
+aca-sounds = { path = "../sounds" }
+# the windows (console, Settings, the display), the console's automatic part and its client of this program's server
+aca-shell = { path = "../shell" }
+aca-brain = { path = "../brain" }
+aca-client = { path = "../client" }
+serde_json = { workspace = true }
+# tools/package.ps1 packs the Bibles with src/bin/aca-pack.rs (the server reads them with the same library)
+flate2 = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Ctrl+C and the console closing; the PC kept awake while listening (Electron's powerSaveBlocker); the terminal joined
+# (a Windows program); Windows ending the session (a window that is never shown); the box when the app cannot start
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Power",
+  "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+sha2 = "0.10"

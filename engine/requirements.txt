@@ -1,8 +1,0 @@
-# Speech engine (installed by Setup.bat into engine\python; the Mac app carries the same in its own Python). Sameh's AI
-# Speech Model needs no more than these: CrispASR runs it (engine\crispasr, which comes with the model's download).
-numpy
-onnxruntime
-soundcard
-sounddevice
-av
-websockets>=15

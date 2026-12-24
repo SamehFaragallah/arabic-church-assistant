@@ -1,0 +1,22 @@
+[package]
+name = "aca-ui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "What every native screen of Arabic Church Assistant shares: the Para text widget, fonts, theme, i18n"
+
+[dependencies]
+iced = { version = "0.14", features = ["advanced", "image-without-codecs", "canvas", "tokio"] }
+iced_graphics = "0.14"
+ttf-parser = "0.25"
+regex = "1"
+unicode-linebreak = "0.1"
+serde_json = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+# tests/processor.rs: the windows as the processor draws them
+iced_renderer = "0.14"
+iced_runtime = "0.14"
+iced_tiny_skia = "0.14"
+tiny-skia = "0.11"

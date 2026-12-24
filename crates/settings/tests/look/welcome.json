@@ -1,0 +1,1432 @@
+[
+ {
+  "name": "w-01-language",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-02-waiting",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-02-what",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-03-search",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-04-images",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-05-remote",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-06-help",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-07-soniox-1",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-08-soniox-2",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-09-soniox-3",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-10-soniox-4",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-11-soniox-5",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-12-soniox-6",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-14-again-what",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   100,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-15-alone-1",
+  "page": "/settings.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #setSearch",
+   "ACAWelcome.show({guide:'soniox',lang:'en',write(){}})",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-w-16-alone-6",
+  "page": "/settings.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #setSearch",
+   "ACAWelcome.show({guide:'soniox',lang:'en',write(){}})",
+   "click [data-next]",
+   "click [data-next]",
+   "click [data-next]",
+   "click [data-next]",
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-02-waiting",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-02-what",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-03-search",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-04-images",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-05-remote",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-06-help",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-07-soniox-1",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-08-soniox-2",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-09-soniox-3",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-10-soniox-4",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-11-soniox-5",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-12-soniox-6",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "{const o=window.setTimeout; window.setTimeout=(f,t,...a)=>o(f,Math.min(t||0,4),...a);}",
+   "ACAWelcome.show({save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click .wc-go",
+   120,
+   "click [data-guide]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-14-again-what",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   100,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-15-alone-1",
+  "page": "/settings.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #setSearch",
+   "ACAWelcome.show({guide:'soniox',lang:'ar',write(){}})",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-w-16-alone-6",
+  "page": "/settings.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #setSearch",
+   "ACAWelcome.show({guide:'soniox',lang:'ar',write(){}})",
+   "click [data-next]",
+   "click [data-next]",
+   "click [data-next]",
+   "click [data-next]",
+   "click [data-next]",
+   150,
+   "away"
+  ],
+  "new": []
+ },
+ {
+  "name": "w-13-again-language",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-x-01-hover-x",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   100,
+   "hover .wc-x"
+  ],
+  "new": [],
+  "point": [
+   1111.3333740234375,
+   128.8333396911621
+  ]
+ },
+ {
+  "name": "en-x-02-hover-soniox",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "hover [data-guide]"
+  ],
+  "new": [],
+  "point": [
+   644.3125305175781,
+   573.6354370117188
+  ]
+ },
+ {
+  "name": "en-x-03-hover-tour",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "hover [data-tour]"
+  ],
+  "new": [],
+  "point": [
+   1021.7604370117188,
+   154.97396850585938
+  ]
+ },
+ {
+  "name": "en-x-04-hover-site",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "hover [data-site]"
+  ],
+  "new": [],
+  "point": [
+   888.5260620117188,
+   657.78125
+  ]
+ },
+ {
+  "name": "en-x-05-tab-step",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "away",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-x-06-tab-link",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "away",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-x-07-tab-next",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "away",
+   "press Tab",
+   "press Shift+Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "en-x-08-tab-soniox",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=en]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "away",
+   "press Shift+Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-x-01-hover-x",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   100,
+   "hover .wc-x"
+  ],
+  "new": [],
+  "point": [
+   424.66668701171875,
+   140.0833396911621
+  ]
+ },
+ {
+  "name": "ar-x-02-hover-soniox",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "hover [data-guide]"
+  ],
+  "new": [],
+  "point": [
+   894.2552490234375,
+   562.4375
+  ]
+ },
+ {
+  "name": "ar-x-03-hover-tour",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "hover [data-tour]"
+  ],
+  "new": [],
+  "point": [
+   492.58856201171875,
+   154.97396850585938
+  ]
+ },
+ {
+  "name": "ar-x-04-hover-site",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "hover [data-site]"
+  ],
+  "new": [],
+  "point": [
+   642.1094055175781,
+   657.78125
+  ]
+ },
+ {
+  "name": "ar-x-05-tab-step",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "away",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-x-06-tab-link",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "away",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab",
+   "press Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-x-07-tab-next",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click [data-guide]",
+   80,
+   "away",
+   "press Tab",
+   "press Shift+Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "ar-x-08-tab-soniox",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "click [data-l=ar]",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "click .wc-go",
+   80,
+   "away",
+   "press Shift+Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "x-09-hover-ar",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "hover [data-l=ar]"
+  ],
+  "new": [],
+  "point": [
+   945.1666870117188,
+   437.2395935058594
+  ]
+ },
+ {
+  "name": "x-10-tab-ar",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "press Tab"
+  ],
+  "new": []
+ },
+ {
+  "name": "x-11-shadow",
+  "page": "/index.html",
+  "w": 1536,
+  "h": 821,
+  "scene": {
+   "settings": {
+    "uiLang": "en",
+    "welcomeSeen": true
+   }
+  },
+  "old": [
+   "click #gsInput",
+   "ACAWelcome.show({replay: true, save: async () => {}, speech: () => ({state:'idle',ready:true,which:'nano',nano:{fits:true,auto:true,slow:0},provider:'auto',mac:false}), write(){}})",
+   "(()=>{for(const e of document.body.children) if(!e.classList.contains('welcome')) e.style.visibility='hidden'; document.body.style.background='#fff'})()",
+   "away"
+  ],
+  "new": []
+ }
+]

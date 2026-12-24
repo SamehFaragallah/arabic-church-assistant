@@ -1,0 +1,24 @@
+[package]
+name = "aca-sounds"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The Sounds tab: sounds kept on this computer, played at a press (mixed, faded, trimmed, repeated), and a part of a YouTube video's sound"
+
+[dependencies]
+aca-host = { path = "../host" }
+# Opus (libopus in Rust) and the resampler; the program's own versions of the rest, nothing new in it
+aca-speech = { path = "../speech" }
+serde_json = { workspace = true }
+symphonia = { version = "0.5", default-features = false, features = ["wav", "aiff", "pcm", "mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "mkv"] }
+ogg = "0.9"
+cpal = "0.15"
+
+[target.'cfg(windows)'.dependencies]
+# the speakers' thread before the others (cpal asks for it with the wrong handle), COM kept for its list of devices, and
+# what Windows itself can read (src/windows.rs)
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+
+[dev-dependencies]
+# the tests' own running app
+aca-speech-api = { path = "../speech-api" }

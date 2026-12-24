@@ -1,0 +1,155 @@
+[workspace]
+resolver = "3"
+members = ["proto", "crates/*"]
+exclude = ["vendor"]
+
+# iced's own code with a small change in each: vendor/README.md
+[patch.crates-io]
+cryoglyph = { path = "vendor/cryoglyph" }
+iced_graphics = { path = "vendor/iced_graphics" }
+iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
+iced_wgpu = { path = "vendor/iced_wgpu" }
+iced_widget = { path = "vendor/iced_widget" }
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# The program people get: small and fast.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# While building it: optimized, but quick to link.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+
+[profile.dev]
+opt-level = 1
+
+# The program people get (tools/package.ps1 builds it into target/rel/ship): the release build, smaller. Speed is kept
+# where it matters (the speech model and its graphics path, the voice and singing detectors (aca-detect, a workspace
+# member: 3 like every member not listed below), sound resampling, the verse
+# and song rules and the automatic part, regular expressions, JSON); the rest (the windows, the web server, files,
+# pictures, the network, iced's wgpu 27) is built for size. aca-app stays at 3: its level sets the whole-program (LTO)
+# optimisation; the parts built for size keep their size setting inside it. `"*"` covers dependencies only, so the
+# workspace's own crates built for size are listed by name.
+[profile.ship]
+inherits = "release"
+
+[profile.ship.package."*"]
+opt-level = "s"
+
+[profile.ship.package."samehasr"]
+opt-level = 3
+
+[profile.ship.package."half"]
+opt-level = 3
+
+[profile.ship.package."bytemuck"]
+opt-level = 3
+
+[profile.ship.package."wgpu:31.0.1"]
+opt-level = 3
+
+[profile.ship.package."wgpu-core:31.0.1"]
+opt-level = 3
+
+[profile.ship.package."wgpu-hal:31.0.1"]
+opt-level = 3
+
+[profile.ship.package."wgpu-types:31.0.1"]
+opt-level = 3
+
+[profile.ship.package."num-complex"]
+opt-level = 3
+
+[profile.ship.package."rustfft"]
+opt-level = 3
+
+[profile.ship.package."realfft"]
+opt-level = 3
+
+[profile.ship.package."rubato"]
+opt-level = 3
+
+[profile.ship.package."transpose"]
+opt-level = 3
+
+[profile.ship.package."primal-check"]
+opt-level = 3
+
+[profile.ship.package."strength_reduce"]
+opt-level = 3
+
+[profile.ship.package."regex"]
+opt-level = 3
+
+[profile.ship.package."regex-automata"]
+opt-level = 3
+
+[profile.ship.package."aho-corasick"]
+opt-level = 3
+
+[profile.ship.package."memchr"]
+opt-level = 3
+
+[profile.ship.package."unicode-normalization"]
+opt-level = 3
+
+[profile.ship.package."tinyvec"]
+opt-level = 3
+
+[profile.ship.package."indexmap"]
+opt-level = 3
+
+[profile.ship.package."hashbrown"]
+opt-level = 3
+
+[profile.ship.package."serde_json"]
+opt-level = 3
+
+[profile.ship.package."itoa"]
+opt-level = 3
+
+[profile.ship.package.aca-host]
+opt-level = "s"
+
+[profile.ship.package.aca-speech-api]
+opt-level = "s"
+
+[profile.ship.package.aca-server]
+opt-level = "s"
+
+[profile.ship.package.aca-media]
+opt-level = "s"
+
+[profile.ship.package.aca-net]
+opt-level = "s"
+
+[profile.ship.package.aca-sounds]
+opt-level = "s"
+
+[profile.ship.package.aca-client]
+opt-level = "s"
+
+[profile.ship.package.aca-ui]
+opt-level = "s"
+
+[profile.ship.package.aca-display]
+opt-level = "s"
+
+[profile.ship.package.aca-console]
+opt-level = "s"
+
+[profile.ship.package.aca-settings]
+opt-level = "s"
+
+[profile.ship.package.aca-shell]
+opt-level = "s"

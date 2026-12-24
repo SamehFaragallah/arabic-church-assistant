@@ -1,0 +1,28 @@
+[package]
+name = "aca-server"
+version = "4.0.0"
+edition = "2024"
+
+[dependencies]
+aca-host = { path = "../host" }
+aca-speech-api = { path = "../speech-api" }
+aca-text = { path = "../text" }
+# the set prayers built in (DEFAULT_PHRASES)
+aca-quotes = { path = "../quotes" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+indexmap = "2"
+regex = "1"
+# HTTP on threads (no tokio); HTTPS for the phone remote: rustls (the speech crate's version and features), a
+# certificate made on this computer with rcgen
+tiny_http = "0.12"
+# the Bibles as the program ships them (packed: data\<name>.gz)
+flate2 = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+ring = "0.17"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+percent-encoding = "2"
+if-addrs = "0.13"
+# the phone's small pictures (Electron's nativeImage did it before)
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }

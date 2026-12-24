@@ -1,0 +1,31 @@
+[package]
+name = "aca-brain"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The console's automatic part (public/app.js's glue between the rules): aca_console::Brain over the Detector, Director, SongLines, SongClock, VideoMatcher and SongIndex"
+
+[dependencies]
+aca-console = { path = "../console" }
+aca-client = { path = "../client" }
+aca-director = { path = "../director" }
+aca-quotes = { path = "../quotes" }
+aca-songs = { path = "../songs" }
+aca-text = { path = "../text" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+indexmap = "2"
+
+[dev-dependencies]
+# (the songs' words for the tests: lyrics.json made from data/songs.db as the app makes it)
+aca-media = { path = "../media" }
+# (tests/sung.rs, sung_bench.rs: what the phones get of a song sung over a video, through the app's own server)
+aca-server = { path = "../server" }
+aca-speech-api = { path = "../speech-api" }
+# (tests/console.rs: the console with this brain, on the console's stand-in server, drawn without a window)
+aca-ui = { path = "../ui" }
+iced = { version = "0.14", features = ["advanced"] }
+iced_runtime = "0.14"
+tiny_http = "0.12"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

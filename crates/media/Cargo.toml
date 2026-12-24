@@ -1,0 +1,23 @@
+[package]
+name = "aca-media"
+version = "4.0.0"
+edition = "2024"
+
+[dependencies]
+aca-host = { path = "../host" }
+aca-text = { path = "../text" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+indexmap = "2"
+regex = "1"
+# the song database (Tasbe7na's SQLite file), with SQLite built in
+rusqlite = { version = "0.44", features = ["bundled"] }
+sha2 = "0.11"
+uuid = { version = "1", features = ["v4"] }
+# HTTPS with rustls on ring (ureq's own "rustls" feature would build aws-lc, which needs a C toolchain and cmake)
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[dev-dependencies]
+regex = "1"
+aca-speech-api = { path = "../speech-api" }

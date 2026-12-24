@@ -1,0 +1,38 @@
+{
+ "voice.webm": {
+  "n": 48128,
+  "lag": 0,
+  "corr": 0.9981,
+  "bytes": 24364
+ },
+ "voice.ogg": {
+  "n": 48128,
+  "lag": 0,
+  "corr": 0.9981,
+  "bytes": 23273
+ },
+ "voice.m4a": {
+  "n": 48298,
+  "lag": 0,
+  "corr": 0.9987,
+  "bytes": 22880
+ },
+ "voice.mp3": {
+  "n": 48298,
+  "lag": 0,
+  "corr": 0.9992,
+  "bytes": 24676
+ },
+ "voice.flac": {
+  "n": 48128,
+  "lag": 0,
+  "corr": 1.0,
+  "bytes": 55878
+ },
+ "voice_44k_stereo.wav": {
+  "n": 8000,
+  "lag": 0,
+  "corr": 1.0,
+  "bytes": 88278
+ }
+}

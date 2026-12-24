@@ -1,0 +1,25 @@
+{
+ "screen": {
+  "type": "video",
+  "at": 1766300000000,
+  "video": {
+   "id": "abcdefghijk",
+   "title": "ترنيمة"
+  },
+  "paused": false,
+  "volume": 80,
+  "muted": false
+ },
+ "settings": {
+  "font": "naskh",
+  "layout": "full",
+  "background": "dark",
+  "showEnglish": false,
+  "textSize": 1,
+  "lineSpacing": 1,
+  "tashkeel": true,
+  "transition": "rise",
+  "transitionMs": 450,
+  "showReference": true
+ }
+}

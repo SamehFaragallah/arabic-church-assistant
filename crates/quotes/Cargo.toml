@@ -1,0 +1,15 @@
+[package]
+name = "aca-quotes"
+version = "4.0.0"
+edition = "2024"
+
+[dependencies]
+aca-text = { path = "../text" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+indexmap = "2"
+regex = "1"
+
+[dev-dependencies]
+# (the differential test reads the JS's numbers back bit for bit)
+serde_json = { workspace = true, features = ["float_roundtrip"] }

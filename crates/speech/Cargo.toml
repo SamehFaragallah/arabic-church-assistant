@@ -1,0 +1,44 @@
+[package]
+name = "aca-speech"
+version = "4.0.0"
+edition = "2024"
+
+[dependencies]
+aca-speech-api = { path = "../speech-api" }
+serde_json = { workspace = true }
+# the voice and singing detectors' networks, run by our own code (21 Dec 2026: in place of tract-onnx, ~20 MB)
+aca-detect = { path = "../detect" }
+# The model's runtime, in-process (the old engine ran its exe as a server: engine/samehasr.py).
+samehasr = { git = "https://github.com/SamehFaragallah/SamehASR", rev = "c4f8b05" }
+realfft = "3"
+hound = "3.5"
+regex = "1"
+# stage B: devices (WASAPI / Core Audio), resampling to 16 kHz, sound files, recordings (Ogg Opus), local time
+cpal = "0.15"
+rubato = "0.16"
+symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "mkv"] }
+ogg = "0.9"
+unsafe-libopus = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# stage B2: Soniox over a WebSocket, sync (no tokio): tungstenite, TLS by rustls with ring; the roots are Windows' (or
+# the Mac's) store, as Python's ssl had them (an antivirus that checks HTTPS puts its own there), and Mozilla's
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-native-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+webpki-roots = "1"
+
+# Windows' own list of its sound devices, and its microphones read by our own code (src/wasapi.rs): the version cpal uses
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.54", features = [
+  "Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
+  "Win32_UI_Shell_PropertiesSystem", "Win32_Devices_Properties", "Win32_Media_KernelStreaming", "Win32_System_Threading",
+  "Win32_Security",
+] }
+
+[[bin]]
+name = "speech-file"
+path = "src/bin/speech-file.rs"
+
+[[bin]]
+name = "speech-live"
+path = "src/bin/speech-live.rs"

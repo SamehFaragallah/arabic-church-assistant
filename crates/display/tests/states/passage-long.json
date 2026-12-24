@@ -1,0 +1,99 @@
+{
+ "screen": {
+  "type": "show",
+  "at": 1766300000000,
+  "by": "operator",
+  "ref": {
+   "book": 43,
+   "chapter": 3,
+   "verse": 16,
+   "verseEnd": 23
+  },
+  "label": "يوحنا ٣: ١٦-٢٣",
+  "labelEn": "John 3:16-23",
+  "verses": [
+   {
+    "n": 16,
+    "text": "لِأَنَّهُ هَكَذَا أَحَبَّ ٱللهُ ٱلْعَالَمَ حَتَّى بَذَلَ ٱبْنَهُ ٱلْوَحِيدَ، لِكَيْ لَا يَهْلِكَ كُلُّ مَنْ يُؤْمِنُ بِهِ، بَلْ تَكُونُ لَهُ ٱلْحَيَاةُ ٱلْأَبَدِيَّةُ."
+   },
+   {
+    "n": 17,
+    "text": "لِأَنَّهُ لَمْ يُرْسِلِ ٱللهُ ٱبْنَهُ إِلَى ٱلْعَالَمِ لِيَدِينَ ٱلْعَالَمَ، بَلْ لِيَخْلُصَ بِهِ ٱلْعَالَمُ."
+   },
+   {
+    "n": 18,
+    "text": "اَلَّذِي يُؤْمِنُ بِهِ لَا يُدَانُ، وَٱلَّذِي لَا يُؤْمِنُ قَدْ دِينَ، لِأَنَّهُ لَمْ يُؤْمِنْ بِٱسْمِ ٱبْنِ ٱللهِ ٱلْوَحِيدِ."
+   },
+   {
+    "n": 19,
+    "text": "وَهَذِهِ هِيَ ٱلدَّيْنُونَةُ: إِنَّ ٱلنُّورَ قَدْ جَاءَ إِلَى ٱلْعَالَمِ، وَأَحَبَّ ٱلنَّاسُ ٱلظُّلْمَةَ أَكْثَرَ مِنَ ٱلنُّورِ، لِأَنَّ أَعْمَالَهُمْ كَانَتْ شِرِّيرَةً."
+   },
+   {
+    "n": 20,
+    "text": "لِأَنَّ كُلَّ مَنْ يَعْمَلُ ٱلسَّيِّآتِ يُبْغِضُ ٱلنُّورَ، وَلَا يَأْتِي إِلَى ٱلنُّورِ لِئَلَّا تُوَبَّخَ أَعْمَالُهُ."
+   },
+   {
+    "n": 21,
+    "text": "وَأَمَّا مَنْ يَفْعَلُ ٱلْحَقَّ فَيُقْبِلُ إِلَى ٱلنُّورِ، لِكَيْ تَظْهَرَ أَعْمَالُهُ أَنَّهَا بِٱللهِ مَعْمُولَةٌ»."
+   },
+   {
+    "n": 22,
+    "text": "وَبَعْدَ هَذَا جَاءَ يَسُوعُ وَتَلَامِيذُهُ إِلَى أَرْضِ ٱلْيَهُودِيَّةِ، وَمَكَثَ مَعَهُمْ هُنَاكَ، وَكَانَ يُعَمِّدُ."
+   },
+   {
+    "n": 23,
+    "text": "وَكَانَ يُوحَنَّا أَيْضًا يُعَمِّدُ فِي عَيْنِ نُونٍ بِقُرْبِ سَالِيمَ، لِأَنَّهُ كَانَ هُنَاكَ مِيَاهٌ كَثِيرَةٌ، وَكَانُوا يَأْتُونَ وَيَعْتَمِدُونَ."
+   }
+  ],
+  "en": [
+   {
+    "n": 16,
+    "text": "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life."
+   },
+   {
+    "n": 17,
+    "text": "For God sent not his Son into the world to condemn the world; but that the world through him might be saved."
+   },
+   {
+    "n": 18,
+    "text": "He that believeth on him is not condemned: but he that believeth not is condemned already, because he hath not believed in the name of the only begotten Son of God."
+   },
+   {
+    "n": 19,
+    "text": "And this is the condemnation, that light is come into the world, and men loved darkness rather than light, because their deeds were evil."
+   },
+   {
+    "n": 20,
+    "text": "For every one that doeth evil hateth the light, neither cometh to the light, lest his deeds should be reproved."
+   },
+   {
+    "n": 21,
+    "text": "But he that doeth truth cometh to the light, that his deeds may be made manifest, that they are wrought in God."
+   },
+   {
+    "n": 22,
+    "text": "After these things came Jesus and his disciples into the land of Judæa; and there he tarried with them, and baptized."
+   },
+   {
+    "n": 23,
+    "text": "And John also was baptizing in Ænon near to Salim, because there was much water there: and they came, and were baptized."
+   }
+  ],
+  "enVersion": "KJV",
+  "fumsToken": null,
+  "forceEnglish": false,
+  "why": "card"
+ },
+ "settings": {
+  "font": "naskh",
+  "layout": "full",
+  "background": "dark",
+  "showEnglish": false,
+  "textSize": 1,
+  "lineSpacing": 1,
+  "tashkeel": true,
+  "transition": "rise",
+  "transitionMs": 450,
+  "showReference": true
+ }
+}

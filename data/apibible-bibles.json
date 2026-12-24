@@ -1,18 +1,18 @@
 {
  "key": "e06e79739590",
- "fetchedAt": 1795025599926,
+ "fetchedAt": 1797833937473,
  "bibles": [
-  {
-   "id": "bba9f40183526463-01",
-   "abbr": "BSB",
-   "name": "English: Berean Standard Bible",
-   "desc": "English: Berean Standard Bible"
-  },
   {
    "id": "317e03834065a236-01",
    "abbr": "BSB",
    "name": "Berean Standard Bible",
    "desc": ""
+  },
+  {
+   "id": "bba9f40183526463-01",
+   "abbr": "BSB",
+   "name": "English: Berean Standard Bible",
+   "desc": "English: Berean Standard Bible"
   },
   {
    "id": "6bab4d6c61b31b80-01",
@@ -57,16 +57,16 @@
    "desc": "Jewish"
   },
   {
-   "id": "de4e12af7f28f599-01",
-   "abbr": "KJV",
-   "name": "King James Version",
-   "desc": "Ecumenical"
-  },
-  {
    "id": "de4e12af7f28f599-02",
    "abbr": "KJV",
    "name": "King James Version",
    "desc": "Protestant"
+  },
+  {
+   "id": "de4e12af7f28f599-01",
+   "abbr": "KJV",
+   "name": "King James Version",
+   "desc": "Ecumenical"
   },
   {
    "id": "01b29f4b342acc35-01",
@@ -147,28 +147,28 @@
    "desc": "common"
   },
   {
-   "id": "9879dbb7cfe39e4d-04",
-   "abbr": "WEB",
-   "name": "World English Bible",
-   "desc": "Protestant"
-  },
-  {
-   "id": "9879dbb7cfe39e4d-03",
-   "abbr": "WEB",
-   "name": "World English Bible",
-   "desc": "Orthodox"
-  },
-  {
    "id": "9879dbb7cfe39e4d-02",
    "abbr": "WEB",
    "name": "World English Bible",
    "desc": "Catholic"
   },
   {
+   "id": "9879dbb7cfe39e4d-04",
+   "abbr": "WEB",
+   "name": "World English Bible",
+   "desc": "Protestant"
+  },
+  {
    "id": "9879dbb7cfe39e4d-01",
    "abbr": "WEB",
    "name": "World English Bible",
    "desc": "Ecumenical"
+  },
+  {
+   "id": "9879dbb7cfe39e4d-03",
+   "abbr": "WEB",
+   "name": "World English Bible",
+   "desc": "Orthodox"
   },
   {
    "id": "7142879509583d59-01",
@@ -195,16 +195,16 @@
    "desc": "Protestant"
   },
   {
-   "id": "72f4e6dc683324df-01",
-   "abbr": "WEBU",
-   "name": "World English Bible Updated",
-   "desc": "Ecumenical"
-  },
-  {
    "id": "72f4e6dc683324df-02",
    "abbr": "WEBU",
    "name": "World English Bible Updated",
    "desc": "Protestant"
+  },
+  {
+   "id": "72f4e6dc683324df-01",
+   "abbr": "WEBU",
+   "name": "World English Bible Updated",
+   "desc": "Ecumenical"
   },
   {
    "id": "72f4e6dc683324df-03",
@@ -219,16 +219,16 @@
    "desc": "Orthodox"
   },
   {
-   "id": "32664dc3288a28df-01",
-   "abbr": "WEBUS",
-   "name": "World English Bible, American English Edition, without Strong's Numbers",
-   "desc": "Ecumenical"
-  },
-  {
    "id": "32664dc3288a28df-02",
    "abbr": "WEBUS",
    "name": "World English Bible, American English Edition, without Strong's Numbers",
    "desc": "Protestant"
+  },
+  {
+   "id": "32664dc3288a28df-01",
+   "abbr": "WEBUS",
+   "name": "World English Bible, American English Edition, without Strong's Numbers",
+   "desc": "Ecumenical"
   },
   {
    "id": "f72b840c855f362c-04",

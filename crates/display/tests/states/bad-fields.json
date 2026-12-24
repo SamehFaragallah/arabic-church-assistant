@@ -1,0 +1,26 @@
+{
+ "screen": {
+  "type": "show",
+  "at": "soon",
+  "label": 42,
+  "verses": [
+   {
+    "n": null,
+    "text": 7
+   },
+   "x",
+   {
+    "text": "بَكَى يَسُوعُ."
+   }
+  ],
+  "en": "none"
+ },
+ "settings": {
+  "font": 3,
+  "textSize": "big",
+  "lineSpacing": "x",
+  "transitionMs": "slow",
+  "background": null,
+  "showReference": 0
+ }
+}

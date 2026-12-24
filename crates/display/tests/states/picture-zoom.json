@@ -1,0 +1,25 @@
+{
+ "screen": {
+  "type": "image",
+  "at": 1766300000000,
+  "image": {
+   "name": "sample.png",
+   "url": "/images/sample.png",
+   "zoom": 2.5,
+   "x": 0.25,
+   "y": 0.3
+  }
+ },
+ "settings": {
+  "font": "naskh",
+  "layout": "full",
+  "background": "dark",
+  "showEnglish": false,
+  "textSize": 1,
+  "lineSpacing": 1,
+  "tashkeel": true,
+  "transition": "rise",
+  "transitionMs": 450,
+  "showReference": true
+ }
+}

@@ -1,0 +1,14 @@
+[package]
+name = "aca-client"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The native screens' way to the app's own server on 127.0.0.1, as the old pages' fetch and EventSource"
+
+[dependencies]
+serde_json = { workspace = true }
+# plain HTTP to 127.0.0.1 only: no TLS, no compression
+ureq = { version = "3", default-features = false }
+
+[dev-dependencies]
+tiny_http = "0.12"

@@ -1,0 +1,16 @@
+[package]
+name = "aca-director"
+version = "4.0.0"
+edition = "2024"
+
+[dependencies]
+aca-text = { path = "../text" }
+aca-quotes = { path = "../quotes" }
+aca-songs = { path = "../songs" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# (the differential test reads the JS's numbers back bit for bit, from gzipped dumps)
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+flate2 = "1"

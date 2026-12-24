@@ -1,0 +1,386 @@
+[
+ [
+  "^(\\d+) verses, one at a time \\(→\\)$",
+  "$1 آيات، واحدة تلو الأخرى (←)"
+ ],
+ [
+  "^Show verse (\\d+)$",
+  "اعرض الآية $1"
+ ],
+ [
+  "^Not on screen: (.+)$",
+  "ليست على الشاشة: $1"
+ ],
+ [
+  "^(.+) \\(it did not play by itself: a picture is on the screen\\)$",
+  null
+ ],
+ [
+  "^Shift\\+click another verse to show (.+) to it\\.$",
+  "انقر على آية أخرى مع Shift لعرض المقطع من $1 حتى تلك الآية."
+ ],
+ [
+  "^Message: (.*)$",
+  "رسالة: $1"
+ ],
+ [
+  "^Speech: (.+)$",
+  null
+ ],
+ [
+  "^testing: (.+)$",
+  "تجربة: $1"
+ ],
+ [
+  "^PC sound: (.+)$",
+  "صوت الكمبيوتر: $1"
+ ],
+ [
+  "^From another PC on this network: (.+)$",
+  "من كمبيوتر آخر على الشبكة نفسها: $1"
+ ],
+ [
+  "^([\\d.]+) s before its words$",
+  "$1 ث قبل كلامها"
+ ],
+ [
+  "^([\\d.]+) s after its words$",
+  "$1 ث بعد كلامها"
+ ],
+ [
+  "^Play its video: (.+)$",
+  "شغّل الفيديو الخاص بها: $1"
+ ],
+ [
+  "^slide (\\d+) of (\\d+)$",
+  "الشريحة $1 من $2"
+ ],
+ [
+  "^On screen: (.+)$",
+  "على الشاشة: $1"
+ ],
+ [
+  "^Playing: (.+)$",
+  "قيد التشغيل: $1"
+ ],
+ [
+  "^(\\d+) on$",
+  "مفعّل: $1"
+ ],
+ [
+  "^1 setting matches “(.+)”\\.$",
+  "إعداد واحد يطابق «$1»."
+ ],
+ [
+  "^(\\d+) settings match “(.+)”\\.$",
+  "$1 إعدادات تطابق «$2»."
+ ],
+ [
+  "^Nothing matches “(.+)”\\. Try another word\\.$",
+  "لا يوجد ما يطابق «$1». جرّب كلمة أخرى."
+ ],
+ [
+  "^“(.+)” is on the right\\.$",
+  "«$1» في العمود الأيمن."
+ ],
+ [
+  "^Could not cast: (.+)$",
+  "تعذّر الإرسال إلى التلفزيون: $1"
+ ],
+ [
+  "^See all \\((\\d+)\\)$",
+  "عرض الكل ($1)"
+ ],
+ [
+  "^searched as «(.+)» \\(YouTube had nothing for «(.+)»\\)$",
+  "بُحث عنها بـ«$1» (لم يجد يوتيوب شيئًا لـ«$2»)"
+ ],
+ [
+  "^searched as «(.+)»$",
+  "بُحث عنها بـ«$1»"
+ ],
+ [
+  "^Heard: “(.+?)”\\. It is not in your playlists\\.\\s*(?:It is the song «(.+?)»\\.\\s*)?(.*)$",
+  null
+ ],
+ [
+  "^The video database has (\\d+) by that name: press Play on the one you want\\.$",
+  "في قاعدة بيانات الفيديوهات $1 بهذا الاسم: اضغط «شغّل» على ما تريده."
+ ],
+ [
+  "^Heard: “(.+)” \\(not heard clearly enough to play by itself\\)$",
+  "سُمعت: «$1» (لم تُسمع بوضوح كافٍ لتُشغَّل تلقائيًا)"
+ ],
+ [
+  "^Heard: “(.+)” \\(said, but not announced as a hymn we are about to sing, so it did not play by itself: press Play\\)$",
+  "سُمعت: «$1» (ذُكرت، لكن لم يُعلن عن ترنيمها، فلم تُشغَّل تلقائيًا: اضغط «شغّل»)"
+ ],
+ [
+  "^Heard: “(.+)”, the chorus$",
+  "سُمعت: «$1»، القرار"
+ ],
+ [
+  "^Heard: “(.+)”$",
+  "سُمعت: «$1»"
+ ],
+ [
+  "^Heard again: “(.+)”, the chorus$",
+  "سُمعت مجددًا: «$1»، القرار"
+ ],
+ [
+  "^Heard again: “(.+)”$",
+  "سُمعت مجددًا: «$1»"
+ ],
+ [
+  "^From slide (\\d+)$",
+  "من الشريحة $1"
+ ],
+ [
+  "^([\\d.]+) s before$",
+  "قبلها بـ $1 ث"
+ ],
+ [
+  "^([\\d.]+) s after$",
+  "بعدها بـ $1 ث"
+ ],
+ [
+  "^(Mentioned|Same chapter|Quoted|Next verse|Previous verse|Read on|Set prayer|Found)(, went up)?(, not sure)?$",
+  null
+ ],
+ [
+  "^(Hymn announced|Hymn named|Asked for on the phone|Heard sung): «(.+)»$",
+  null
+ ],
+ [
+  "^(\\d+) slides$",
+  "$1 شرائح"
+ ],
+ [
+  "^Video database: ([\\d,]+) hymns from (\\d+) lists?\\. Searched when an announced hymn is not in your playlists, and by the box below\\.$",
+  "قاعدة بيانات الفيديوهات: $1 ترنيمة من $2 قائمة. يُبحث فيها عندما لا تكون الترنيمة المُعلن عنها في قوائمك، ومن المربع بالأسفل."
+ ],
+ [
+  "^This (PC|Mac): (.+) → (.+)$",
+  null
+ ],
+ [
+  "^Sameh's AI Speech Model is not for it: (.+)$",
+  null
+ ],
+ [
+  "^Sameh's AI Speech Model was too slow on it \\(3 seconds of sound took ([\\d.]+) s\\)$",
+  "كان نموذج سامح للكلام بالذكاء الاصطناعي بطيئًا عليه (استغرقت ٣ ثوانٍ من الصوت $1 ثانية)"
+ ],
+ [
+  "^(\\d+) GB of memory \\(6 GB needed\\)$",
+  "ذاكرة $1 جيجابايت فقط (يلزم ٦)"
+ ],
+ [
+  "^(.+): free, and no internet needed while listening\\. Google listens until it is ready\\.$",
+  null
+ ],
+ [
+  "^(.+) takes over when listening stops\\.$",
+  null
+ ],
+ [
+  "^(.+) listens from now on\\.$",
+  null
+ ],
+ [
+  "^(.+) Google keeps listening\\.$",
+  null
+ ],
+ [
+  "^The download stopped \\(code (-?\\d+)\\)\\. Try again carries on from where it stopped; the log has the details\\.$",
+  "توقف التنزيل (الرمز $1). «أعد المحاولة» يستكمل من حيث توقف، والتفاصيل في السجل."
+ ],
+ [
+  "^([\\d,]+) of ([\\d,]+) MB$",
+  "$1 من $2 ميجابايت"
+ ],
+ [
+  "^\\(3 seconds of sound took ([\\d.]+) s\\), so Automatic listens with Google\\. Choosing On this (PC|Mac) uses it anyway\\.$",
+  null
+ ],
+ [
+  "^This (PC|Mac) turned out too slow for the speech model \\(3 seconds of sound took ([\\d.]+) s\\), so Google listens\\. Settings → Speech recognition → On this PC uses it anyway\\.$",
+  null
+ ],
+ [
+  "^Windows default microphone \\((.+)\\)$",
+  "ميكروفون Windows الافتراضي ($1)"
+ ],
+ [
+  "^Everything this PC plays \\((.+)\\)$",
+  "كل ما يشغّله هذا الكمبيوتر ($1)"
+ ],
+ [
+  "^(\\d+) translations: (\\d+) on this PC, the ESV, (\\d+) from API\\.Bible \\(list of (.+)\\)\\.$",
+  "$1 ترجمة: $2 على هذا الكمبيوتر، وESV، و$3 من API.Bible (قائمة $4)."
+ ],
+ [
+  "^([\\d.]+) s before the end$",
+  "$1 ث قبل النهاية"
+ ],
+ [
+  "^Version (.+) is ready\\. It goes in the next time the app opens\\.$",
+  "النسخة $1 جاهزة، وستُثبَّت عند فتح البرنامج في المرة القادمة."
+ ],
+ [
+  "^Version (.+) is out\\. It downloads when listening stops\\.$",
+  "صدرت النسخة $1، وستُنزَّل عند توقف الاستماع."
+ ],
+ [
+  "^Version (.+) is out \\((.+)\\)\\. Download it from GitHub\\.$",
+  null
+ ],
+ [
+  "^Version (.+) is out\\. Download it from GitHub\\.$",
+  "صدرت النسخة $1. نزّلها من GitHub."
+ ],
+ [
+  "^Version (.+) is out \\((.+)\\)\\.$",
+  null
+ ],
+ [
+  "^Version (.+) is out\\.$",
+  "صدرت النسخة $1."
+ ],
+ [
+  "^Downloading version (.+?)…(?: (\\d+)%)?$",
+  null
+ ],
+ [
+  "^Checking version (.+)…$",
+  "جارٍ التحقق من النسخة $1…"
+ ],
+ [
+  "^Updating to (.+)…$",
+  "جارٍ التحديث إلى $1…"
+ ],
+ [
+  "^Updated to (.+) \\(it was (.+)\\)\\.$",
+  "تم التحديث إلى $1 (كانت $2)."
+ ],
+ [
+  "^Could not update: (.+)$",
+  "تعذّر التحديث: $1"
+ ],
+ [
+  "^Version (.+)$",
+  "النسخة $1"
+ ],
+ [
+  "^Verse: (.+)$",
+  "الآية: $1"
+ ],
+ [
+  "^It could not start: (.+)$",
+  "تعذّر البدء: $1"
+ ],
+ [
+  "^Listening to: (.+), in (.+)\\. Click to change\\.$",
+  null
+ ],
+ [
+  "^The input stopped \\((.+)\\)\\. Reconnecting…$",
+  null
+ ],
+ [
+  "^Not translated: (.+)$",
+  null
+ ],
+ [
+  "^Translation paused: (.+)$",
+  null
+ ],
+ [
+  "^Google Translate asked us to wait \\(too many requests\\)\\.\\s*(.*)$",
+  null
+ ],
+ [
+  "^It tries again by itself at (.+)\\.$",
+  "ستُعاد المحاولة تلقائيًا الساعة $1."
+ ],
+ [
+  "^Lost touch with Arabic Church Assistant: (.+)$",
+  "انقطع الاتصال بالبرنامج: $1"
+ ],
+ [
+  "^Microphone not allowed: (.+)$",
+  "الميكروفون غير مسموح به: $1"
+ ],
+ [
+  "^Could not send: (.+)$",
+  "تعذّر الإرسال: $1"
+ ],
+ [
+  "^The microphone needs the secure address: (.+)$",
+  "يحتاج الميكروفون إلى العنوان الآمن: $1"
+ ],
+ [
+  "^Slide (\\d+) of (\\d+)$",
+  "الشريحة $1 من $2"
+ ],
+ [
+  "^Slide (\\d+) of (\\d+)\\. ← → move between slides(\\.|; the slide being sung is followed when it is heard\\.)$",
+  null
+ ],
+ [
+  "^The chorus, slide (\\d+) of (\\d+)$",
+  "القرار، الشريحة $1 من $2"
+ ],
+ [
+  "^Heard in slide (\\d+)$",
+  "سُمعت في الشريحة $1"
+ ],
+ [
+  "^Next in the plan \\(N\\): (.+)$",
+  null
+ ],
+ [
+  "^Went on the screen \\((\\d+)\\)$",
+  "ما عُرض على الشاشة ($1)"
+ ],
+ [
+  "^In the order it went up \\((\\d+)\\)$",
+  "بترتيب عرضها ($1)"
+ ],
+ [
+  "^slides (\\d+) to (\\d+)$",
+  "الشرائح من $1 إلى $2"
+ ],
+ [
+  "^slide (\\d+)$",
+  "الشريحة $1"
+ ],
+ [
+  "^(\\d+) times$",
+  null
+ ],
+ [
+  "^Transcript \\((\\d+) sentences?\\)$",
+  "ما قيل ($1 جملة)"
+ ],
+ [
+  "^(\\d+) shown$",
+  "عُرض $1"
+ ],
+ [
+  "^Sending (\\d+) of (\\d+)…$",
+  "جارٍ إرسال $1 من $2…"
+ ],
+ [
+  "^Not sent: (.+)$",
+  "لم تُرسَل: $1"
+ ],
+ [
+  "^(\\d+) pictures added$",
+  "أُضيفت $1 صور"
+ ],
+ [
+  "^(\\d+) screens, extended$",
+  null
+ ]
+]
