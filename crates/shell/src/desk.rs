@@ -33,8 +33,12 @@ pub enum Cmd {
     ShowTutorial,
     SonioxSteps(Lang),
     QuitAnswer(bool),
-    /// the tray's click, a second copy started
+    /// the tray's click, a second copy started, a Mac's Dock
     ShowConsole,
+    /// Quit from a Mac's menu bar or Dock: as the console's close button
+    CloseAsked,
+    /// the screens may have changed: read on the interface thread (a Mac)
+    LookAtScreens,
     Listen(bool),
     /// quit without asking (the tray, a quit asked from this computer)
     Quit(String),

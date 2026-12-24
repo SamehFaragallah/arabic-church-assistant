@@ -1555,8 +1555,10 @@ impl Updater {
         let named = |a: &Value, end: &str| a["name"].as_str().is_some_and(|n| ends_ci(n, end));
         if self.0.mac {
             let arm = matches!(self.0.opts.arch.as_str(), "aarch64" | "arm64");
-            let end = if arm { "-Mac-AppleSilicon.zip" } else { "-Mac-Intel.zip" };
-            let zip = rel.assets.iter().find(|a| named(a, end));
+            // (not "-Mac-…" as before version 4: version 3 on a Mac looks for that and would put this app in its own place by
+            // itself; it tells its person of the new version instead, as on Windows)
+            let ends = if arm { ["-macOS-AppleSilicon.zip", "-Mac-AppleSilicon.zip"] } else { ["-macOS-Intel.zip", "-Mac-Intel.zip"] };
+            let zip = rel.assets.iter().find(|a| ends.iter().any(|end| named(a, end)));
             return Ok(zip.and_then(|z| Self::sha_of(rel, z).map(|sha| Self::plan_of(z, sha, None))));
         }
         if let Some(manifest) = rel.assets.iter().find(|a| named(a, "-Update.json")) {

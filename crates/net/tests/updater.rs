@@ -223,7 +223,7 @@ fn publish(feed: &Feed, zip: &[u8], manifest: Option<Value>, body: &str, digest:
     let mut pre = release("v8.0.0", vec![], "");
     pre["prerelease"] = json!(true);
     feed.releases(Value::Array(vec![
-        release("v4.1.0-mac", vec![asset("Arabic-Church-Assistant-4.1.0-Mac-AppleSilicon.zip", 1)], ""),
+        release("v4.1.0-mac", vec![asset("Arabic-Church-Assistant-4.1.0-macOS-AppleSilicon.zip", 1)], ""),
         release("v4.0.1", assets, body),
         release("v4.0.0", vec![], ""),
         release("v3.9.0", vec![], ""),

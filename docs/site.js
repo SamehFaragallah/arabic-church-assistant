@@ -71,8 +71,8 @@
         document.querySelectorAll('[data-ver="' + kind + '"]').forEach(function (s) { s.textContent = (s.getAttribute('data-prefix') || '') + version; });
       }
       wire('win', newest(/-Windows\.zip$/), true);
-      wire('mac-arm', newest(/-Mac-AppleSilicon\.zip$/), true);
-      wire('mac-intel', newest(/-Mac-Intel\.zip$/), true);
+      wire('mac-arm', newest(/-(Mac|macOS)-AppleSilicon\.zip$/), true);
+      wire('mac-intel', newest(/-(Mac|macOS)-Intel\.zip$/), true);
       wire('offline', newest(/-Windows-Offline\.zip\.001$/), false);
     })
     .catch(function () { /* GitHub did not answer: the buttons stay on the release pages */ });

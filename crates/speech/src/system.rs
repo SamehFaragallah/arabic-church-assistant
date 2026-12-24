@@ -126,6 +126,10 @@ fn run_live(c: &Arc<InputCore>, name: &str, loopback: bool, _raw: bool, emit: Em
         }
         c.set_raw(false);
     }
+    #[cfg(target_os = "macos")]
+    if !loopback {
+        crate::mac::may_hear(&|| c.stopped(), &|m| emit(SpeechEvent::Log(m.into())))?;
+    }
     let host = cpal::default_host();
     let dev = if loopback {
         // a speaker = everything this computer plays

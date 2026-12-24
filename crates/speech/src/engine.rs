@@ -563,7 +563,9 @@ impl Engine {
             let label = c.label();
             self.log(&format!("Input '{}' problem ({why}); reopening (attempt {}).", if label.is_empty() { c.kind } else { &label }, self.input_fail));
             if self.input_fail == 1 || self.input_fail == 3 || self.input_fail % 10 == 0 {
-                self.warn(&format!("The input stopped ({why}). Reconnecting…"));
+                // (a Mac's person has to let the app hear the microphone: said as it is, src/mac.rs)
+                let said = why.strip_prefix("this Mac ").map(|w| format!("This Mac {w}."));
+                self.warn(&said.unwrap_or_else(|| format!("The input stopped ({why}). Reconnecting…")));
             }
             inp.stop();
             self.input = None;

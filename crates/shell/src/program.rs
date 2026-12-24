@@ -1,7 +1,7 @@
 //! The program: one iced daemon with the console, Settings, the display and the screens' numbers (electron/main.js).
 use crate::desk::{Cmd, Desk, lk};
 use crate::live::{self, Spot};
-use crate::platform::{Platform, Tray};
+use crate::platform::{AppAsk, Platform, Tray};
 use crate::rules::{
     self, Act, Awake, DisplayWay, DisplayWin, Keeper, Kind, Leaving, NumberWin, QuitAct, QuitFlow, Rect, Screen, ScreenWatch, Settled, TrayItem, Watch,
     Win, World,
@@ -47,6 +47,8 @@ pub struct Options {
     pub brain: Box<dyn aca_console::Brain>,
     /// called once, after the windows have gone (app: Backend::stop)
     pub on_quit: Option<Box<dyn FnOnce() + Send>>,
+    /// the same, for a Mac that shuts down or logs out: it waits for this, and the windows do not close first (`run`)
+    on_end: Option<Arc<dyn Fn() + Send + Sync>>,
     /// the app's log (the day's log, 'app' lines); eprintln when None
     pub log: Option<Arc<dyn Fn(&str) + Send + Sync>>,
     /// the PC goes to sleep: listening stops (app: server.listen_off_for_sleep)
@@ -75,6 +77,7 @@ impl Options {
             version: String::new(),
             brain,
             on_quit: None,
+            on_end: None,
             log: None,
             on_sleep: None,
             commands: None,
@@ -99,7 +102,6 @@ pub enum Msg {
     Opened(Kind, Id),
     NumberOpened(Id),
     Tick(Instant),
-    Poll,
     Frame,
     Moved,
     /// the display's own full-screen button, and its keys: F11 (true), Esc (false)
@@ -433,9 +435,40 @@ impl App {
         platform.on_sleep(Arc::new(move |s| {
             let _ = t.unbounded_send(Cmd::Sleep(s));
         }));
-        // the screens read every 1.5 s on a thread of its own, a message only when they changed (no wake-ups at rest;
-        // a Mac reads them on the interface thread, as AppKit wants)
-        if platform.name() != "darwin" {
+        let (t, end) = (tx.clone(), o.on_end.clone());
+        platform.on_app(Arc::new(move |a| {
+            let _ = t.unbounded_send(match a {
+                AppAsk::Quit => Cmd::CloseAsked,
+                AppAsk::Show => Cmd::ShowConsole,
+                AppAsk::Settings => Cmd::OpenSettings(String::new()),
+                AppAsk::Ending => {
+                    if let Some(f) = &end {
+                        f();
+                    }
+                    return;
+                }
+            });
+        }));
+        // the screens read every 1.5 s on a thread of its own, a message only when they changed (no wake-ups at rest)
+        if let Some(mut last) = platform.screens_mark() {
+            // (a Mac: only a mark of them is read here; themselves on the interface thread, as AppKit wants. Three times
+            // after a change: AppKit has them a moment later)
+            let p = platform.clone();
+            let _ = std::thread::Builder::new().name("aca-screens".into()).spawn(move || {
+                let mut again = 0;
+                while !tx.is_closed() {
+                    std::thread::sleep(Duration::from_millis(1500));
+                    let now = p.screens_mark().unwrap_or_default();
+                    if now != last {
+                        (last, again) = (now, 3);
+                    }
+                    if again > 0 {
+                        again -= 1;
+                        let _ = tx.unbounded_send(Cmd::LookAtScreens);
+                    }
+                }
+            });
+        } else {
             let (p, mut last) = (platform.clone(), app.screens.clone());
             // (Windows' own word, WM_DISPLAYCHANGE, wakes it at once: the journal then has the change's real time)
             let (wake, woken) = std::sync::mpsc::channel::<String>();
@@ -656,7 +689,7 @@ impl App {
             self.jot(format!("windowed {r:?}"));
             let place = window::run(id, move |w| {
                 let h = w.window_handle().ok().map(|h| h.as_raw())?;
-                p.mark_full_screen(h, false);
+                p.mark_full_screen(h, false, false);
                 p.keep_from_keyboard(h, false);
                 p.place(h, r);
                 p.window(h)
@@ -676,8 +709,9 @@ impl App {
             Task::none()
         };
         self.d_framed = false;
-        let keep = self.keep_keys && self.d_own;
-        let r = rules::composed_rect(&screen, &self.screens);
+        let (keep, own) = (self.keep_keys && self.d_own, self.d_own);
+        // (on a Mac exactly the screen: nothing there takes a window for a full-screen program)
+        let r = if self.platform.name() == "darwin" { screen.bounds } else { rules::composed_rect(&screen, &self.screens) };
         // (the pixel past the screen's edge shows nowhere: the picture is laid out on the screen's own rectangle)
         let (b, d) = (screen.bounds, if screen.scale > 0.0 { screen.scale as f32 } else { 1.0 });
         self.display_pad = iced::Padding {
@@ -693,7 +727,7 @@ impl App {
         let place = window::run(id, move |w| {
             let h = w.window_handle().ok().map(|h| h.as_raw())?;
             p.place(h, r);
-            p.mark_full_screen(h, true);
+            p.mark_full_screen(h, true, own);
             p.keep_from_keyboard(h, keep);
             p.window(h)
         })
@@ -864,6 +898,7 @@ impl App {
     }
     fn remake_display(&mut self) -> Task<Msg> {
         let Some(old) = self.drec.take() else { return Task::none() };
+        self.platform.display_gone();
         (self.d_full, self.d_opened) = (false, false);
         // (the video's view goes with the old window, now, while that window is still there)
         self.video_drop();
@@ -918,6 +953,7 @@ impl App {
             ..window::Settings::default()
         });
         self.sign_in = Some((id, None, sign_in));
+        self.platform.edit_menu(true);
         self.note(if sign_in { "YouTube's sign-in was opened." } else { "YouTube: signing out on this computer." });
         open.map(Msg::SignInOpened)
     }
@@ -973,6 +1009,7 @@ impl App {
     /// The sign-in's window has gone (signed in, or closed by hand): a video that waited for it is asked for again.
     fn sign_in_closed(&mut self) {
         self.sign_in = None;
+        self.platform.edit_menu(self.sound.is_some());
         self.sound_again();
         if self.video && !self.quit.quitting {
             self.video_drop();
@@ -1087,10 +1124,15 @@ impl App {
             Msg::NumberOpened(id) => {
                 let Some((_, n)) = self.numbers.iter().find(|n| n.0 == id).cloned() else { return Task::none() };
                 let p = self.platform.clone();
-                let keep = window::run(id, move |w| w.window_handle().ok().is_some_and(|h| p.keep_from_keyboard(h.as_raw(), true)));
+                let keep = window::run(id, move |w| {
+                    w.window_handle().ok().is_some_and(|h| {
+                        p.over_all(h.as_raw());
+                        p.keep_from_keyboard(h.as_raw(), true)
+                    })
+                });
                 // (where a window cannot be kept from it, the console is given the keyboard back, as before)
                 let refocus = match self.crec {
-                    Some(r) if self.platform.name() != "win32" => window::gain_focus(r.id),
+                    Some(r) if self.platform.name() != "win32" => self.bring_forward(r.id),
                     _ => Task::none(),
                 };
                 // (shown, then asked to draw: a number that had not drawn was pictured blank on the 150 % screen)
@@ -1105,7 +1147,6 @@ impl App {
             }
             Msg::Win(id, e) => self.window_event(id, e, now),
             Msg::Tick(now) => self.tick(now),
-            Msg::Poll => self.poll(now),
             Msg::Moved => {
                 self.cursor_until = Some(now + Duration::from_secs(2));
                 Task::none()
@@ -1118,8 +1159,10 @@ impl App {
             },
             Msg::Read(id, Some(w)) => {
                 let (full, k) = (self.d_full, self.kind_of(id));
+                // (a Mac's own full screen, its green button's; the display has only ours)
+                let mac = self.platform.name() == "darwin";
                 if let Some(rec) = k.and_then(|k| self.rec(k)) {
-                    rec.win = Win { full_screen: if k == Some(Kind::Display) { full } else { rec.win.full_screen }, ..w };
+                    rec.win = Win { full_screen: if k == Some(Kind::Display) { full } else if mac { w.full_screen } else { rec.win.full_screen }, ..w };
                 }
                 if k == Some(Kind::Console) {
                     let back = self.console_moved(w);
@@ -1294,10 +1337,16 @@ impl App {
                 let a = self.quit.answer(yes);
                 self.quit_act(a)
             }
-            Cmd::ShowConsole => match self.crec {
-                Some(r) => Task::batch([window::minimize(r.id, false), self.bring_forward(r.id)]),
-                None => Task::none(),
-            },
+            Cmd::ShowConsole => self.show_console(),
+            // (a Mac's menu bar or Dock: the question is the console's, so the console comes to the front with it)
+            Cmd::CloseAsked if self.crec.is_none() => self.quit_all(),
+            Cmd::CloseAsked => {
+                let ready = self.console.is_some() && self.crec.is_some_and(|r| r.drawn);
+                let a = self.quit.close_asked(Instant::now(), ready, self.listening);
+                let ask = self.quit_act(a);
+                Task::batch([self.show_console(), ask])
+            }
+            Cmd::LookAtScreens => self.poll(Instant::now()),
             Cmd::Listen(on) => {
                 let c = self.client.clone();
                 off(move || {
@@ -1498,6 +1547,7 @@ impl App {
                 self.drec = None;
                 self.d_full = false;
                 self.d_hwnd = None;
+                self.platform.display_gone();
                 crate::tv::display_is(None);
                 (self.d_shown, self.d_opened) = (false, false);
                 self.video_drop();
@@ -1522,7 +1572,9 @@ impl App {
                 if self.sign_in.as_ref().is_some_and(|s| s.0 == id) {
                     self.sign_in_closed();
                 }
-                self.sound.take_if(|s| s.id == id);
+                if self.sound.take_if(|s| s.id == id).is_some() {
+                    self.platform.edit_menu(self.sign_in.is_some());
+                }
                 self.numbers.retain(|n| n.0 != id);
                 Task::none()
             }
@@ -1636,10 +1688,10 @@ impl App {
     }
 
     /// A window to the front with the keyboard: on Windows the platform's own way (no made-up Alt press: winit's
-    /// `focus_window` taps Alt through SendInput, which woke the developer's sleeping screens, 21 Dec 2026); elsewhere
-    /// iced's `gain_focus`.
+    /// `focus_window` taps Alt through SendInput, which woke the developer's sleeping screens, 21 Dec 2026), and a Mac's
+    /// (only while this program is in front); elsewhere iced's `gain_focus`.
     fn bring_forward(&self, id: Id) -> Task<Msg> {
-        if self.platform.name() != "win32" {
+        if !matches!(self.platform.name(), "win32" | "darwin") {
             return window::gain_focus(id);
         }
         let p = self.platform.clone();
@@ -1649,6 +1701,12 @@ impl App {
             }
         })
         .map(|_| Msg::Noop)
+    }
+    /// The console in front, asked for by a person (the tray, a second copy, a Mac's Dock): the program with it.
+    fn show_console(&self) -> Task<Msg> {
+        let Some(r) = self.crec else { return Task::none() };
+        let front = if self.platform.name() == "darwin" { window::gain_focus(r.id) } else { self.bring_forward(r.id) };
+        seq(vec![window::minimize(r.id, false), front])
     }
     /// The display on its own screen to the top of the ordinary windows, without the keyboard: after the screens
     /// changed and it was placed again, and whenever it is made; `again`: once more 1.5 s later (Windows puts other
@@ -1815,7 +1873,7 @@ impl App {
         }
         // (once: a second time it is somebody's hand)
         if let Some((_, own)) = self.settling.take().filter(|(until, own)| Instant::now() < *until && on != *own) {
-            self.note("Windows moved the console after the screens changed: it goes back.");
+            self.note(if self.platform.name() == "darwin" { "The Mac moved the console after the screens changed: it goes back." } else { "Windows moved the console after the screens changed: it goes back." });
             return self.world(|w| w.return_console(own));
         }
         let screens = self.screens.clone();
@@ -1825,7 +1883,7 @@ impl App {
         None
     }
 
-    /// every 1.5 s: the screens as the system has them now (Electron's display-added/-removed/-metrics-changed)
+    /// The screens as the system has them now (a Mac: read here, on the interface thread, when their mark changed)
     fn poll(&mut self, now: Instant) -> Task<Msg> {
         let new = screens(&*self.platform);
         self.screens_now(new, now)
@@ -1916,9 +1974,6 @@ impl App {
                 iced::Event::Window(e @ window::Event::RedrawRequested(_)) => Some(Msg::Win(id, e)),
                 _ => None,
             }));
-        }
-        if self.platform.name() == "darwin" {
-            s.push(iced::time::every(Duration::from_millis(1500)).map(|_| Msg::Poll));
         }
         if let Some(c) = &self.console {
             s.push(c.subscription().map(Msg::Console));
@@ -2086,7 +2141,15 @@ pub fn run(mut o: Options) -> Result<(), String> {
         None => eprintln!("{g}"),
     }
     aca_ui::fonts::load().map_err(|e| format!("fonts: {e}"))?;
-    let on_quit = o.on_quit.take();
+    // (once, whichever comes first: the windows gone, or a Mac that shuts down)
+    let last = std::sync::Mutex::new(o.on_quit.take());
+    let end: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        let f = lk(&last).take();
+        if let Some(f) = f {
+            f();
+        }
+    });
+    o.on_end = Some(end.clone());
     let slot = std::cell::RefCell::new(Some(o));
     let r = iced::daemon(
         move || match slot.borrow_mut().take() {
@@ -2106,8 +2169,6 @@ pub fn run(mut o: Options) -> Result<(), String> {
     .subscription(App::subscription)
     .run()
     .map_err(|e| format!("the windows: {e}"));
-    if let Some(f) = on_quit {
-        f();
-    }
+    end();
     r
 }

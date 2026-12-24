@@ -514,7 +514,7 @@ impl Console {
         let over = self.img.over;
         let say = |x: &str| -> Vec<El<'_>> { each_word(x, 13.0, 400, th::SOFT) };
         let mut said = say("Drop pictures here, paste one (");
-        said.extend([kbd("Ctrl"), words("+", 13.0, 400, th::SOFT).into(), kbd("V")]);
+        said.extend([kbd(if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" }), words("+", 13.0, 400, th::SOFT).into(), kbd("V")]);
         said.extend(say("), or"));
         said.push(gap(4.0));
         said.push(link("choose files", 13.0, Message::Images(ImgMsg::Upload)));

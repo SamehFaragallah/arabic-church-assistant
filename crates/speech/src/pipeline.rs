@@ -681,7 +681,7 @@ fn load_model(sh: &Arc<Shared>) {
     let cfg = lock(&sh.cfg).clone();
     if !loader.available() {
         // (the old engine sent the operator to a download; this app has none: the model's file comes with the app)
-        let msg = format!("{LABEL} is not in this copy of the app (its file in engine\\models is missing). Install the app again, or choose Soniox in Settings → Listening.");
+        let msg = format!("{LABEL} is not in this copy of the app (its file is missing). Install the app again, or choose Soniox in Settings → Listening.");
         status(sh, "no-model", &msg, None);
         lock(&sh.st).ready = Some(Err(msg));
         return;

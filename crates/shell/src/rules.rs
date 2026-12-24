@@ -691,7 +691,8 @@ pub fn describe(screens: &[Screen]) -> String {
 
 /// How the display fills a screen of its own. Composed is the way on Windows (the most tested; the screen drops once
 /// blamed on winit's full screen were the screens waking from sleep at a made-up key press, 21 Dec 2026, NOTES.md);
-/// `ACA_DISPLAY_WINDOW=fullscreen` brings the other back to compare. A Mac keeps its own full screen (a Space).
+/// `ACA_DISPLAY_WINDOW=fullscreen` brings the other back to compare. And on a Mac, where winit's full screen is the Mac's
+/// own (a Space: platform/mac.rs has why not).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayWay {
     /// winit's full screen: borderless, exactly the screen's rectangle, marked full screen for the taskbar
@@ -702,9 +703,9 @@ pub enum DisplayWay {
 }
 
 impl Default for DisplayWay {
-    /// Windows: composed; elsewhere: full screen
+    /// Windows and a Mac: composed; elsewhere: full screen
     fn default() -> DisplayWay {
-        if cfg!(windows) { DisplayWay::Composed } else { DisplayWay::FullScreen }
+        if cfg!(any(windows, target_os = "macos")) { DisplayWay::Composed } else { DisplayWay::FullScreen }
     }
 }
 

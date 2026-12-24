@@ -84,7 +84,7 @@ fn a_service_from_start_to_quit() {
 
     // the projector taken out: after the reports settle, the display is made again as a window on the laptop
     fake.set_screens(vec![laptop()]);
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(300));
     assert!(a.drec.is_some_and(|r| r.id == d.id), "not before 800 ms");
     let _ = a.update(later(900));
@@ -97,7 +97,7 @@ fn a_service_from_start_to_quit() {
     assert!(has(&journal(&mut a), "Bounds(Display, Rect { x: 940, y: 20, width: 960, height: 540 })"));
     // plugged in again: back to the projector, full screen
     fake.set_screens(vec![laptop(), projector()]);
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(900));
     let d3 = a.drec.expect("made again");
     assert!(a.d_own);
@@ -107,7 +107,7 @@ fn a_service_from_start_to_quit() {
     let mut s = vec![laptop(), projector()];
     s[0].work_area.height = 1000;
     fake.set_screens(s);
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(900));
     assert!(!has(&journal(&mut a), "The screens changed"));
 
@@ -330,11 +330,11 @@ fn the_main_screen_drops_out_through_the_program() {
     // the OLED gone: Windows moves the console to the VG259QM before the screens are read again
     fake.set_screens(vec![vg(0, 0, 1024, 768, 768, true)]);
     let _ = a.update(Msg::Read(c, Some(aca_shell::rules::Win { rect: Rect::new(-8, -8, 1040, 744), maximized: true, ..Default::default() })));
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(900));
     fake.set_screens(vec![vg(0, 0, 1920, 1080, 1032, true)]);
     let _ = a.update(Msg::Read(c, Some(aca_shell::rules::Win { rect: Rect::new(-8, -8, 1936, 1048), maximized: true, ..Default::default() })));
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(1800));
     let during = journal(&mut a);
     assert!(has(&during, "MAG321UX OLED, the console's screen, is gone: nothing is moved for 8 s"), "{during:?}");
@@ -345,7 +345,7 @@ fn the_main_screen_drops_out_through_the_program() {
     // both back as before; the console left on the VG259QM by Windows
     fake.set_screens(vec![oled(2160), vg(3840, 535, 1920, 1080, 1080, false)]);
     let _ = a.update(Msg::Read(c, Some(aca_shell::rules::Win { rect: Rect::new(3832, 527, 1936, 1048), maximized: true, ..Default::default() })));
-    let _ = a.update(Msg::Poll);
+    let _ = a.update(Msg::Cmd(Cmd::LookAtScreens));
     let _ = a.update(later(2700));
     let back = journal(&mut a);
     assert!(has(&back, "is back: the console goes back on it"), "{back:?}");
