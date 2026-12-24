@@ -6,7 +6,7 @@ use super::{Pick, Platform, Tray};
 use crate::rules::{NativeBox, Rect, Screen, TrayItem, TrayMenu, Win};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSScreen, NSView};
-use objc2_foundation::{NSNumber, NSRect, NSString};
+use objc2_foundation::{NSNumber, NSPoint, NSRect, NSSize, NSString};
 use raw_window_handle::RawWindowHandle;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -62,7 +62,7 @@ impl Platform for Mac {
         let main_h = NSScreen::screens(mtm).iter().next().map_or(0.0, |s| s.frame().size.height);
         let view: &NSView = unsafe { h.ns_view.cast().as_ref() };
         let Some(w) = view.window() else { return false };
-        let frame = NSRect::new((r.x as f64, main_h - r.y as f64 - r.height as f64).into(), (r.width as f64, r.height as f64).into());
+        let frame = NSRect::new(NSPoint::new(r.x as f64, main_h - r.y as f64 - r.height as f64), NSSize::new(r.width as f64, r.height as f64));
         w.setFrame_display(frame, true);
         true
     }

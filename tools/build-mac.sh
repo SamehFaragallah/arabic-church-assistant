@@ -38,6 +38,16 @@ else
   echo "arm64 or x64, not $ARCH" >&2; exit 2
 fi
 [ -n "$VERSION" ] || { echo "The version was not found in crates/app/Cargo.toml." >&2; exit 1; }
+# the speech model (too large for the repository): the zip engine/church-model.json names, checked against its SHA-256
+json() { sed -n "s/.*\"$1\": *\"\{0,1\}\([^\",]*\).*/\1/p" "$SRC/engine/church-model.json" | head -1; }
+if [ ! -f "$SRC/engine/models/$(json name)/$(json file)" ]; then
+  echo "-- the speech model ($(( $(json size) / 1000000 )) MB) from the app's release"
+  M="$(mktemp -d)"
+  curl -fL --retry 5 -o "$M/model.zip" "$(json url)"
+  [ "$(shasum -a 256 "$M/model.zip" | cut -d' ' -f1)" = "$(json sha256)" ] || { echo "The model did not arrive whole: run this again." >&2; exit 1; }
+  unzip -q -o "$M/model.zip" 'models/*' -d "$SRC/engine"
+  rm -rf "$M"
+fi
 for f in web/remote.html engine/church-model.json data/en_kjv.json assets/fonts assets/icon.png; do
   [ -e "$SRC/$f" ] || { echo "Missing from the workspace: $f" >&2; exit 1; }
 done

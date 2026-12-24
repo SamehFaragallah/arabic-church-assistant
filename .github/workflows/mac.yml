@@ -1,0 +1,32 @@
+# The Mac version built, tested and started on GitHub's own Mac (signed only "ad hoc": the download people get is signed and
+# notarized on the developer's Mac, tools/build-mac.sh). By hand (Actions, Mac, Run workflow) or by a push to mac-build.
+name: Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-build]
+jobs:
+  apple-chip:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/mac
+          key: mac-arm64-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: mac-arm64-
+      - run: rustup update stable --no-self-update && rustc --version && sw_vers
+      - name: The app
+        run: PROFILE=fast bash tools/build-mac.sh arm64
+      - name: Started
+        run: bash tools/mac-look.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-look
+          path: target/mac-look
+          if-no-files-found: ignore
