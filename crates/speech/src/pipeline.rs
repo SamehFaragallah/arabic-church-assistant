@@ -93,6 +93,8 @@ struct Job {
     /// the lines to listen out for as they were when the sentence was cut (the same as when it is decoded, live; a test
     /// file read at full speed runs ahead of the model, and engine.py then used the lines of a later moment)
     phrases: Arc<Vec<String>>,
+    /// a song's lines are among them
+    sung: bool,
 }
 
 #[derive(Default)]
@@ -100,8 +102,9 @@ struct State {
     finals: VecDeque<Job>,
     partial: Option<Job>,
     done_ids: BTreeSet<u64>,
-    /// the lines the model listens out for now
+    /// the lines the model listens out for now, and whether a song's are among them
     phrases: Arc<Vec<String>>,
+    sung: bool,
     said_in: Vec<&'static str>,
     busy: bool,
     /// Some(Ok(where)) once the model is loaded, Some(Err) when it could not be
@@ -312,7 +315,8 @@ impl Pipeline {
         if !self.cfg.phrases {
             p.clear();
         }
-        lock(&self.sh.st).phrases = Arc::new(p);
+        let mut st = lock(&self.sh.st);
+        (st.phrases, st.sung) = (Arc::new(p), self.songs_on && !self.phrase_songs.is_empty());
     }
 
     /// Singing started or stopped being heard (with SONG_HOLD after): the songs' lines are listened for, or set aside.
@@ -340,7 +344,7 @@ impl Pipeline {
         let no_model = !self.sh.loaded.load(Ordering::Relaxed);
         {
             let mut st = lock(&self.sh.st);
-            let job = Job { sid: p.id, audio: p.audio, started: p.started, queued: Instant::now(), no_model, phrases: st.phrases.clone() };
+            let job = Job { sid: p.id, audio: p.audio, started: p.started, queued: Instant::now(), no_model, phrases: st.phrases.clone(), sung: st.sung };
             if p.kind == Kind::Final {
                 st.finals.push_back(job);
                 if st.partial.as_ref().is_some_and(|j| j.sid == p.id) {
@@ -704,8 +708,12 @@ fn load_model(sh: &Arc<Shared>) {
     .unwrap_or_else(|e| Err(panic_text(e)));
     match made {
         Ok(mut m) => {
-            let phrases = lock(&sh.st).phrases.clone();
+            let (phrases, sung) = {
+                let st = lock(&sh.st);
+                (st.phrases.clone(), st.sung)
+            };
             m.set_decoding(1, &phrases, *lock(&sh.boost));
+            m.set_sung(sung);
             let info = m.info();
             let msg = format!("Ready — {} running on the {}.", info.label, info.place);
             *lock(&sh.info) = Some(info.clone());
@@ -800,7 +808,7 @@ fn work(sh: &Arc<Shared>) {
             };
             let dur = job.audio.len() as f64 / RATE as f64;
             let late = is_final && job.no_model && job.queued.elapsed() > Duration::from_secs(3); // it waited for a model to load
-            let phrases = job.phrases.clone();
+            let (phrases, sung) = (job.phrases.clone(), job.sung);
             let lang = lock(&sh.language).clone();
             let both = sh.interp.load(Ordering::Relaxed);
             let res = {
@@ -809,6 +817,7 @@ fn work(sh: &Arc<Shared>) {
                     Some(model) => {
                         let r = catch_unwind(AssertUnwindSafe(|| {
                             model.set_decoding(1, &phrases, *lock(&sh.boost));
+                            model.set_sung(sung);
                             let r = transcribe(model.as_mut(), &job.audio, &lang, is_final, both);
                             (r, *model.speed_mut())
                         }));

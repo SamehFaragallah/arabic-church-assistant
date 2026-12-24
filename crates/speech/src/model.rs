@@ -35,6 +35,9 @@ pub const MODEL_FILE: &str = "model-q4_k.gguf";
 /// lines are used only while singing is heard (the pipeline), as a song's lines left on pulled a sermon's words
 /// (5.8 -> 10.7 % at 1.5). VF_BOOST_* for tests.
 pub const BOOST_DEFAULT: f64 = 1.5;
+/// An answer with the lines on the screen that is less sure than this (the mean log-probability of its pieces) is asked for
+/// again without them, and one that is surer by as much is taken instead (`Decoder::decode` below).
+const LINES_DOUBT: f64 = 0.3;
 
 fn boost_cfg() -> BoostCfg {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
@@ -106,6 +109,8 @@ pub struct Model {
     beams: usize,
     phrases: Vec<String>,
     boost: f64,
+    /// a song's lines are among them (singing is heard)
+    sung: bool,
     built: Option<Arc<Phrases>>,
     log: Logger,
 }
@@ -161,6 +166,7 @@ impl Model {
                 beams: 1,
                 phrases: vec![],
                 boost: BOOST_DEFAULT,
+                sung: false,
                 built: None,
                 log: log.clone(),
             })
@@ -245,6 +251,11 @@ impl Model {
         self.boost = boost;
     }
 
+    /// Whether a song's lines are among those of `set_decoding` (it is singing that is heard).
+    pub fn set_sung(&mut self, sung: bool) {
+        self.sung = sung;
+    }
+
     pub fn phrases(&self) -> &[String] {
         &self.phrases
     }
@@ -299,8 +310,24 @@ impl Model {
 }
 
 impl Decoder for Model {
+    /// (A verse's lines stay on for ten minutes, and a sentence that has nothing to do with them was sometimes pulled into
+    /// their words, up to a whole answer of them again and again: with the wrong verse on the screen 19.4 % word errors
+    /// instead of 13.8 % over 391 sentences of services, sermons and English, 24 Dec 2026. The model says so itself: it is
+    /// not sure of such an answer. It is then asked without the lines, and that answer is taken when it is clearly surer:
+    /// 14.4 %, and Bible readings with their own verse on the screen 4.9 % instead of 5.8 %. Not while singing: a song's
+    /// lines are right where the model alone is not sure either.)
     fn decode(&mut self, audio: &[f32], lang: Option<&str>, beams: usize) -> Result<(String, f64), String> {
-        self.decode_raw(audio, lang, beams)
+        let (text, score) = self.decode_raw(audio, lang, beams)?;
+        if self.phrases.is_empty() || self.sung || score > -LINES_DOUBT {
+            return Ok((text, score));
+        }
+        let (lines, built) = (std::mem::take(&mut self.phrases), self.built.take());
+        let alone = self.decode_raw(audio, lang, beams);
+        (self.phrases, self.built) = (lines, built);
+        Ok(match alone {
+            Ok((t, s)) if s > score + LINES_DOUBT => (t, s),
+            _ => (text, score),
+        })
     }
     fn beams(&self) -> usize {
         self.beams

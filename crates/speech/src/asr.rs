@@ -23,6 +23,8 @@ pub trait Asr: Decoder + Send {
     fn info(&self) -> AsrInfo;
     /// The lines to listen out for and how strongly (model::Model::set_decoding).
     fn set_decoding(&mut self, beam: usize, phrases: &[String], boost: Option<f64>);
+    /// Whether a song's lines are among them.
+    fn set_sung(&mut self, _sung: bool) {}
 }
 
 /// Loads the model. `available`: its file is on this computer (else the state is `no-model`).
@@ -37,6 +39,9 @@ impl Asr for Model {
     }
     fn set_decoding(&mut self, beam: usize, phrases: &[String], boost: Option<f64>) {
         Model::set_decoding(self, beam, phrases, boost)
+    }
+    fn set_sung(&mut self, sung: bool) {
+        Model::set_sung(self, sung)
     }
 }
 
