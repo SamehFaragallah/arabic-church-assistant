@@ -176,14 +176,15 @@ fn every_call_and_event_of_the_pages() {
         .and_then(|s| s.get("remotePin").and_then(Value::as_str).map(str::to_string)).expect("a PIN in settings.json");
 
     // ---- the pages and their files
+    // (the old console's own pages: only where they are, not in the repository)
+    let dev = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web-dev").is_dir();
     for (p, ct, by) in [("/", "text/html", "server (web-dev/index.html)"), ("/settings", "text/html", "server (web-dev/settings.html)"),
         ("/display", "text/html", "server (web/display.html)"), ("/remote", "text/html", "server (web/remote.html)"),
         ("/viewer", "text/html", "server (web/remote.html as viewer)"), ("/cast", "text/html", "server (web/cast.html)"),
         ("/app.js", "text/javascript", "server (web-dev)"), ("/engine.js", "text/javascript", "server (web-dev)"),
         ("/welcome.js", "text/javascript", "server (web-dev)"), ("/i18n.js", "text/javascript", "server (web)"),
         ("/qr.js", "text/javascript", "server (web)"), ("/fonts.js", "text/javascript", "server (web)"), ("/styles.css", "text/css", "server (web)")] {
-        // (the old console's own pages: only where they are, not in the repository)
-        if by.contains("web-dev") && !std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web-dev").is_dir() {
+        if by.contains("web-dev") && !dev {
             continue;
         }
         let a = get(port, p);
@@ -405,7 +406,7 @@ fn every_call_and_event_of_the_pages() {
     let fails: Vec<&Row> = w.rows.iter().filter(|r| !r.ok).collect();
     let n = w.rows.len();
     println!("{} calls and events, {} OK, {} failing", n, n - fails.len(), fails.len());
-    assert_eq!(n, 145, "every call and event of the pages");
+    assert_eq!(n, if dev { 145 } else { 140 }, "every call and event of the pages");
     assert!(fails.is_empty(), "failing:\n{}", fails.iter().map(|r| format!("{} -> {}", r.call, r.result)).collect::<Vec<_>>().join("\n"));
     // nothing reached the internet: every service call went to the stand-in
     println!("asked of the stand-in: {:?}", net.asked.lock().unwrap());

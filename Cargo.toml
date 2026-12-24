@@ -10,6 +10,7 @@ iced_graphics = { path = "vendor/iced_graphics" }
 iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
 iced_wgpu = { path = "vendor/iced_wgpu" }
 iced_widget = { path = "vendor/iced_widget" }
+tiny_http = { path = "vendor/tiny_http" }
 
 # the speech model's runtime, with a fix for Macs (vendor/README.md)
 [patch."https://github.com/SamehFaragallah/SamehASR"]

@@ -1,6 +1,6 @@
 [package]
 name = "aca-detect"
-version = "4.0.0"
+version = "4.0.1"
 edition = "2024"
 
 # No dependencies: the .onnx reader and the loops are our own (21 Dec 2026: this replaced tract-onnx, ~20 MB of the

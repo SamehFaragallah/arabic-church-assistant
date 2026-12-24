@@ -322,3 +322,36 @@ fn words_on_the_screen() {
     assert!(c["keyterms"].as_array().unwrap().iter().any(|k| k == "ترنيمة"));
     t.s.stop();
 }
+
+/// Many connect in the same moment and stay connected, as a console and its phones do when a service begins: each gets its
+/// answer. (24 Dec 2026, seen on a slow Mac: a console's request had no answer for ten minutes. tiny_http wakes a waiting
+/// thread for a new connection; one more that came before that thread was up was counted on it as well, and waited until some
+/// other connection ended: vendor/tiny_http.)
+#[test]
+fn many_at_the_same_moment() {
+    use std::io::{Read, Write};
+    let t = start("many");
+    for round in 0..40 {
+        // (more of them each time than there are threads left waiting from the time before)
+        let n = 5 + round;
+        let all = std::sync::Arc::new(std::sync::Barrier::new(n));
+        let asked: Vec<_> = (0..n)
+            .map(|_| {
+                let (all, port) = (all.clone(), t.port);
+                std::thread::spawn(move || {
+                    all.wait();
+                    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+                    s.set_read_timeout(Some(std::time::Duration::from_secs(8))).expect("a limit");
+                    s.write_all(b"GET /api/links HTTP/1.1\r\nHost: localhost\r\n\r\n").expect("asked");
+                    let mut b = [0u8; 15];
+                    let ok = s.read_exact(&mut b).is_ok() && &b == b"HTTP/1.1 200 OK";
+                    (s, ok)
+                })
+            })
+            .collect();
+        let kept: Vec<_> = asked.into_iter().map(|h| h.join().expect("its thread")).collect();
+        let none = kept.iter().filter(|k| !k.1).count();
+        assert_eq!(none, 0, "round {round}: {none} of {n} had no answer");
+    }
+    t.s.stop();
+}

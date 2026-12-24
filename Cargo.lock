@@ -20,7 +20,7 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
 name = "aca-app"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-brain",
  "aca-client",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "aca-detect"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-speech",
  "serde_json",
@@ -110,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "aca-director"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-quotes",
  "aca-songs",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "aca-host"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-speech-api",
  "serde_json",
@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "aca-media"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-host",
  "aca-speech-api",
@@ -164,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "aca-net"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-host",
  "aca-speech-api",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "aca-quotes"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-text",
  "indexmap",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "aca-server"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-host",
  "aca-quotes",
@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "aca-songs"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-text",
  "indexmap",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "aca-speech"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "aca-detect",
  "aca-speech-api",
@@ -323,14 +323,14 @@ dependencies = [
 
 [[package]]
 name = "aca-speech-api"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "aca-text"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "regex",
  "serde",
@@ -5710,8 +5710,6 @@ dependencies = [
 [[package]]
 name = "tiny_http"
 version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "389915df6413a2e74fb181895f933386023c71110878cd0825588928e64cdc82"
 dependencies = [
  "ascii",
  "chunked_transfer",

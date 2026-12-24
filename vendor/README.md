@@ -81,3 +81,10 @@ AMD's and Intel's graphics do, Apple's write the whole vector, and the model hea
 letter and the same speed on an RTX 4070.
 `src/models/cohere.rs`, `gpu_differs` (new): the graphics card's result beside the processor's for one short sound. The app asks
 for it each time the model is loaded on a card (0.1 s) and uses the processor when they are far apart (crates/speech/src/model.rs).
+
+`tiny_http` 0.12.0 (the app's HTTP server, MIT / Apache-2.0, https://github.com/tiny-http/tiny-http): `src/util/task_pool.rs`,
+`spawn` (24 Dec 2026). A thread woken for one connection still counted as free until it was up; a second connection that came
+in that moment was put in the queue for it too, and had no thread until some other connection ended. The console's request then
+had no answer, for ten minutes at most: rare on a fast PC, seen on a slow Mac. Now a new thread is made unless more threads wait
+than there are connections in the queue. The test: `many_at_the_same_moment` (crates/server/tests/server.rs; without the change
+it failed each time here).
