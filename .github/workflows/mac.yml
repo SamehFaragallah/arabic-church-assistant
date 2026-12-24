@@ -92,8 +92,8 @@ jobs:
           if-no-files-found: ignore
   tests:
     if: ${{ !contains(github.event.head_commit.message, '[runtime]') }}
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: macos-15-intel
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -102,8 +102,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target/tests
-          key: mac-tests-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: mac-tests-
+          key: mac-tests-intel-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: mac-tests-intel-
       - run: rustup update stable --no-self-update
       - name: Every test that can run on a Mac
         run: cargo test --workspace --profile fast --target-dir target/tests --no-fail-fast 2>&1 | tee tests.log | grep -E "^error|^ +--> |test result|FAILED|panicked|Running" ; test ${PIPESTATUS[0]} = 0
@@ -114,7 +114,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target/tests
-          key: mac-tests-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          key: mac-tests-intel-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
