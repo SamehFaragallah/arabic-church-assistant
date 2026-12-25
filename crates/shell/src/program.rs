@@ -160,6 +160,10 @@ pub struct App {
     pub d_own: bool,
     pub d_full: bool,
     pub display: Shown,
+    /// reads the pictures that go on the screen aside (the display's and the preview's)
+    read_picture: crate::shown::Reader,
+    /// what of it the platform was told to draw at once (`draw_while_moving`)
+    d_told: u64,
     cursor_until: Option<Instant>,
     pub numbers: Vec<(Id, NumberWin)>,
     /// the numbers that have drawn (the self-check waits for them: 21 Dec 2026, two visible runs pictured the main
@@ -227,6 +231,8 @@ pub struct App {
     /// the display's own handle (Windows), and when it is raised once more after being placed again
     pub d_hwnd: Option<isize>,
     raise_at: Option<Instant>,
+    /// when the pictures that are no longer on the screen are let go of
+    forget_at: Option<Instant>,
     /// the display has its frame (a window), and the rectangle it last had as a window (composed way)
     pub d_framed: bool,
     d_window_rect: Option<Rect>,
@@ -311,6 +317,10 @@ impl App {
         let (tx, rx) = mpsc::unbounded();
         let desk = Arc::new(Desk::new(platform.clone(), tx.clone(), &o.base, &o.data, &o.root, o.offline, log.clone()));
         let client = Client::new(&o.base);
+        let came = tx.clone();
+        let read_picture = crate::shown::reader(move || {
+            let _ = came.unbounded_send(Cmd::PreviewPicture);
+        });
         let screens = screens(&*platform);
         let mut app = App {
             client: client.clone(),
@@ -330,7 +340,9 @@ impl App {
             drec: None,
             d_own: false,
             d_full: false,
-            display: Shown::new(Some(o.data.join("images"))),
+            display: Shown::new(Some(o.data.join("images"))).with_reader(read_picture.clone()),
+            read_picture,
+            d_told: 0,
             cursor_until: None,
             numbers: Vec::new(),
             numbers_until: None,
@@ -376,6 +388,7 @@ impl App {
             steps: None,
             d_hwnd: None,
             raise_at: None,
+            forget_at: None,
             d_framed: false,
             d_window_rect: None,
             d_asked: false,
@@ -848,7 +861,7 @@ impl App {
         let d = self.desk.clone();
         let thumbs: Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync> = Arc::new(move |id: &str| aca_console::Shell::video_thumb(&*d, id));
         let tx = self.desk.tx.clone();
-        let preview = ConsolePreview::new(Some(self.images.clone()), self.spot.clone()).with_thumbs(thumbs, move || {
+        let preview = ConsolePreview::new(Some(self.images.clone()), self.spot.clone(), Some(self.read_picture.clone())).with_thumbs(thumbs, move || {
             let _ = tx.unbounded_send(Cmd::PreviewPicture);
         });
         c.set_preview(Box::new(preview));
@@ -871,10 +884,13 @@ impl App {
         Task::batch(tasks)
     }
     fn to_console(&mut self, m: aca_console::Message) -> Task<Msg> {
-        match self.console.as_mut() {
-            Some(c) => c.update(m).map(Msg::Console),
-            None => Task::none(),
+        let Some(c) = self.console.as_mut() else { return Task::none() };
+        let t = c.update(m).map(Msg::Console);
+        // (the picture on the screen as it is moved: at once, not when the server says it: 24 Dec 2026)
+        if let Some(f) = c.take_framing() {
+            self.display.framing(&f, Instant::now());
         }
+        t
     }
     /// notify(): the console and the tray told whether the display is open
     fn notify(&mut self) -> Task<Msg> {
@@ -1112,6 +1128,12 @@ impl App {
         let t = self.step(m);
         self.live_follow();
         self.tell_video_page();
+        // (something new on the display, or a change under way: drawn also while the mouse is moving in the console)
+        let new = self.display.version();
+        if self.drec.is_some() && (new != self.d_told || self.display.moving(Instant::now())) {
+            self.d_told = new;
+            self.platform.draw_while_moving(Duration::from_millis(600));
+        }
         t
     }
     fn step(&mut self, m: Msg) -> Task<Msg> {
@@ -1289,7 +1311,11 @@ impl App {
             Cmd::CloseDisplay => self.close_display(),
             Cmd::ToggleFullScreen => self.full_screen(None, "double-click"),
             Cmd::DisplayFull => self.full_screen(None, "Display options"),
+            // (a video's picture for the preview, or a picture that goes on the screen)
             Cmd::PreviewPicture => {
+                if self.display.picture_came(Instant::now()) {
+                    self.forget_at = Some(Instant::now() + Duration::from_secs(2));
+                }
                 if let Some(c) = self.console.as_mut() {
                     c.preview_changed();
                 }
@@ -1427,6 +1453,10 @@ impl App {
                 self.video = e.data.get("type").and_then(Value::as_str) == Some("video");
                 if self.video {
                     self.video_id = e.data.get("video").and_then(|v| v.get("id")).and_then(Value::as_str).unwrap_or("").to_string();
+                }
+                // (the picture that was up is not kept in memory: 60 MB for a phone's photograph)
+                if self.display.picture().is_some() {
+                    self.forget_at = Some(now + Duration::from_secs(2));
                 }
                 self.display.screen(&e.data, now);
                 // SEAM(video): a web view inside the display window plays the YouTube video while one is up; the native
@@ -1673,6 +1703,10 @@ impl App {
                     t.push(self.bring_forward(c.id));
                 }
             }
+        }
+        if self.forget_at.is_some_and(|a| a <= now) {
+            self.forget_at = None;
+            aca_display::widgets::keep_only(self.display.picture().as_deref());
         }
         if self.raise_at.is_some_and(|a| a <= now) {
             self.raise_at = None;
@@ -2000,6 +2034,7 @@ impl App {
         self.watch.due().is_some()
             || self.keeper.due().is_some()
             || self.raise_at.is_some()
+            || self.forget_at.is_some()
             || self.handback_at.is_some()
             || self.video_again_at.is_some()
             || (self.video_view.is_some() && !self.video_drawn && !self.video_retried)

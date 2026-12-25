@@ -165,7 +165,20 @@
   .now[data-type="show"] .nl p { font: 400 15.5px/1.75 var(--ar); color: #fff; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
   .now[data-type="message"] .nl b { font-size: 17px; font-weight: 600; color: #fff; }
   .now[data-type="message"] .nl p { font-size: 14.5px; color: var(--text2); }
-  .now[data-type="clear"] .nl p, .now[data-type="image"] .nl p { font-size: 13.5px; color: var(--dim); }
+  .now[data-type="clear"] .nl p, .now[data-type="link"] .nl p { font-size: 13.5px; color: var(--dim); }
+  /* a picture on the screen (24 Dec 2026): whole, or the part of it that is on the screen */
+  .shot { position: relative; background: #000; overflow: hidden; }
+  .shot img { display: block; width: 100%; height: auto; max-height: 68vh; object-fit: contain; }
+  .shot.part { aspect-ratio: 16 / 9; }
+  .shot.part img { position: absolute; left: 0; top: 0; width: auto; max-width: none; max-height: none; transform-origin: 0 0; transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
+  .shot:not(.in) { min-height: 180px; }
+  .shot:not(.in) img { opacity: 0; }
+  .shot img { transition: opacity .25s; }
+  .now .shot { position: absolute; inset: 0; }
+  .now .shot img { height: 100%; max-height: none; }
+  .now .shot.part { aspect-ratio: auto; }
+  .now .shot.part img { height: auto; }
+  .said .pic .shot { border-radius: 6px; border: 1px solid var(--line); }
   .nlab, .nnum { position: absolute; bottom: 8px; max-width: 58%; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nlab { right: 12px; unicode-bidi: plaintext; }
   .nnum { left: 12px; }
@@ -530,6 +543,7 @@
     <label class="tlang" data-ic="globe" data-s="16"><span>Translate into</span><select class="tl-sel"></select></label>
     <section class="tpanel" id="tPanel">
       <header class="thead"><div><small><i class="dot"></i><span id="tKind">On the screen</span></small><b id="tTitle" dir="auto">—</b></div><span id="tMeta"></span></header>
+      <div class="shot" id="tShot" hidden></div>
       <div class="tlist" id="tList"></div>
     </section>
     <section class="sec" id="tNextSec" hidden><h2>Next slide</h2><div class="tpanel next"><div class="tlist" id="tNext"></div></div></section>
@@ -625,9 +639,6 @@
       try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
     }
   }
-  // Opened from the QR code in the app's Images tab (13 Dec 2026): straight to Pictures, once it is connected
-  let goPictures = !VIEWER && new URLSearchParams(location.search).get('go') === 'pictures';
-  if (goPictures) { try { sessionStorage.setItem('vf.remoteTab', 'screen'); } catch { /* ignore */ } }
   const SCAN = 'Scan the QR code in Arabic Church Assistant, under Settings → Phone remote.';
   if (onTunnel) { $('#pinRow').hidden = true; $('#connSub').textContent = SCAN; }
   $('#pin').value = onTunnel ? '' : pin;
@@ -638,8 +649,8 @@
   const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
   const hhmm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const arNum = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
-  const TAB = VIEWER ? { translate: 'On screen', live: 'Live', share: 'Share' } : { screen: 'Screen', bible: 'Bible', videos: 'Videos', translate: 'Translate', live: 'Live' };
-  const TABKEY = VIEWER ? 'vf.viewerTab' : 'vf.remoteTab';
+  const TAB = VIEWER ? { live: 'Live', translate: 'Screen', share: 'Share' } : { screen: 'Screen', bible: 'Bible', videos: 'Videos', translate: 'Translate', live: 'Live' };
+  const TABKEY = VIEWER ? 'vf.viewerAt' : 'vf.remoteTab';
   const ENGINE = { google: 'Google', soniox: 'Soniox', local: 'On this PC' };
   function setMsg(text, bad) { $('#msg').textContent = text || ''; $('#msg').className = bad ? 'msg' : 'msg info'; }
   function setPill(text, cls) { $('#pillText').textContent = text; $('#pill').className = 'pill' + (cls ? ' ' + cls : ''); }
@@ -660,13 +671,6 @@
       lock(false);
       setMsg('');
       render(j);
-      if (goPictures) {
-        goPictures = false;
-        try { history.replaceState(null, '', location.pathname); } catch { /* ignore */ }
-        if (document.body.dataset.tab !== 'screen') openTab('screen');
-        $('#picBox').open = true;                       // (its pictures come with it: the fold's toggle)
-        setTimeout(() => $('#picBox').scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
-      }
       return j;
     } catch (e) {
       // a wrong PIN, or a link from a tunnel that has closed since: nothing more is asked until it is put right
@@ -728,6 +732,7 @@
     renderFound(j.found || [], j.foundSeq, sc, v);
     renderNow(sc);
     if (VIEWER && document.body.dataset.tab === 'share') paintShare();
+    screenShot(sc);
     // the Translate tab follows the screen: new words there are translated as they come up
     if (document.body.dataset.tab === 'translate' && sc.key !== shownTextKey) loadScreenText();
     placePlayer();
@@ -752,6 +757,37 @@
     $('#vidNowSec').hidden = !v;
   }
 
+  // ---- a picture on the screen, itself (24 Dec 2026, the user: "instead of showing «showing a picture», actually show the
+  // image"). p: { k, zoom, x, y } as the computer tells it: whole, as large as the phone is wide, or the part of it that is on
+  // the screen, moved as it is moved there (placed as web/display.html does)
+  function shot(box, p, then) {
+    let img = box.querySelector('img');
+    if (!img) { img = new Image(); img.alt = ''; box.replaceChildren(img); window.addEventListener('resize', () => box.pic && placeShot(box)); }
+    box.pic = p;
+    if (box.dataset.k !== p.k) {
+      box.dataset.k = p.k;
+      box.classList.remove('in');
+      img.onload = () => { box.classList.add('in'); placeShot(box); if (then) then(true); };
+      img.onerror = () => { if (then) then(false); };
+      img.src = '/api/viewer/picture?k=' + encodeURIComponent(p.k);
+    }
+    placeShot(box);
+  }
+  function placeShot(box) {
+    const img = box.querySelector('img'), p = box.pic, part = p.zoom > 1.001;
+    box.classList.toggle('part', part);
+    if (!part || !img.naturalWidth) { img.style.transform = ''; return; }
+    const W = box.clientWidth, H = box.clientHeight, s = Math.min(W / img.naturalWidth, H / img.naturalHeight) * p.zoom, w = img.naturalWidth * s, h = img.naturalHeight * s;
+    const at = (size, view, c) => (size <= view ? (view - size) / 2 : Math.min(0, Math.max(view - size, view / 2 - c * size)));
+    img.style.transform = `translate(${at(w, W, p.x == null ? 0.5 : p.x)}px, ${at(h, H, p.y == null ? 0.5 : p.y)}px) scale(${s})`;
+  }
+  // the Screen tab's picture (Translate on the remote): there while one is up
+  function screenShot(sc) {
+    const box = $('#tShot');
+    box.hidden = !sc.pic;
+    if (sc.pic) shot(box, sc.pic);
+  }
+
   // ---- what is on the screen: its words in a black 16:9 picture, the song's slides (tap one to show it), the next slide
   let stripSig = '';
   function renderNow(sc) {
@@ -762,13 +798,18 @@
     now.hidden = type === 'video';
     now.dataset.type = type;
     box.replaceChildren();
+    const old = now.querySelector('.shot');
+    if (old && !sc.pic) old.remove();
     const put = (t, tag) => { const el = document.createElement(tag || 'p'); el.textContent = t; el.dir = 'auto'; box.appendChild(el); };
     let lab = '', num = '';
     if (lyr) { lines.slice(0, 6).forEach(t => put(t)); lab = sc.title || ''; num = sc.total ? `${sc.slide} / ${sc.total}` : ''; }
     else if (type === 'show') { put(lines.join(' ') || sc.label || ''); lab = sc.label || ''; num = sc.labelEn || ''; }
     else if (type === 'message') { if (sc.title) put(sc.title, 'b'); lines.slice(0, 4).forEach(t => put(t)); }
-    else if (type === 'image') put(sc.title ? 'Picture: ' + sc.title : 'A picture is showing');
-    else if (type === 'link') put('The viewer’s QR code is showing');
+    else if (type === 'image') {
+      const b = old || document.createElement('div');
+      if (!old) { b.className = 'shot'; now.prepend(b); }
+      if (sc.pic) shot(b, sc.pic);
+    } else if (type === 'link') put(sc.link === 'pictures' ? 'The QR code for adding pictures is showing' : 'The viewer’s QR code is showing');
     else if (type !== 'video') put('The screen is clear');
     now.classList.toggle('n3', lyr && lines.length >= 3 && lines.length < 5);
     now.classList.toggle('n5', lyr && lines.length >= 5);
@@ -830,11 +871,12 @@
       items.forEach((it, i) => {
         const row = document.createElement('div');
         row.className = 'row';
-        row.dataset.key = it.kind === 'video' ? 'v:' + it.id : 'r:' + it.labelEn;
+        const titled = it.kind === 'video' || it.kind === 'song';
+        row.dataset.key = it.kind === 'video' ? 'v:' + it.id : it.kind === 'song' ? 's:' + it.id : 'r:' + it.labelEn;
         row.innerHTML = '<span class="pn"></span><div class="rt"><b dir="auto"></b><small dir="auto"></small></div>';
         row.querySelector('.pn').textContent = i + 1;
-        row.querySelector('b').textContent = it.kind === 'video' ? it.title : (it.label || it.labelEn);
-        row.querySelector('small').textContent = it.kind === 'video' ? 'Hymn · video' : [it.labelEn, it.text].filter(Boolean).join(' · ');
+        row.querySelector('b').textContent = titled ? it.title : (it.label || it.labelEn);
+        row.querySelector('small').textContent = it.kind === 'video' ? 'Hymn · video' : it.kind === 'song' ? 'Song lyrics' : [it.labelEn, it.text].filter(Boolean).join(' · ');
         row.appendChild(mkBtn(it.kind === 'video' ? 'Play' : 'Show', async () => { const j = await act('plan-go', { index: i }); if (j) { toast(j.message || 'Done'); later(800); } }, 'ghost'));
         box.appendChild(row);
       });
@@ -945,7 +987,8 @@
   // ---- Pictures (13 Dec 2026, the user: «Add image to program through admin remote on phone. Ability to choose images from
   // phone»): pictures chosen on this phone go into the app's Images, one at a time; the app's pictures, small, to tap and
   // show whole (zoomed in from the computer, as before)
-  const picUrl = name => '/api/remote/thumb?pin=' + encodeURIComponent(pin) + '&name=' + encodeURIComponent(name);
+  // (t: one that is turned on the computer is another picture to this phone)
+  const picUrl = it => '/api/remote/thumb?pin=' + encodeURIComponent(pin) + '&t=' + (it.turn || 0) + '&name=' + encodeURIComponent(it.name);
   async function loadPics() {
     const j = await act('images');
     if (!j || !j.images) return;
@@ -955,7 +998,7 @@
       const b = document.createElement('button');
       b.className = it.name === up ? 'on' : '';
       b.innerHTML = '<img alt="" loading="lazy"><span dir="auto"></span>';
-      b.querySelector('img').src = picUrl(it.name);
+      b.querySelector('img').src = picUrl(it);
       b.querySelector('span').textContent = it.name.replace(/\.[^.]+$/, '');
       b.onclick = async () => { const r = await actSoon('show-image', { name: it.name }); if (r) { toast('The picture is on the screen'); box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); } };
       box.appendChild(b);
@@ -1156,7 +1199,7 @@
 
   // ---- tabs
   function openTab(tab) {
-    if (!TAB[tab]) tab = VIEWER ? 'translate' : 'screen';
+    if (!TAB[tab]) tab = VIEWER ? 'live' : 'screen';
     document.querySelectorAll('.tabs button').forEach(x => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-current', on ? 'page' : 'false'); });
     document.body.dataset.tab = tab;
     for (const id of Object.keys(TAB)) $('#' + id).hidden = tab !== id;
@@ -1271,9 +1314,9 @@
       if (!st) return;
       shownTextKey = st.key; shownTl = lang;
       $('#tPanel').className = 'tpanel ' + st.kind;
-      $('#tKind').textContent = { song: 'Song on the screen', verse: 'Verse on the screen', message: 'Message on the screen' }[st.kind] || 'On the screen';
+      $('#tKind').textContent = { song: 'Song on the screen', verse: 'Verse on the screen', message: 'Message on the screen', image: 'Picture on the screen' }[st.kind] || 'On the screen';
       $('#tMeta').textContent = st.kind === 'song' && st.total ? 'slide ' + st.slide + ' of ' + st.total : '';
-      $('#tTitle').textContent = st.title || (st.lines.length ? '' : { clear: 'The screen is clear', video: 'A video is playing', image: 'A picture is showing' }[st.kind] || 'Nothing to translate');
+      $('#tTitle').textContent = st.title || (st.lines.length ? '' : { clear: 'The screen is clear', video: 'A video is playing', image: '' }[st.kind] ?? 'Nothing to translate');
       $('#tTitle').hidden = !$('#tTitle').textContent;
       const box = $('#tList'); box.innerHTML = '';
       // (Google resting: said once, under the lines, and asked again by itself when it is over)
@@ -1286,6 +1329,7 @@
       clearTimeout(textRetry);
       if (rest) textRetry = setTimeout(() => { if (document.body.dataset.tab === 'translate') loadScreenText(true); }, rest + 1500);
       $('#tNote').textContent = rest ? 'Not translated: ' + WAIT + againAt(rest) : st.error ? st.error + '.'
+        : st.kind === 'image' ? 'It follows the screen: a new slide or verse comes in by itself.'
         : !st.lines.length ? 'When a song, a verse or a message is on the screen, its words come here with their translation.'
         : (st.en && lang === 'en' ? `English: ${st.enVersion || 'the Bible on the screen'}. ` : '') + 'It follows the screen: a new slide or verse comes in by itself.';
       loadNextText(st, want && !rest);
@@ -1374,6 +1418,19 @@
     ver.textContent = row.enOwn && l.enVersion ? l.enVersion : '';
     ver.hidden = !ver.textContent;
   }
+  // a picture put on the screen (24 Dec 2026, the user: "Live tab should also show the image")
+  function pictureRow(l) {
+    const el = document.createElement('div');
+    el.className = 'tline pic';
+    el.innerHTML = '<div class="meta"><span class="vtag"><i class="dot"></i>Picture on the screen</span><span class="time"></span></div><div class="shot"></div>';
+    el.querySelector('.time').textContent = hhmm(l.t);
+    const row = { el, id: l.id, picture: true };
+    showIn(row, l);
+    return row;
+  }
+  // (its picture is not there any more: no line. A tall one that has just come does not push the newest line out of sight)
+  const showIn = (row, l) => shot(row.el.querySelector('.shot'), { k: l.k, zoom: 1 }, ok => { row.el.hidden = !ok; if (liveFollow) toBottom(); });
+  const toBottom = () => { liveGlideAt = Date.now(); window.scrollTo(0, document.body.scrollHeight); };
   // A song's slide as it is sung (23 Dec 2026, the user: "when a YouTube song is going, get the words from matching in the
   // slides and translate that instead of translating live what is heard"): its lines as they are written, each with how it
   // sounds and its translation; the song's name over the first of its slides in a row
@@ -1409,11 +1466,12 @@
         liveSeq = Math.max(liveSeq, l.seq);
         const key = l.id || l.seq;
         let row = liveRows.get(key);
-        if (row) { if (row.verse) updateVerse(row, l); }
+        if (row) { if (row.verse) updateVerse(row, l); if (row.picture) { showIn(row, l); continue; } }
         else {
-          row = l.kind === 'verse' ? verseRow(l) : l.kind === 'song' ? songRow(l) : saidRow(l);
+          row = l.kind === 'verse' ? verseRow(l) : l.kind === 'song' ? songRow(l) : l.kind === 'image' ? pictureRow(l) : saidRow(l);
           box.insertBefore(row.el, $('#saidNow'));
           liveRows.set(key, row);
+          if (row.picture) continue;
           gotTr(row, l);
           if (!row.tr) keepRoom(row);
           continue;
@@ -1717,9 +1775,13 @@
     document.body.classList.remove('locked');
     $('#screen').hidden = true;
     document.title = 'Arabic Church Assistant — Follow along';
+    // (24 Dec 2026, the user: "I want «Live» to be the first tab and the one the website opens to", what is on the screen
+    // second, and called Screen)
     const tb = document.querySelector('.tabs [data-tab="translate"]');
     tb.lastChild.textContent = TAB.translate;
-    let tab = 'translate'; try { tab = sessionStorage.getItem(TABKEY) || tab; } catch { /* ignore */ }
+    tb.querySelector('svg').outerHTML = ic('screen', 20);
+    tb.before(document.querySelector('.tabs [data-tab="live"]'));
+    let tab = 'live'; try { tab = sessionStorage.getItem(TABKEY) || tab; } catch { /* ignore */ }
     openTab(tab);
     act('state');
   } else if (pin) {

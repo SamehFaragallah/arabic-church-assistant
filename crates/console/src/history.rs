@@ -129,7 +129,15 @@ fn row_words(x: &Value, n: usize, in_order: bool) -> (String, String) {
             };
             (s(x, "title").to_string(), format!("Song{part}{why}"))
         }
-        "link" => (if s(x, "kind") == "viewer" { "Viewer: follow along on a phone".to_string() } else { s(x, "kind").to_string() }, "QR code on the screen".to_string()),
+        "link" => (
+            match s(x, "kind") {
+                "viewer" => "Viewer: follow along on a phone",
+                "pictures" => "Everyone’s photos",
+                k => k,
+            }
+            .to_string(),
+            "QR code on the screen".to_string(),
+        ),
         "image" => (s(x, "name").to_string(), format!("Picture{why}")),
         // (the page's <small> ran the lines together: white-space normal)
         _ => (format!("Message: {}", s(x, "title")), s(x, "text").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect()),
@@ -260,7 +268,7 @@ impl Console {
                     None => Task::none(),
                 },
                 "link" => self.show_link(s(&x, "kind")),
-                "image" if !s(&x, "name").is_empty() => self.send_image(s(&x, "name"), (1.0, 0.5, 0.5)),
+                "image" if !s(&x, "name").is_empty() => self.send_image(s(&x, "name"), (1.0, 0.5, 0.5), false),
                 "image" => Task::none(),
                 _ => self.or_lost("/api/message", json!({ "title": x.get("title"), "text": x.get("text") })),
             },

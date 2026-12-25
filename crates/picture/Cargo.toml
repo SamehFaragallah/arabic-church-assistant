@@ -1,0 +1,9 @@
+[package]
+name = "aca-picture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A picture file as a person sees it: upright, by the note a phone leaves in it, and turned in the Images tab"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }

@@ -240,7 +240,7 @@ fn main() {
     let mut c = Console::new(client.clone(), desk.clone(), Box::new(brain));
     let d2 = desk.clone();
     let images = arg("--images").map(PathBuf::from);
-    c.set_preview(Box::new(shown::ConsolePreview::new(images, Default::default()).with_thumbs(Arc::new(move |id: &str| d2.video_thumb(id)), || {})));
+    c.set_preview(Box::new(shown::ConsolePreview::new(images, Default::default(), None).with_thumbs(Arc::new(move |id: &str| d2.video_thumb(id)), || {})));
     let (tx, rx) = channel();
     let start = c.start();
     let mut l = Look { c, r, cache: Cache::default(), size, at: Point::new(-10.0, -10.0), mods: Modifiers::empty(), tx, rx, clip: String::new() };

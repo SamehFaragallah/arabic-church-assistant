@@ -37,7 +37,7 @@ pub use live::LiveMsg;
 pub use lyrics::LyMsg;
 pub use model::{Card, Lyrics, PlanItem, Slide, Song, VRef, Vid};
 pub use screen::ScreenMsg;
-pub use seams::{Act, Brain, DisplayInfo, Heard, NoBrain, NoShell, PlainPreview, Preview, Shell, SoundAsk, Which};
+pub use seams::{Act, Brain, DisplayInfo, Framing, Heard, NoBrain, NoShell, PlainPreview, Preview, Shell, SoundAsk, Which};
 pub use sounds::{End as SoundEnd, SndMsg, video_id};
 pub use videos::{Scope as VidScope, VidMsg};
 
@@ -265,6 +265,10 @@ impl Console {
         c.vid.scope = videos::Scope::Yt;
         c
     }
+    /// The picture on the screen as it was framed by this update, for the program's own display (`Framing`).
+    pub fn take_framing(&mut self) -> Option<Framing> {
+        self.img.led.take()
+    }
     /// A picture the preview waited for has come (the program fetches a video's on a thread of its own).
     pub fn preview_changed(&mut self) {
         self.preview.video_at(&Value::Null);
@@ -418,6 +422,8 @@ impl Console {
             "cards": cards,
             "others": self.live.others.iter().map(|o| json!({ "id": o.id, "kind": format!("{:?}", o.kind), "key": o.key, "top": o.top, "shown": o.shown, "data": o.data })).collect::<Vec<_>>(),
             "segs": self.live.segs.iter().map(|s| s.text.clone()).collect::<Vec<_>>(),
+            "segIds": self.live.segs.iter().map(|s| s.id).collect::<Vec<_>>(),
+            "chosen": self.chosen_text(),
             "interim": self.live.interim,
             "results": self.live.results.as_ref().map(|r| r.0.iter().map(|(v, f)| format!("{}{}", v.label_en(), if *f { " ≈" } else { "" })).collect::<Vec<_>>()),
             "plan": self.plan.items.iter().map(PlanItem::key).collect::<Vec<_>>(),
@@ -465,9 +471,9 @@ impl Console {
             "videos" => self.set_library(&d),
             "songs" => self.load_songs(),
             "images" => {
-                self.set_images(d.get("images"));
+                let t = self.set_images(d.get("images"));
                 // (a picture added from the phone or another page: its tile's picture too, as the page's <img> loaded it)
-                self.img_thumbs()
+                Task::batch([t, self.img_thumbs()])
             }
             "tunnel" => {
                 let mut t = vec![];

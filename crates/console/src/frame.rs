@@ -739,7 +739,8 @@ impl Console {
             View::History => t.push(self.load_history(None, false)),
             View::Images => {
                 t.push(self.load_links());
-                t.push(self.load_phone_add());
+                t.push(self.open_phone_add());
+                t.push(self.img_thumbs());
             }
             View::Sounds => {
                 t.push(self.sounds_in_view(true));
@@ -786,6 +787,9 @@ impl Console {
             if self.gs.open {
                 self.gs.open = false;
                 return Task::none();
+            }
+            if self.live.chosen.is_some() {
+                return self.pick_none();
             }
         }
         // (a question is up: Enter presses the button with the ring, no other key does anything)

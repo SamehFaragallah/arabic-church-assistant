@@ -104,6 +104,8 @@ impl Net {
                 }
             })),
             releases: s.cloudflared_download.clone(),
+            // (a stand-in's address is known to no name server)
+            names: TunnelOptions::default().names.filter(|_| s.cloudflared.is_none()),
             system: s.cloudflared_installed,
             program: s.cloudflared.clone(),
             ..Default::default()
@@ -134,7 +136,7 @@ impl Net {
     /// The parts the server calls: translation, reports, the tunnel.
     pub fn parts(&self) -> (Arc<dyn aca_server::Translator>, Arc<dyn aca_server::Reports>, Arc<dyn aca_server::Tunnel>) {
         (Arc::new(NetTranslator(self.translator.clone())), Arc::new(NetReports { r: self.reporter.clone(), offline: self.offline }),
-            Arc::new(NetTunnel(self.tunnel.clone())))
+            Arc::new(NetTunnel { t: self.tunnel.clone(), offline: self.offline }))
     }
 }
 
@@ -165,7 +167,7 @@ impl Module for Net {
     }
     /// (from `Server::stop`) The tunnel closed (cloudflared stopped), no more checks by the clock.
     fn stop(&self) {
-        Tunnel::stop(&self.tunnel);
+        self.tunnel.close();
         self.updater.stop();
     }
 }
@@ -210,13 +212,27 @@ impl aca_server::Reports for NetReports {
 }
 
 /// tunnel.js for the server (`parts::Tunnel`).
-pub struct NetTunnel(pub Tunnel);
+pub struct NetTunnel {
+    t: Tunnel,
+    offline: bool,
+}
 impl aca_server::Tunnel for NetTunnel {
     fn status(&self) -> Value {
-        self.0.status()
+        self.t.status()
     }
     fn is_token(&self, code: &str) -> bool {
-        self.0.is_token(code)
+        self.t.is_token(code)
+    }
+    fn pictures(&self) -> Value {
+        if self.offline { json!({ "state": "error", "message": NOT_OFFLINE, "url": null }) } else { self.t.pictures() }
+    }
+    fn open_pictures(&self) {
+        if !self.offline {
+            self.t.open_pictures();
+        }
+    }
+    fn is_pictures_code(&self, code: &str) -> bool {
+        self.t.is_pictures_code(code)
     }
 }
 

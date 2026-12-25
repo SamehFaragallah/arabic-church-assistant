@@ -568,7 +568,7 @@ thread_local! {
 }
 /// A sentence and the small boxes after its last word (.transcript .hit: inline-block, 6 px from what is before and
 /// after it, on the next line when it does not fit). top: how far down its line a box starts.
-pub fn sentence<'a>(said: &str, make: impl Fn(String) -> Para, rtl: bool, top: f32, chips: Vec<El<'a>>) -> El<'a> {
+pub fn sentence<'a>(said: &str, make: impl Fn(String) -> Para, rtl: bool, top: f32, chips: Vec<El<'a>>, with: impl FnOnce(Para) -> El<'a>) -> El<'a> {
     struct Said {
         key: u64,
         para: Para,
@@ -612,7 +612,83 @@ pub fn sentence<'a>(said: &str, make: impl Fn(String) -> Para, rtl: bool, top: f
     }
     let para = make(said.to_string());
     let how = Said { key: hash_of(&(said, format!("{:?}", font_version()))), para: para.clone(), rtl, top };
-    of(std::iter::once(El::from(para)).chain(chips).collect(), how)
+    of(std::iter::once(with(para)).chain(chips).collect(), how)
+}
+
+thread_local! {
+    /// where the mouse is over the part `beside_mouse` is around, from its top left
+    static MOUSE_AT: std::cell::Cell<Point> = const { std::cell::Cell::new(Point::ORIGIN) };
+}
+pub fn mouse_at() -> Point {
+    MOUSE_AT.with(|c| c.get())
+}
+/// A part, and a small box over it beside a place in it: under it, or over it where there is no room (what to do with words
+/// chosen in the transcript). What is under the box hears nothing of the mouse on it. Where the mouse is over the part is kept
+/// (`mouse_at`), without a word to the program each time it moves.
+pub fn beside_mouse<'a>(part: impl Into<El<'a>>, small: Option<El<'a>>, at: Point) -> El<'a> {
+    let open = small.is_some();
+    Element::new(Beside { parts: [part.into(), small.unwrap_or_else(|| iced::widget::Space::new().into())], open, at })
+}
+struct Beside<'a> {
+    parts: [El<'a>; 2],
+    open: bool,
+    at: Point,
+}
+impl Beside<'_> {
+    fn over(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> bool {
+        self.open && cursor.is_over(layout.child(1).bounds())
+    }
+}
+impl Widget<Message, Theme, Renderer> for Beside<'_> {
+    fn children(&self) -> Vec<Tree> {
+        self.parts.iter().map(Tree::new).collect()
+    }
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&self.parts);
+    }
+    fn size(&self) -> Size<Length> {
+        self.parts[0].as_widget().size()
+    }
+    fn layout(&mut self, tree: &mut Tree, r: &Renderer, limits: &Limits) -> Node {
+        let a = self.parts[0].as_widget_mut().layout(&mut tree.children[0], r, limits);
+        let s = a.size();
+        let b = self.parts[1].as_widget_mut().layout(&mut tree.children[1], r, &Limits::new(Size::ZERO, s));
+        let (w, h) = (b.size().width, b.size().height);
+        let x = (self.at.x - w / 2.0).min(s.width - w - 8.0).max(8.0);
+        let y = if self.at.y + 22.0 + h <= s.height - 8.0 { self.at.y + 22.0 } else { (self.at.y - 22.0 - h).max(8.0) };
+        node(s, vec![a, b.move_to(Point::new(x, y))])
+    }
+    fn operate(&mut self, tree: &mut Tree, layout: Layout<'_>, r: &Renderer, op: &mut dyn Operation) {
+        self.parts[0].as_widget_mut().operate(&mut tree.children[0], layout.child(0), r, op);
+    }
+    fn update(&mut self, tree: &mut Tree, event: &Event, layout: Layout<'_>, cursor: mouse::Cursor, r: &Renderer, cb: &mut dyn Clipboard, shell: &mut Shell<'_, Message>, vp: &Rectangle) {
+        if let Some(p) = cursor.position_in(layout.bounds()) {
+            MOUSE_AT.with(|c| c.set(p));
+        }
+        let over = self.over(layout, cursor);
+        if self.open {
+            self.parts[1].as_widget_mut().update(&mut tree.children[1], event, layout.child(1), cursor, r, cb, shell, vp);
+        }
+        // (a turn of the wheel on the box still turns the list)
+        if !over || matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. })) {
+            self.parts[0].as_widget_mut().update(&mut tree.children[0], event, layout.child(0), cursor, r, cb, shell, vp);
+        }
+    }
+    fn mouse_interaction(&self, tree: &Tree, layout: Layout<'_>, cursor: mouse::Cursor, vp: &Rectangle, r: &Renderer) -> mouse::Interaction {
+        let i = usize::from(self.over(layout, cursor));
+        self.parts[i].as_widget().mouse_interaction(&tree.children[i], layout.child(i), cursor, vp, r)
+    }
+    fn draw(&self, tree: &Tree, r: &mut Renderer, th: &Theme, st: &renderer::Style, layout: Layout<'_>, cursor: mouse::Cursor, vp: &Rectangle) {
+        use iced::advanced::Renderer as _;
+        let under = if self.over(layout, cursor) { mouse::Cursor::Unavailable } else { cursor };
+        self.parts[0].as_widget().draw(&tree.children[0], r, th, st, layout.child(0), under, vp);
+        if self.open {
+            r.with_layer(*vp, |r| self.parts[1].as_widget().draw(&tree.children[1], r, th, st, layout.child(1), cursor, vp));
+        }
+    }
+    fn overlay<'b>(&'b mut self, tree: &'b mut Tree, layout: Layout<'b>, r: &Renderer, vp: &Rectangle, tr: Vector) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        overlay::from_children(&mut self.parts, tree, layout, r, vp, tr)
+    }
 }
 
 /// A list scrolled to the part with this id in it (scrollIntoView): to the middle of what is seen, or to its top

@@ -175,16 +175,18 @@ pub struct Card {
     pub planned: bool,
 }
 
-/// A plan item (data/plan.json): a verse or passage, or a video
+/// A plan item (data/plan.json): a verse or passage, a video, or (since 24 Dec 2026, from the search) a song's words
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanItem {
     Verse { r: VRef, label: String, label_en: String },
     Video { id: String, title: String },
+    Song { id: i64, title: String },
 }
 impl PlanItem {
     pub fn key(&self) -> String {
         match self {
             PlanItem::Video { id, .. } => format!("v:{id}"),
+            PlanItem::Song { id, .. } => format!("s:{id}"),
             PlanItem::Verse { r, .. } => format!("{}:{}:{}-{}", r.book, r.chapter, r.verse.unwrap_or(0), r.verse_end.unwrap_or(0)),
         }
     }
@@ -192,6 +194,9 @@ impl PlanItem {
         if s(v, "kind") == "video" {
             let id = s(v, "id");
             return (!id.is_empty()).then(|| PlanItem::Video { id: id.into(), title: s(v, "title").into() });
+        }
+        if s(v, "kind") == "song" {
+            return s(v, "id").parse().ok().map(|id| PlanItem::Song { id, title: s(v, "title").into() });
         }
         let r = VRef::from_json(v)?;
         let label = if s(v, "label").is_empty() { r.label() } else { s(v, "label").into() };
@@ -201,6 +206,7 @@ impl PlanItem {
     pub fn to_json(&self) -> Value {
         match self {
             PlanItem::Video { id, title } => json!({ "kind": "video", "id": id, "title": title }),
+            PlanItem::Song { id, title } => json!({ "kind": "song", "id": id.to_string(), "title": title }),
             PlanItem::Verse { r, label, label_en } => json!({ "kind": "verse", "book": r.book, "chapter": r.chapter,
                 "verse": r.verse, "verseEnd": r.verse_end, "label": label, "labelEn": label_en }),
         }

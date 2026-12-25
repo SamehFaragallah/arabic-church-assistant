@@ -217,3 +217,46 @@ fn a_picture_stays_in_its_box() {
     assert!(at(150, 68) < 20 && at(150, 131) < 20 && at(88, 100) < 20, "outside");
     assert!(at(91, 71) < 40 && at(208, 71) < 40 && at(91, 128) < 40 && at(208, 128) < 40, "the corners");
 }
+
+/// Most pictures are put on the window by a way of our own, four times as fast as tiny-skia's (24 Dec 2026: a picture moved
+/// live on the projector): the same points, whatever its size, wherever it stands, and in a part of the window drawn again.
+#[test]
+fn a_picture_the_quick_way_is_the_same_picture() {
+    use iced::Length;
+    use iced::widget::{image, pin};
+    // (soft shapes, no two rows or columns the same)
+    let px: Vec<u8> = (0..61 * 97u32)
+        .flat_map(|i| {
+            let (x, y) = ((i % 97) as f32, (i / 97) as f32);
+            let wave = |a: f32| ((a.sin() + 1.0) * 127.0) as u8;
+            [wave(x / 9.0), wave(y / 7.0 + 1.0), wave((x + y) / 11.0), 255]
+        })
+        .collect();
+    let handle = image::Handle::from_rgba(97, 61, px);
+    let mut at_most = (0, 0);
+    for (w, h, x, y) in [(97.0, 61.0, 40.0, 30.0), (97.0, 61.0, 40.3, 30.7), (300.0, 190.0, -50.0, -20.0), (301.7, 188.2, 13.4, 22.9), (31.0, 20.0, 60.5, 60.5), (900.0, 700.0, -400.0, -300.0), (240.0, 8.0, 10.0, 90.0)] {
+        for nearest in [false, true] {
+            // (0.999: not wholly there, so drawn as before)
+            let view = |opacity: f32| -> Element<'static, (), Theme, iced::Renderer> {
+                let filter = if nearest { image::FilterMethod::Nearest } else { image::FilterMethod::Linear };
+                let pic = image(handle.clone()).width(w).height(h).content_fit(iced::ContentFit::Fill).filter_method(filter).opacity(opacity);
+                container(pin(pic).x(x).y(y)).width(Length::Fill).height(Length::Fill).clip(true).into()
+            };
+            let (mut quick, mut slow) = (on_dark(Size::new(320.0, 210.0), 1.25), on_dark(Size::new(320.0, 210.0), 1.25));
+            quick.frame(view(1.0), &[]);
+            slow.frame(view(0.999), &[]);
+            let (mut off, mut most) = (0, 0);
+            for (p, q) in quick.px.pixels().iter().zip(slow.px.pixels()) {
+                let d = p.red().abs_diff(q.red()).max(p.green().abs_diff(q.green())).max(p.blue().abs_diff(q.blue()));
+                most = most.max(d);
+                off += (d > 4) as usize;
+            }
+            at_most = (at_most.0.max(off), at_most.1.max(most));
+            // (at the very edge of one of the picture's points the two may take its neighbour)
+            let few = if nearest { quick.px.pixels().len() / 100 } else { 0 };
+            assert!(off <= few, "{w} x {h} at {x}, {y}, nearest {nearest}: {off} points differ, by {most} at most, {:?}", window::differ(&quick.px, &slow.px, 1.0));
+            assert_eq!(quick.left_behind(), None);
+        }
+    }
+    println!("points that differ: {} at most, by {}", at_most.0, at_most.1);
+}

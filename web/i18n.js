@@ -880,6 +880,37 @@ Open this address in the TV’s browser, on the same Wi-Fi as this PC:	افتح 
 Then make it full screen in the TV’s browser.	ثم اجعله يملأ الشاشة في متصفح التلفزيون.
 This PC is not on a network right now.	هذا الكمبيوتر غير متصل بشبكة الآن.
 The viewer’s QR code is showing	رمز صفحة المتابعة معروض على الشاشة
+The QR code for adding pictures is showing	رمز إضافة الصور معروض على الشاشة
+Picture on the screen	صورة على الشاشة
+Share your photos with the church	شارك صورك مع الكنيسة
+Choose them from your photos. What goes on the screen is chosen on the church’s computer.	اخترها من صورك. ما يُعرض على الشاشة يُختار على كمبيوتر الكنيسة.
+Choose from your photos	اختر من صورك
+Add more photos	أضف صورًا أخرى
+Only photos from your library can be added.	يمكن إضافة الصور المحفوظة على موبايلك فقط.
+Choose them from your photos. Everyone who opens this page sees them and can download them.	اخترها من صورك. كل من يفتح هذه الصفحة يراها ويستطيع تنزيلها.
+They are added to Images there. Everyone who opens this page sees them and can download them.	تُضاف إلى الصور في البرنامج. كل من يفتح هذه الصفحة يراها ويستطيع تنزيلها.
+Your photos	صورك
+Photos from others	صور الآخرين
+Other photos from today	صور أخرى من اليوم
+Other photos	صور أخرى
+None yet. New ones show here by themselves.	لا توجد صور بعد. تظهر الصور الجديدة هنا تلقائيًا.
+Download all	تنزيل الكل
+Download	تنزيل
+They could not be downloaded. Try again.	تعذّر تنزيلها. حاول مرة أخرى.
+They could not be saved. Open a photo and download it there.	تعذّر حفظها. افتح كل صورة ونزّلها من هناك.
+They are in your gallery, under Downloads.	ستجدها في معرض الصور، ضمن التنزيلات.
+They are in the Downloads folder.	ستجدها في مجلد التنزيلات.
+The photo is saved	حُفظت الصورة
+Getting it…	جارٍ تنزيلها…
+Save to Photos	حفظ في الصور
+Then choose “Save Image”.	ثم اختر «حفظ الصورة».
+Press and hold the photo, then choose “Save to Photos”.	اضغط مطولًا على الصورة، ثم اختر «حفظ في الصور».
+Photo	صورة
+Open the photo	افتح الصورة
+Previous photo	الصورة السابقة
+Next photo	الصورة التالية
+The first 30 are being sent. Then choose the others.	تُرسل أول 30 صورة. اختر الباقي بعدها.
+The church’s computer has no room for more pictures.	لا يتسع كمبيوتر الكنيسة لمزيد من الصور.
 There is no such link.	لا يوجد رابط بهذا الاسم.
 This PC is not on a network, so no phone can open the viewer. Connect it to the church Wi-Fi, or turn on "From any network" in Settings → Phone remote.	هذا الكمبيوتر غير متصل بشبكة، فلا يستطيع أي موبايل فتح صفحة المتابعة. صِله بشبكة الواي فاي في الكنيسة، أو فعّل «من أي شبكة» في الإعدادات ← ريموت الموبايل.
 A book or a verse… يوحنا ٣: ١٦ · John 3:16	ابحث عن سفر أو آية… يوحنا ٣: ١٦
@@ -923,9 +954,28 @@ Downloading Sameh's AI Speech Model…	جارٍ تنزيل نموذج سامح �
 Sameh's AI Speech Model is not on this PC yet.	نموذج سامح للكلام بالذكاء الاصطناعي ليس على هذا الكمبيوتر بعد.
 Sameh's AI Speech Model is not on this Mac yet.	نموذج سامح للكلام بالذكاء الاصطناعي ليس على جهاز Mac هذا بعد.
 About 0.3 GB. Google listens meanwhile.	حجمه نحو ٠٫٣ جيجابايت، ويتولى Google الاستماع إلى أن يكتمل.
+Add pictures — Arabic Church Assistant	إضافة صور — Arabic Church Assistant
+Add pictures	إضافة صور
+Connecting…	جارٍ الاتصال…
+Link ended	انتهى الرابط
+Send pictures to the church’s computer	أرسل صورًا إلى كمبيوتر الكنيسة
+They are added to Images there. What goes on the screen is chosen on the computer.	تُضاف إلى الصور في البرنامج، ويُختار ما يُعرض على الشاشة من الكمبيوتر.
+Choose pictures	اختر صورًا
+Add more pictures	أضف صورًا أخرى
+You can add more, or close this page.	يمكنك إضافة المزيد، أو إغلاق هذه الصفحة.
+Not sent	لم تُرسَل
+The picture is added	أُضيفت الصورة
+This link has ended. Scan the QR code in the Images tab again.	انتهى هذا الرابط. امسح رمز QR مرة أخرى من قسم الصور في البرنامج.
+The computer does not answer. Trying again… If it does not come back, scan the QR code again.	الكمبيوتر لا يستجيب، وتُعاد المحاولة… إن لم يعد الاتصال فامسح رمز QR مرة أخرى.
+This kind of picture cannot be opened.	لا يمكن فتح هذا النوع من الصور.
+No connection	لا يوجد اتصال
+Only pictures can be added: PNG, JPG, GIF, WebP or BMP.	تُضاف الصور فقط: PNG أو JPG أو GIF أو WebP أو BMP.
+That picture is too large (over 40 MB).	هذه الصورة كبيرة جدًا (أكثر من ٤٠ ميجابايت).
 `;
   // (the model's name in a sentence: «نموذج سامح للكلام بالذكاء الاصطناعي», or «نموذج» and its English name)
   const mdl = a => (a === "Sameh's AI Speech Model" ? 'نموذج سامح للكلام بالذكاء الاصطناعي' : 'نموذج ' + a);
+  // «٣ صور», «١١ صورة»
+  const pics = n => n + (n % 100 >= 3 && n % 100 <= 10 ? ' صور' : ' صورة');
   // strings with a number or a name in them
   const RX = [
     [/^(\d+) verses, one at a time \(→\)$/, '$1 آيات، واحدة تلو الأخرى (←)'],
@@ -1028,7 +1078,15 @@ About 0.3 GB. Google listens meanwhile.	حجمه نحو ٠٫٣ جيجابايت�
     [/^(\d+) shown$/, 'عُرض $1'],
     [/^Sending (\d+) of (\d+)…$/, 'جارٍ إرسال $1 من $2…'],
     [/^Not sent: (.+)$/, 'لم تُرسَل: $1'],
-    [/^(\d+) pictures added$/, 'أُضيفت $1 صور'],
+    [/^Getting (\d+) of (\d+)…$/, 'جارٍ تنزيل $1 من $2…'],
+    [/^Download the other (\d+)$/, 'تنزيل الباقي ($1)'],
+    [/^Save (\d+) to Photos$/, 'حفظ $1 في الصور'],
+    [/^Then choose “Save \d+ Images”\.$/, 'ثم اختر «حفظ الصور».'],
+    [/^(\d+) photos saved$/, (m, n) => n === '2' ? 'حُفظت صورتان' : 'حُفظت ' + pics(n)],
+    [/^(\d+) of (\d+)$/, '$1 من $2'],
+    [/^(\d+) pictures added$/, (m, n) => n === '2' ? 'أُضيفت صورتان' : 'أُضيفت ' + pics(n)],
+    [/^(\d+) added, (\d+) not sent$/, 'أُضيف $1، ولم يُرسَل $2'],
+    [/^(\d+) not sent$/, (m, n) => n === '2' ? 'لم تُرسَل صورتان' : 'لم تُرسَل ' + pics(n)],
     [/^(\d+) screens, extended$/, (m, n) => (n === '2' ? 'شاشتان، بالتوسيع' : n + ' شاشات، بالتوسيع')],
   ];
   const AR = new Map();

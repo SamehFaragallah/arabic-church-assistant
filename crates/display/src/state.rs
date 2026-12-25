@@ -58,8 +58,9 @@ pub enum Screen {
     Lyrics { title: String, tag: String, lines: Vec<String>, slide: f64, total: f64 },
     /// the operator's own message: `title`, `text`
     Message { title: String, text: String },
-    /// a picture: `image.name`, `url`, `zoom` (1 whole), `x`, `y` (0..1: the point in the middle of the screen)
-    Image { name: String, url: String, zoom: f64, x: f64, y: f64 },
+    /// a picture: `image.name`, `url`, `zoom` (1 whole), `x`, `y` (0..1: the point in the middle of the screen), `turn`
+    /// (quarter turns clockwise)
+    Image { name: String, url: String, zoom: f64, x: f64, y: f64, turn: u8 },
     /// a display link: `link.url` as a QR code, and the address
     Link { kind: String, url: String },
     /// a YouTube video (played by a web view over the black)
@@ -91,11 +92,14 @@ impl Screen {
                 zoom: number(g("zoom")).filter(|z| *z > 0.0).unwrap_or(1.0),
                 x: at("x"),
                 y: at("y"),
+                turn: number(g("turn")).map_or(0, |t| t as i64 & 3) as u8,
             };
         }
         if ty == "link" && truthy(o("link").and_then(|l| l.get("url"))) {
             let l = o("link");
-            return Screen::Link { kind: string(l.and_then(|l| l.get("kind"))), url: string(l.and_then(|l| l.get("url"))) };
+            // ("pictures-seen": people see each other's photos on its page)
+            let seen = if truthy(l.and_then(|l| l.get("see"))) { "-seen" } else { "" };
+            return Screen::Link { kind: string(l.and_then(|l| l.get("kind"))) + seen, url: string(l.and_then(|l| l.get("url"))) };
         }
         match ty {
             "lyrics" if truthy(o("song")) => {
@@ -212,6 +216,8 @@ pub struct DisplayState {
     pub last_at: f64,
     /// where pictures are (the server's data\images)
     pub images_dir: Option<PathBuf>,
+    /// the picture is moved by a hand just now: drawn where it is, without a glide there
+    pub still: bool,
     /// drawn for a page's preview (the console's On screen): a video shows its picture and title instead of black
     pub preview: bool,
     /// that video's picture (YouTube's mqdefault, decoded), when the preview's owner has it: (handle, width, height)

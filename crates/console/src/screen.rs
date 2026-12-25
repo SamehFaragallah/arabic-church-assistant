@@ -356,7 +356,7 @@ impl Console {
             tasks.push(self.load_links());
         }
         if let Some(on) = self.scr.img_on.clone() {
-            if self.img.sel.as_deref() == Some(on.name.as_str()) && !self.img.dragging {
+            if self.img.sel.as_deref() == Some(on.name.as_str()) && !self.img.dragging && !self.moved_here() {
                 self.img.frame = (on.zoom, on.x, on.y);
                 self.fit_frame();
             }
@@ -414,7 +414,7 @@ impl Console {
                 let w = if title.is_empty() { s(s0, "text").chars().take(30).collect() } else { title.to_string() };
                 (t(&format!("Message · {w}")), true)
             }
-            "link" => (t("The viewer’s QR code"), true),
+            "link" => (t(if s0.get("link").is_some_and(|l| s(l, "kind") == "pictures") { "The QR code for everyone’s photos" } else { "The viewer’s QR code" }), true),
             _ => (t("Nothing showing"), false),
         }
     }
@@ -513,7 +513,7 @@ impl Console {
         }
         let pi = usize::try_from(self.plan.pos + 1).ok().and_then(|i| self.plan.items.get(i)).cloned();
         let pi_name = |p: &model::PlanItem| match p {
-            model::PlanItem::Video { title, .. } => title.clone(),
+            model::PlanItem::Video { title, .. } | model::PlanItem::Song { title, .. } => title.clone(),
             model::PlanItem::Verse { label, label_en, .. } => both(label, label_en),
         };
         let mut plan_text = pi.as_ref().map(|p| t(&format!("Next in the plan (N): {}", pi_name(p)))).unwrap_or_default();
@@ -1011,7 +1011,7 @@ const BACKS: [(&str, &str); 6] = [("", "Background: from Settings"), ("dark", "D
 
 /// a choice in a list: its value, its words
 #[derive(Debug, Clone, PartialEq)]
-struct PickOpt(String, String);
+pub(crate) struct PickOpt(pub String, pub String);
 impl std::fmt::Display for PickOpt {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.1)

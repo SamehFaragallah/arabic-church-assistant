@@ -1,15 +1,15 @@
 //! The display as the program draws it: in its own window (from the server's events, with the change from one slide to
 //! the next), small in the console (`ConsolePreview`: the page's two iframes of /display?obs=1&embed=1) and in Settings
 //! (/display?sample=1: a sample verse with the settings being changed, "Try it" alternating two verses).
-use aca_console::{Preview, Which};
-use aca_display::{Anim, DisplayState, Plan, Transition, plan, view};
+use aca_console::{Framing, Preview, Which};
+use aca_display::{Anim, DisplayState, Plan, Screen, Transition, plan, view};
 use iced::widget::responsive;
 use iced::{Element, Size};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// A state's plan for one size, kept until the state or the size changes (fit() is costly).
 #[derive(Default)]
@@ -32,7 +32,7 @@ impl Cache {
 }
 
 fn is_slide(st: &DisplayState) -> bool {
-    matches!(st.screen, Some(aca_display::Screen::Show { .. } | aca_display::Screen::Lyrics { .. } | aca_display::Screen::Message { .. }))
+    matches!(st.screen, Some(Screen::Show { .. } | Screen::Lyrics { .. } | Screen::Message { .. }))
 }
 
 /// What is up, and the slide leaving while the next comes in.
@@ -42,25 +42,121 @@ pub struct Shown {
     version_no: u64,
     old: Option<(DisplayState, u64)>,
     trans: Option<Transition>,
+    /// the picture that was framed in the console last, and when (`framing`)
+    led: Option<(String, Instant)>,
+    /// reads a picture aside and says when it is there (`picture_came`); none: it is read as it is drawn
+    reader: Option<Reader>,
+    /// a picture on its way to the screen (its `screen` event): what was up stays until it is read
+    coming: Option<Value>,
     cache: Cache,
 }
+pub type Reader = std::sync::Arc<dyn Fn(PathBuf, u8) + Send + Sync>;
+/// A `Reader` on threads of its own: each picture read once, for the display and then for the preview; `came`: one of them
+/// is there.
+pub fn reader(came: impl Fn() + Send + Sync + 'static) -> Reader {
+    let (came, reading) = (std::sync::Arc::new(came), std::sync::Arc::new(std::sync::Mutex::new(Vec::<(PathBuf, u8)>::new())));
+    std::sync::Arc::new(move |path: PathBuf, turn: u8| {
+        let it = (path, turn);
+        if let Ok(mut r) = reading.lock() {
+            if r.contains(&it) {
+                return;
+            }
+            r.push(it.clone());
+        }
+        let (came, reading) = (came.clone(), reading.clone());
+        let _ = std::thread::Builder::new().name("aca-picture".into()).spawn(move || {
+            aca_display::widgets::load_picture(&it.0, it.1, false);
+            came();
+            aca_display::widgets::load_picture(&it.0, it.1, true);
+            if let Ok(mut r) = reading.lock() {
+                r.retain(|r| *r != it);
+            }
+            came();
+        });
+    })
+}
+/// So long after the console framed a picture its own framing counts: what the server says of it is a step behind.
+const LED_FOR: Duration = Duration::from_millis(600);
 
 impl Shown {
     pub fn new(images: Option<PathBuf>) -> Shown {
         Shown { st: DisplayState { images_dir: images, ..DisplayState::default() }, ..Shown::default() }
     }
-    /// A `screen` event (render(s)): the old slide leaves, the new one comes in.
+    /// Another number when there is something else to draw.
+    pub fn version(&self) -> u64 {
+        self.version_no
+    }
+    /// Pictures read aside (`reader`).
+    pub fn with_reader(mut self, r: Reader) -> Shown {
+        self.reader = Some(r);
+        self
+    }
+    /// A `screen` event (render(s)): the old slide leaves, the new one comes in. A picture that is not read yet comes once it
+    /// is: nothing stands still meanwhile, and the screen does not go black.
     pub fn screen(&mut self, sc: &Value, now: Instant) {
+        self.coming = None;
+        if let (Some(read), Screen::Image { name, turn, .. }, Some(dir)) = (&self.reader, Screen::from_json(sc), &self.st.images_dir) {
+            let path = dir.join(PathBuf::from(&name).file_name().unwrap_or_default());
+            if !aca_display::widgets::picture_ready(&path, turn, self.st.preview) {
+                self.coming = Some(sc.clone());
+                return read(path, turn);
+            }
+        }
+        self.put(sc, now);
+    }
+    /// The picture that was waited for is read: true when it is up now.
+    pub fn picture_came(&mut self, now: Instant) -> bool {
+        let Some(sc) = self.coming.take() else { return false };
+        let ready = match (Screen::from_json(&sc), &self.st.images_dir) {
+            (Screen::Image { name, turn, .. }, Some(dir)) => aca_display::widgets::picture_ready(&dir.join(PathBuf::from(&name).file_name().unwrap_or_default()), turn, self.st.preview),
+            _ => true,
+        };
+        // (another one was: this one is still being read)
+        if ready { self.put(&sc, now) } else { self.coming = Some(sc) }
+        ready
+    }
+    /// The picture that is up or on its way, if there is one.
+    pub fn picture(&self) -> Option<PathBuf> {
+        match (&self.coming, &self.st.images_dir) {
+            (Some(sc), Some(dir)) => sc.get("image").and_then(|i| i.get("name")).and_then(Value::as_str).map(|n| dir.join(n)),
+            _ => self.st.picture_path(),
+        }
+    }
+    fn put(&mut self, sc: &Value, now: Instant) {
         let was_on = is_slide(&self.st);
         let before = self.st.clone();
         if !self.st.apply_screen(sc) {
             return;
+        }
+        let led = self.led.take().filter(|(_, t)| now.saturating_duration_since(*t) < LED_FOR);
+        match (&mut self.st.screen, &before.screen, led) {
+            (Some(Screen::Image { name, zoom, x, y, turn, .. }), Some(Screen::Image { name: n, zoom: z, x: px, y: py, turn: t, .. }), Some(l)) if name == n && *name == l.0 => {
+                (*zoom, *x, *y, *turn) = (*z, *px, *py, *t);
+                self.led = Some(l);
+            }
+            _ => self.st.still = false,
         }
         let old_gen = self.version_no;
         self.version_no += 1;
         self.old = was_on.then_some((before, old_gen));
         let t = Transition::new(&self.st, was_on, now);
         self.trans = (t.leaving || (is_slide(&self.st) && t.ms > 0.0)).then_some(t);
+    }
+    /// The picture that is up, framed or turned in the console just now: drawn so at once.
+    pub fn framing(&mut self, f: &Framing, now: Instant) {
+        // (still being read: so when it comes)
+        if let Some(i) = self.coming.as_mut().and_then(|c| c.get_mut("image")).filter(|i| i.get("name").and_then(Value::as_str) == Some(&f.name)) {
+            (i["zoom"], i["x"], i["y"]) = (json!(f.zoom), json!(f.x), json!(f.y));
+            return;
+        }
+        let Some(Screen::Image { name, zoom, x, y, turn, .. }) = &mut self.st.screen else { return };
+        if *name != f.name {
+            return;
+        }
+        (*zoom, *x, *y, *turn) = (f.zoom, f.x, f.y, f.turn);
+        self.st.still = f.held;
+        self.version_no += 1;
+        self.led = Some((f.name.clone(), now));
     }
     /// A `settings` event, or the settings being changed in Settings.
     pub fn settings(&mut self, s: &Value) {
@@ -165,8 +261,9 @@ pub struct ConsolePreview {
     spot: Rc<crate::live::Spot>,
 }
 impl ConsolePreview {
-    pub fn new(images: Option<PathBuf>, spot: Rc<crate::live::Spot>) -> ConsolePreview {
+    pub fn new(images: Option<PathBuf>, spot: Rc<crate::live::Spot>, read: Option<Reader>) -> ConsolePreview {
         let (mut now, mut next) = (Shown::new(images.clone()), Shown::new(images));
+        now.reader = read;
         (now.st.preview, next.st.preview) = (true, true);
         ConsolePreview { now, next, thumbs: None, came: std::sync::Arc::new(|| {}), pictures: Default::default(), asked: String::new(), spot }
     }
@@ -180,7 +277,7 @@ impl ConsolePreview {
         let Ok(have) = self.pictures.lock() else { return };
         for s in [&mut self.now, &mut self.next] {
             s.st.video_picture = match &s.st.screen {
-                Some(aca_display::state::Screen::Video { id, .. }) => have.iter().find(|p| p.0 == *id).map(|(_, h, w, ht)| (h.clone(), *w, *ht)),
+                Some(Screen::Video { id, .. }) => have.iter().find(|p| p.0 == *id).map(|(_, h, w, ht)| (h.clone(), *w, *ht)),
                 _ => None,
             };
         }
@@ -218,14 +315,20 @@ impl Preview for ConsolePreview {
         s.screen(screen, Instant::now());
         s.trans = None;
         s.old = None;
-        if let Some(aca_display::state::Screen::Video { id, .. }) = &s.st.screen {
+        if let Some(Screen::Video { id, .. }) = &s.st.screen {
             let id = id.clone();
             self.fetch(&id);
         }
         self.apply();
     }
+    fn framing(&mut self, f: &Framing) {
+        self.now.framing(f, Instant::now());
+    }
     /// (a picture that was fetched has come, or the page's video-status while it plays)
     fn video_at(&mut self, _status: &Value) {
+        if self.now.picture_came(Instant::now()) {
+            (self.now.trans, self.now.old) = (None, None);
+        }
         self.apply();
     }
     fn view(&self, which: Which, width: f32) -> Element<'_, ()> {
@@ -256,7 +359,7 @@ mod tests {
             "second" => Some(png(22)),
             _ => None,
         });
-        let mut p = ConsolePreview::new(None, Default::default()).with_thumbs(from, move || tx.send(()).unwrap_or(()));
+        let mut p = ConsolePreview::new(None, Default::default(), None).with_thumbs(from, move || tx.send(()).unwrap_or(()));
         let wide = |p: &ConsolePreview| p.now.st.video_picture.as_ref().map(|x| x.1);
         let play = |p: &mut ConsolePreview, id: &str, fetched: bool| {
             p.set(Which::Now, &json!({ "type": "video", "video": { "id": id, "title": id } }), &json!({}));

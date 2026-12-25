@@ -5,8 +5,9 @@ put the verse up, cover a second screen, play a video and come back from it, ask
 GitHub's Mac runs it (.github/workflows/mac.yml). python3 tools/mac-look.py [<zip>]
 On a person's own Mac:  python3 tools/mac-look.py --here [--screen] <zip>
 Nothing of theirs is changed then (their sound, what they allowed, their own copy of the app and its data), the video is a real
-one from YouTube, no key is pressed, and the second screen that is not there only comes with --screen."""
-import atexit, functools, glob, http.server, json, os, platform, re, shutil, socketserver, subprocess, sys, threading, time, urllib.request
+one from YouTube, no key is pressed, and the second screen that is not there only comes with --screen.
+--here --picture: only a picture on such a screen, turned and moved (half a minute, no sound)."""
+import atexit, functools, glob, http.server, json, os, platform, re, shutil, socketserver, struct, subprocess, sys, threading, time, urllib.request, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HERE = '--here' in sys.argv
@@ -108,6 +109,36 @@ def tv(n):
         return out, len(out) / (time.time() - t)
     except OSError as e: return out, str(e)
 
+def colours(*at):
+    """what the second screen shows at these places (parts of its width and height): r, g, b, all three, or . for dark"""
+    f = OUT + '/look'
+    run('screencapture', '-x', f + '1.png', f + '2.png'); run('sips', '-s', 'format', 'bmp', f + '2.png', '--out', f + '2.bmp')
+    try: b = open(f + '2.bmp', 'rb').read()
+    except OSError as e: return str(e)
+    start, w, h, bits = struct.unpack('<i', b[10:14])[0], *struct.unpack('<ii', b[18:26]), struct.unpack('<H', b[28:30])[0]
+    n, row = bits // 8, (w * bits // 8 + 3) & ~3
+    def one(x, y):
+        i = start + (int((1 - y) * (h - 1)) if h > 0 else int(y * (-h - 1))) * row + int(x * (w - 1)) * n
+        return ''.join(l for l, v in zip('bgr', b[i:i + 3]) if v > 128)[::-1] or '.'
+    return ' '.join(one(x, y) for x, y in at)
+def picture():
+    """a picture on the second screen: whole, turned, and a part of it moved (red, green / blue, white: 400 x 200)"""
+    rows = b''.join(b'\0' + b''.join(bytes(((255, 0, 0) if x < 200 else (0, 255, 0)) if y < 100 else ((0, 0, 255) if x < 200 else (255, 255, 255))) for x in range(400)) for y in range(200))
+    part = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    png = b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', 400, 200, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
+    try:
+        urllib.request.urlopen(urllib.request.Request(A + '/api/images', png, {'x-file-name': 'four.png'}), timeout=5).read()
+        put = lambda **k: call('/api/image', {'name': 'four.png', 'zoom': 1, 'x': .5, 'y': .5, **k})
+        put(); time.sleep(1.5); lying = [(.25, .25), (.75, .25), (.25, .75), (.75, .75)]
+        ok('a picture on the second screen', colours(*lying) == 'r g b rgb', colours(*lying)); shot('picture')
+        call('/api/images/turn', {'name': 'four.png', 'turn': 1, 'zoom': 1, 'x': .5, 'y': .5}); time.sleep(1); standing = [(.43, .25), (.57, .25), (.43, .75), (.57, .75), (.2, .5)]
+        ok('turned a quarter to the right', colours(*standing) == 'b r rgb g .', colours(*standing)); shot('picture-turned')
+        call('/api/images/turn', {'name': 'four.png', 'turn': 0, 'zoom': 4, 'x': 0, 'y': 0}); time.sleep(.6); a = colours((.5, .5))
+        for i in range(31): put(zoom=4, x=i / 30, y=i / 30); time.sleep(.033)
+        time.sleep(.6); b = colours((.5, .5)); ok('and a part of it moved from one corner to the other', (a, b) == ('r', 'rgb'), '%s, %s' % (a, b))
+        call('/api/clear', {})
+    except OSError as e: ok('a picture on the second screen', False, e)
+
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 DATA = OUT + '/data'
 arch = 'AppleSilicon' if platform.machine() == 'arm64' else 'Intel'
@@ -136,6 +167,12 @@ if HERE: atexit.register(leave)
 if not ok('it opens, its server answers', s is not None, '%.1f s' % s if s else ''):
     print(open(OUT + '/said.txt').read()[:3000]); shot('not-open'); sys.exit(1)
 threading.Thread(target=listen, daemon=True).start()
+if '--picture' in sys.argv:
+    print(run('clang', '-fobjc-arc', '-framework', 'Foundation', '-framework', 'CoreGraphics', '-framework', 'AppKit', '-o', OUT + '/second-screen', ROOT + '/tools/mac-second-screen.m')[1][-600:])
+    second = subprocess.Popen([OUT + '/second-screen'], stdout=open(OUT + '/second.txt', 'w'), stderr=subprocess.STDOUT); atexit.register(second.kill)
+    ok('the display covers a second screen that is plugged in', until(lambda: 'full screen on its own screen' in log(), 20) is not None)
+    time.sleep(3); picture(); second.kill(); second.wait(); second = None; time.sleep(2); leave()
+    ok('it quits', until(lambda: pid() == '', 15) is not None); print('== %s' % ('all well' if not bad else 'NOT: ' + '; '.join(bad))); sys.exit(1 if bad else 0)
 s = until(lambda: get('/api/speech').get('state') == 'ready', 90)
 sp = get('/api/speech'); ok('the speech model is ready', s is not None, '%s, %s, after %.1f s' % (sp.get('model'), sp.get('where') or sp.get('device'), time.time() - t0) if s is not None else sp)
 time.sleep(3); shot('open')
@@ -162,6 +199,7 @@ if os.path.exists(exe):
     time.sleep(3); shot('two-screens')
     n = log().count('The screens changed'); time.sleep(8)
     ok('and stays there (nothing goes round)', log().count('The screens changed') == n)
+    picture()
 
 # ---- a video on the display, live in the preview and for a TV, then the verse again
 try: call('/api/video', {'action': 'play', 'id': 'aqz-KE-bpKQ', 'title': 'A moving picture'})

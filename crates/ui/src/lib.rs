@@ -9,4 +9,4 @@ pub mod i18n;
 pub mod para;
 pub mod theme;
 
-pub use para::{Align, Dir, Measure, Para, Span, para};
+pub use para::{Align, Dir, Held, Measure, Para, Picking, Span, para, pick};

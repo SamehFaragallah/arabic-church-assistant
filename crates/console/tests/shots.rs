@@ -16,6 +16,10 @@ const H: f32 = 860.0;
 /// The same state in windows of other sizes (23 Dec 2026): nothing hangs out of its box or lies on its neighbour; and drawn by
 /// the processor step by step (the mouse over it, its lists scrolled) it is what it would be drawn from nothing.
 fn holds(c: &mut Console, name: &str) {
+    fits_in(c, name);
+    stays_whole(c, name);
+}
+fn fits_in(c: &Console, name: &str) {
     aca_ui::fonts::load().expect("fonts");
     let r = fits::renderer();
     for (w, h) in [(1180.0, 600.0), (1280.0, 690.0), (1366.0, 700.0), (1536.0, 807.0), (1920.0, 1010.0), (2560.0, 1370.0)] {
@@ -29,6 +33,8 @@ fn holds(c: &mut Console, name: &str) {
             assert!(wrong.is_empty(), "{name} {w}x{h}: {wrong:#?}");
         }
     }
+}
+fn stays_whole(c: &mut Console, name: &str) {
     for (w, h, scale) in [(1536.0f32, 807.0f32, 1.25f32), (1180.0, 600.0, 1.5)] {
         let mut win = window::Window::new(iced::Size::new(w, h), scale, aca_ui::fonts::font(aca_ui::fonts::PLEX, 400), aca_ui::theme::theme(), aca_ui::theme::BG);
         for i in 0..16 {
@@ -46,11 +52,17 @@ fn holds(c: &mut Console, name: &str) {
 
 fn shot(c: &mut Console, name: &str) {
     holds(c, name);
+    pictured(c, name);
+}
+fn pictured(c: &mut Console, name: &str) {
     let img = Page::new(W, H).draw(c);
     let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("shots").join(format!("{name}.png"));
     let _ = std::fs::create_dir_all(out.with_file_name(""));
     image::DynamicImage::ImageRgba8(img).to_rgb8().save(&out).expect("saved");
 }
+
+/// what /api/pictures/link says
+static LINK: std::sync::Mutex<Value> = std::sync::Mutex::new(Value::Null);
 
 fn lang(c: &mut Console, l: &str) {
     event(c, "settings", json!({ "uiLang": l }));
@@ -120,6 +132,31 @@ fn tabs(c: &mut Console, l: &str) {
     act(c, Message::Images(ImgMsg::Drag(60.0, 30.0, 0.4)));
     act(c, Message::Images(ImgMsg::DragEnd));
     shot(c, &format!("images-{l}"));
+    // … turned, and the QR code that adds pictures from a phone: being made, got for the first time, made larger, no internet,
+    // no network at all
+    act(c, Message::Images(ImgMsg::Turn));
+    let link = |c: &mut Console, state: &str, message: &str, url: &str, lan: &str| {
+        if let Ok(mut n) = LINK.lock() {
+            *n = json!({ "state": state, "message": message, "url": url, "lan": lan });
+        }
+        event(c, "tunnel", json!({ "state": state, "message": message }));
+    };
+    let (web, lan) = ("https://universities-south-career-sociology.trycloudflare.com/add#abcdefghijklmnop", "http://192.168.1.20:5050/add");
+    for (what, state, message, url, lan) in [
+        ("starting", "starting", "Opening a temporary address on trycloudflare.com…", "", lan),
+        ("getting", "starting", "Getting cloudflared from Cloudflare (once, about 40 MB)…", "", lan),
+        ("no-internet", "error", "x", "", lan),
+        ("no-network", "error", "x", "", ""),
+        ("on", "on", "", web, lan),
+    ] {
+        link(c, state, message, url, lan);
+        fits_in(c, &format!("images-link-{what}-{l}"));
+        pictured(c, &format!("images-link-{what}-{l}"));
+    }
+    act(c, Message::Images(ImgMsg::PhoneBig));
+    fits_in(c, &format!("images-link-large-{l}"));
+    pictured(c, &format!("images-link-large-{l}"));
+    act(c, Message::Images(ImgMsg::PhoneBig));
     event(c, "screen", verse.clone());
     timers(c);
     // History: today's service
@@ -204,6 +241,7 @@ fn shots_router() -> Router {
             ("GET", "/api/images") => Some(Answer::Json(200, json!({ "images": [
                 { "name": "Easter sunrise.jpg" }, { "name": "Welcome slide.png" }, { "name": "Offering.png" }, { "name": "Prayer requests.jpg" }, { "name": "Youth night.png" }
             ] }))),
+            (_, "/api/pictures/link") => LINK.lock().ok().map(|l| Answer::Json(200, l.clone())).filter(|_| m == "GET"),
             ("GET", "/images/Easter%20sunrise.jpg") => Some(Answer::Bytes(png(1600, 1000, 30))),
             ("GET", p) if p.starts_with("/images/") => Some(Answer::Bytes(png(800, 450, (p.len() * 37 % 255) as u8))),
             ("GET", "/api/links") => Some(Answer::Json(200, json!({ "links": [{ "kind": "viewer", "url": "http://192.168.1.20:5050/viewer", "web": false }] }))),

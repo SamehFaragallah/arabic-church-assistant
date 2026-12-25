@@ -49,13 +49,25 @@ fn pin_ok(s: &Server, pin: Option<&Value>) -> bool {
     p == lk(&s.st).settings.str("remotePin")
 }
 
+/// What a page is opened as (`sendPage`)
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum As {
+    Page,
+    /// the remote's page at /viewer
+    Viewer,
+    /// the page that adds pictures
+    Adder,
+}
+
 impl Server {
     /// `sendPage(res, file, cache, viewer)`: a page, marked Arabic when the app's language is Arabic (i18n.js changes
-    /// its words). The viewer (the remote's page, for anyone in church) goes by each phone's own language instead.
-    pub(crate) fn send_page(&self, file: &Path, cache: &str, viewer: bool) -> Response {
+    /// its words). The viewer (the remote's page, for anyone in church) goes by each phone's own language instead; the
+    /// page that adds pictures is Arabic when either is.
+    pub(crate) fn send_page(&self, file: &Path, cache: &str, how: As) -> Response {
         let ar = lk(&self.st).settings.str("uiLang") == "ar";
         let is_html = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("html"));
-        if !viewer && (!ar || !is_html) {
+        let viewer = how == As::Viewer;
+        if how == As::Page && (!ar || !is_html) {
             return Response::file(file, mime(file)).header("Cache-Control", cache);
         }
         static HTML: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<html([^>]*)>").expect("regex"));
@@ -64,6 +76,8 @@ impl Server {
         let html = HTML.replace(&html, |c: &regex::Captures| {
             if viewer {
                 format!("<html{} data-mode=\"viewer\" data-ui=\"auto\">", &c[1])
+            } else if !ar {
+                format!("<html{} data-ui=\"auto\">", &c[1])
             } else {
                 format!("<html{} lang=\"ar\" data-ui=\"ar\">", LANG.replace(&c[1], ""))
             }
@@ -78,6 +92,7 @@ impl Server {
             "/display" => "/display.html",
             "/settings" => "/settings.html",
             "/remote" | "/viewer" => "/remote.html",
+            "/add" => "/add.html",
             "/history" => "/history.html",
             "/cast" => "/cast.html",
             p => p,
@@ -172,16 +187,34 @@ pub(crate) fn handle(s: &Server, req: &Request) -> Response {
             s.thumb(q("name").as_ref())
         }
         ("POST", "/api/images/remove") => s.remove_image(b().get("name")),
+        ("POST", "/api/images/turn") => s.turn_image(&b()),
+        // the page that adds pictures from a phone, on this network (no code: as everything of this server's)
+        ("GET", "/api/pictures/hello") => ok(),
+        ("GET", "/api/pictures/list") => s.shared_list(req),
+        ("GET", "/api/pictures/one") => s.shared_picture(req),
+        ("POST", "/api/pictures/add") => s.phone_picture(req),
+        ("GET", "/api/pictures/link") => Response::ok(&s.pictures_link(is_local(req))),
+        ("POST", "/api/pictures/link") => {
+            if !is_local(req) {
+                return Response::error(403, "Only on this PC.");
+            }
+            Response::ok(&s.open_pictures_link())
+        }
         // the words of a song on the screen, a slide at a time (the console sends the slide's lines)
         ("POST", "/api/lyrics/show") => s.show_lyrics(&b()),
         ("POST", "/api/image") => s.show_image(&b()),
         // Display links (8 Dec 2026, the user: "show the Viewer QR code as an image on screen so anyone can open it"): a
-        // big QR code on the display, for a page anyone in church can open on a phone. Only the viewer for now.
+        // big QR code on the display, for a page anyone in church can open on a phone: the viewer, or (from the Images
+        // tab) the page that adds pictures.
         ("GET", "/api/links") => Response::ok(&json!({ "links": [s.display_link("viewer")] })),
         ("POST", "/api/links/show") => {
-            let Some(l) = s.display_link(&js::str_or(b().get("kind"), "")) else { return Response::error(404, "There is no such link.") };
+            let kind = js::str_or(b().get("kind"), "");
+            let Some(l) = s.display_link(&kind) else { return Response::error(404, "There is no such link.") };
             if !js::truthy(l.get("url")) {
                 return Response::error(409, "This PC is not on a network, so no phone can open the viewer. Connect it to the church Wi-Fi, or turn on \"From any network\" in Settings → Phone remote.");
+            }
+            if kind == "pictures" {
+                s.code_shown(true);
             }
             s.set_screen(json!({ "type": "link", "link": l }), "operator");
             Response::ok(&json!({ "ok": true, "link": l }))
@@ -269,7 +302,7 @@ pub(crate) fn handle(s: &Server, req: &Request) -> Response {
         }
         // the viewer (no PIN): what is on the screen and what is said, in English; it changes nothing
         ("POST", "/api/viewer") => s.viewer_action(&b(), false),
-        ("GET", "/api/remote/pictures-link") => Response::ok(&s.pictures_link(is_local(req))),
+        ("GET", "/api/viewer/picture") => s.viewer_picture(req.query("k").unwrap_or("")),
         ("POST", "/api/remote/voice-result") => {
             s.voice_result(&b());
             ok()
@@ -343,7 +376,7 @@ fn other(s: &Server, req: &Request) -> Response {
     }
     if req.method == "GET" || req.method == "HEAD" {
         if let Some(f) = s.page_file(p) {
-            return s.send_page(&f, "no-cache", p == "/viewer");
+            return s.send_page(&f, "no-cache", match p { "/viewer" => As::Viewer, "/add" => As::Adder, _ => As::Page });
         }
         // 21 Dec 2026: the program people get has no web-dev\ (the old console's pages: the console is a window now), so
         // the bare address a phone or another computer opens goes to the phone remote, as the tunnel's address does
@@ -354,8 +387,8 @@ fn other(s: &Server, req: &Request) -> Response {
     not_found()
 }
 
-/// The tunnel's own server (tunnel.js `handle`): the remote's page and its calls, with the code from the QR code; nothing
-/// else.
+/// The tunnel's own server (tunnel.js `handle`): the remote's page and its calls, with the code from the QR code, while
+/// "From any network" is on; the page that adds pictures and its call, with the code from its own QR code; nothing else.
 pub(crate) fn handle_tunnel(s: &Server, req: &Request) -> Response {
     let mut r = tunnel_route(s, req);
     for (k, v) in [("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"), ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY")] {
@@ -370,14 +403,35 @@ fn tunnel_route(s: &Server, req: &Request) -> Response {
     let tunnel = s.parts().tunnel;
     let token = |v: Option<&str>| tunnel.is_token(v.unwrap_or(""));
     let web = |f: &str| s.root_dir().join("web").join(f);
+    let code = || tunnel.is_pictures_code(req.query("c").unwrap_or(""));
+    let ended = || Response::json(403, &json!({ "error": "This link has ended. Scan the QR code in the Images tab again.", "ended": true }));
+    let remote = tunnel.status().get("state").and_then(Value::as_str) == Some("on");
+    match (req.method.as_str(), req.path.as_str()) {
+        ("GET", "/add") => return s.send_page(&web("add.html"), "no-store", As::Adder),
+        ("GET", "/api/pictures/hello") => return if code() { ok() } else { ended() },
+        ("GET", "/api/pictures/list") => return if code() { s.shared_list(req) } else { ended() },
+        ("GET", "/api/pictures/one") => return if code() { s.shared_picture(req) } else { ended() },
+        ("POST", "/api/pictures/add") => {
+            if !code() {
+                return ended();
+            }
+            return s.phone_picture(req);
+        }
+        ("GET", "/i18n.js") => {}
+        ("GET", "/") if !remote => return Response::new(302, "text/plain", Vec::new()).header("Location", "/add"),
+        // (a remote still open on a phone is told, as with an old link)
+        (_, p) if !remote => return if p.starts_with("/api/remote") { expired() } else { not_found() },
+        _ => {}
+    }
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/") => Response::new(302, "text/plain", Vec::new()).header("Location", "/remote"),
-        ("GET", "/remote") => s.send_page(&web("remote.html"), "no-store", false),
+        ("GET", "/remote") => s.send_page(&web("remote.html"), "no-store", As::Page),
         ("GET", "/i18n.js") => Response::file(web("i18n.js"), mime(Path::new("i18n.js"))).header("Cache-Control", "no-cache"),
         ("GET", "/qr.js") => Response::file(web("qr.js"), mime(Path::new("qr.js"))).header("Cache-Control", "no-cache"),
         // the viewer: no code (it only follows along); the remote needs the code from the QR code
-        ("GET", "/viewer") => s.send_page(&web("remote.html"), "no-store", true),
+        ("GET", "/viewer") => s.send_page(&web("remote.html"), "no-store", As::Viewer),
         ("POST", "/api/viewer") => s.viewer_action(&req.json(), true),
+        ("GET", "/api/viewer/picture") => s.viewer_picture(req.query("k").unwrap_or("")),
         ("POST", "/api/remote") => {
             let b = req.json();
             if !token(b.get("pin").map(|p| js::string(Some(p))).as_deref().filter(|_| js::truthy(b.get("pin")))) {

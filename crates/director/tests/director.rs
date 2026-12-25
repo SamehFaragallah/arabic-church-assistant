@@ -435,12 +435,14 @@ fn quotes_while_said() {
         c.eq("the switch off: nothing while it is being said", o.shows.len(), 0);
         o.say(j, 0.4);
         c.eq("… it goes up when the sentence is finished", o.labels(), ["John 3:16"]);
-        // quotes that only make cards are not hurried
+        // a quote that does not go up by itself has its card as early (24 Dec 2026, the user: "Find the verse while the voice
+        // model is still not finished with the full sentence": at church the cards came up to 15 s after the words)
         let mut q = Desk::new(json!({ "autoShowQuotes": false }));
-        up_to(&mut q, 1, n);
-        c.eq("quotes not put up by themselves: no card from words still being said", (q.shows.len(), q.cards.len()), (0, 0));
+        up_to(&mut q, 1, 9);
+        c.eq("quotes not put up by themselves: the card comes while it is being said", (q.shows.len(), q.card_labels()), (0, ["John 3:16"]));
+        up_to(&mut q, 10, n);
         q.say(j, 0.4);
-        c.eq("… the card comes with the sentence", (q.shows.len(), q.card_labels()), (0, ["John 3:16"]));
+        c.eq("… and the finished sentence adds no second one", (q.shows.len(), q.card_labels()), (0, ["John 3:16"]));
         // the operator takes it off while it is still being said: it stays off
         let mut x = desk();
         up_to(&mut x, 1, 12);
@@ -459,7 +461,7 @@ fn quotes_while_said() {
         let mut h = desk();
         h.d.hold = true;
         up_to(&mut h, 1, n);
-        c.eq("Hold on: nothing from words still being said", (h.shows.len(), h.cards.len()), (0, 0));
+        c.eq("Hold on: only its card from words still being said", (h.shows.len(), h.card_labels()), (0, ["John 3:16"]));
         // a set prayer is still a set prayer while it is being said
         let mut p = desk();
         p.read("أبانا الذي في السماوات ليتقدس اسمك ليأت ملكوتك لتكن مشيئتك كما في السماء كذلك على الأرض", 0.4);

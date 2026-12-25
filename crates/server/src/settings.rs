@@ -40,6 +40,8 @@ pub fn defaults() -> Map<String, Value> {
         "songFollow": false,          // a song's words on the screen: the slide being sung goes up (off: the slides move by hand)
         "songEarly": 1,               // … the next slide this many seconds before its first words are sung (below 0: after them)
         "remoteTunnel": false,        // the phone remote from any network (a trycloudflare.com address), started with the app
+        "picturesSeen": "since",      // what people see on the page that adds pictures: 'since' (what phones added since its code was
+                                      // shown) | 'today' | 'all' | 'none' (they only add)
         "catchQuotes": true,
         "cardOnly": [],               // verses ("book:chapter:verse") that quoted words never put on screen by themselves
         // the record of each service
@@ -89,6 +91,7 @@ fn allowed(k: &str) -> Option<&'static [&'static str]> {
         "listenLang" => &["ar", "en", "auto"],
         "inputKind" => &["mic", "loopback"],
         "uiLang" => &["", "en", "ar"],
+        "picturesSeen" => &["since", "today", "all", "none"],
         "speechProvider" => &["auto", "local", "google", "soniox"],
         "localModel" => &["nano"],
         "englishVersion" => &["kjv", "bsb", "web", "asv", "esv", "apibible"],

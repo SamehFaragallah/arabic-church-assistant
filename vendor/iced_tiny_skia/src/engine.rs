@@ -403,6 +403,26 @@ impl Engine {
                     || !seen.is_within(&_clip_bounds))
                 .then_some(_clip_mask as &_);
 
+                // (our change) most pictures: put on the window directly
+                if radians == 0.0
+                    && corners == [0.0; 4]
+                    && image.opacity == 1.0
+                {
+                    let Some(seen) = seen.intersection(&_clip_bounds) else {
+                        return;
+                    };
+
+                    if self.raster_pipeline.blit(
+                        &image.handle,
+                        image.filter_method,
+                        place,
+                        seen,
+                        _pixels,
+                    ) {
+                        return;
+                    }
+                }
+
                 self.raster_pipeline.draw(
                     &image.handle,
                     image.filter_method,

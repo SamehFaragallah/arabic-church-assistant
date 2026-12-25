@@ -212,7 +212,7 @@ fn the_tunnel_on_and_off_with_a_stand_in_cloudflared() {
     assert!(lines.iter().any(|l| l == &format!("arg http://127.0.0.1:{tport}")), "cloudflared sends to the tunnel's own port: {lines:?}");
     // the link's code is the one the server's tunnel port takes
     let code = url.split("#t=").nth(1).unwrap_or("").to_string();
-    assert!(!code.is_empty() && aca_server::Tunnel::is_token(&aca_app::net::NetTunnel(b.net.tunnel.clone()), &code));
+    assert!(!code.is_empty() && b.net.tunnel.is_token(&code));
     // and off: cloudflared stopped
     let st = post(port, "/api/tunnel", &json!({ "action": "stop" })).json();
     assert_eq!((st["state"].as_str(), st["url"].clone()), (Some("off"), Value::Null), "{st}");
@@ -228,6 +228,52 @@ fn the_tunnel_on_and_off_with_a_stand_in_cloudflared() {
 fn google_answer() -> Reply {
     Reply::json(&json!([[["[1] The Lord is my shepherd ", "[1] الرب راعي "], ["[2] I shall not want", "[2] فلا يعوزني شيء"],
         [null, null, null, "[1] alrab raei [2] fala yuezini shay'"]]]))
+}
+
+/// The Images tab is opened, and a phone adds a picture over the tunnel (24 Dec 2026): the whole way, with a stand-in for
+/// cloudflared; the phone remote stays off.
+#[test]
+fn a_phone_adds_a_picture_over_the_tunnel() {
+    let (data, net) = (scratch("add-pictures"), internet());
+    let w = watch_cloudflared(&data.join("tools"));
+    let mut o = options(&data, &net, SpeechChoice::Off);
+    o.tunnel = true;
+    o.net.cloudflared = Some(fake_cloudflared());
+    let b = start(o);
+    let (port, tport) = (b.ports.port, b.ports.tunnel_port.expect("the tunnel's port"));
+    let ev = events(port);
+    assert_eq!(get(port, "/api/pictures/link").json()["state"], json!("off"), "not opened by itself");
+    let l = post(port, "/api/pictures/link", &json!({ "action": "open" })).json();
+    assert_eq!(l["state"], json!("starting"), "answered at once: {l}");
+    assert!(ev.wait("tunnel", 20.0, |t| t["state"] == json!("on")).is_some());
+    assert!(until(5.0, || get(port, "/api/pictures/link").json()["state"] == json!("on")));
+    let url = get(port, "/api/pictures/link").json()["url"].as_str().unwrap_or("").to_string();
+    let (at, code) = url.split_once('#').unwrap_or(("", ""));
+    assert!(at.starts_with("https://quiet-river-") && at.ends_with(".trycloudflare.com/add") && code.len() == 16, "{url}");
+    // what cloudflared passes on from the phone
+    assert_eq!(get(tport, "/add").status, 200);
+    // (one point, red)
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0\x90wS\xde\0\0\0\x0cIDATx\x9cc8!'\x07\0\x02\xb6\x01\x054\xa6u\xaa\0\0\0\0IEND\xaeB`\x82".to_vec();
+    let add = |c: &str| call(tport, "POST", &format!("/api/pictures/add?c={c}"), Some(&png), &[("x-file-name", "A%20photo.png"), ("Content-Type", "image/png")]);
+    assert_eq!(add("not-the-code").status, 403);
+    assert_eq!(add(code).json()["name"], json!("A photo.png"));
+    assert!(ev.wait("images", 5.0, |i| i["images"][0]["name"] == json!("A photo.png")).is_some(), "the consoles are told");
+    // the phone remote was not asked for: off, its page and the viewer nowhere, and off at the next start
+    assert_eq!(get(port, "/api/tunnel").json(), json!({ "state": "off", "message": "", "url": null }));
+    assert_eq!((get(tport, "/remote").status, get(tport, "/viewer").status), (404, 404));
+    assert_ne!(settings_file(&data)["remoteTunnel"], json!(true));
+    // turned on in Settings and off again: the pictures' link stays as it is, one cloudflared for both
+    let on = post(port, "/api/tunnel", &json!({ "action": "start" })).json();
+    assert!(on["url"].as_str().is_some_and(|u| u.starts_with(at.trim_end_matches("/add"))), "{on}");
+    assert_eq!(get(tport, "/remote").status, 200);
+    post(port, "/api/tunnel", &json!({ "action": "stop" }));
+    assert_eq!(get(port, "/api/pictures/link").json()["url"], json!(url));
+    assert_eq!((add(code).status, get(tport, "/remote").status), (200, 404));
+    assert_eq!(w.lines.lock().unwrap().iter().filter(|l| *l == "ready").count(), 1);
+    // the app closes: cloudflared with it
+    b.stop();
+    assert!(w.ended_within(10.0), "cloudflared still running");
+    assert!(log_text(&data).contains("Picture added: A photo.png (from a phone)"), "{}", log_text(&data));
 }
 
 #[test]

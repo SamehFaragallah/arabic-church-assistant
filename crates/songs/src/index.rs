@@ -10,8 +10,8 @@ use crate::quote_words::{quote_eq, soft};
 use crate::types::{HymnHit, TitleMatch, Video};
 use crate::video::{Entry, build_entries, holds, now_or_clock};
 use crate::words::{
-    HYMN_SKEL, TITLE_COMMON, WE_OTHER, align, bare, herald, is_after_cue, is_connect, is_hmm, is_hymn_noun, is_misheard_hymn, is_next_one, is_said_to,
-    is_we_sing, prefix_dist, said_from, split_ya, tok_sim, u16s, un_bfl, words_of,
+    HYMN_SKEL, TITLE_COMMON, WE_OTHER, align, bare, herald, is_after_cue, is_connect, is_hmm, is_hymn_noun, is_misheard_hymn, is_name_like, is_next_one, is_said_to,
+    is_we_sing, plain_name, prefix_dist, said_from, split_ya, tok_sim, u16s, un_bfl, words_of,
 };
 use aca_text::normalize;
 use crate::words::{lev1, skel};
@@ -77,6 +77,13 @@ fn or(limit: Option<usize>, d: usize) -> usize {
         Some(l) if l > 0 => l,
         _ => d,
     }
+}
+
+/// what a word announces (`SongIndex::at_cue`): nothing, or it was answered already
+enum AtCue {
+    No,
+    Used,
+    Hymn(HymnHit),
 }
 
 pub struct SongIndex {
@@ -308,6 +315,102 @@ impl SongIndex {
         out.into_iter().take(or(limit, 60)).map(|(i, _)| &self.videos[i]).collect()
     }
 
+    /// What the word at `cu`, if it is a word for a hymn, announces in the words after it (`from`: where this sentence begins)
+    fn at_cue(&self, words: &[String], from: usize, cu: usize) -> AtCue {
+        let (old, most) = (self.old, if self.old { 12 } else { 40 });
+        // (a cue further back than the end of the sentence before, only when all of the rest brings its name in)
+        let brings = |c: usize| said_from(words, c + 1).is_some_and(|s| s >= from) && (c + 1..from).all(|i| is_after_cue(&words[i]) || is_next_one(words, i) || is_said_to(&words[i]));
+        if cu + 4 < from && (old || !brings(cu)) {
+            return AtCue::No;
+        }
+        let wc = words[cu].as_str();
+        let weak = !(is_we_sing(wc) || is_hymn_noun(wc)); // («ترنيمة» misheard, perhaps)
+        if weak && !is_misheard_hymn(wc) {
+            return AtCue::No;
+        }
+        if self.done.contains(&(self.base + cu)) {
+            return AtCue::Used;
+        }
+        let mut q0 = cu + 1;
+        let mut next_one = false;
+        while q0 < words.len() && {
+            let x = words[q0].as_str();
+            let coming = !old && is_next_one(words, q0);
+            next_one |= coming;
+            coming || is_after_cue(x) || is_we_sing(x) || is_hymn_noun(x) || is_misheard_hymn(x) || WE_OTHER.contains(bare(x)) || is_hmm(x)
+        } {
+            // («ترنيمة آآ تكفيني نعمتك»: the «آآ» said while thinking)
+            // «مع» before anything but «بعض» / «كل»: who leads it, not what it is (28 Nov: «وهنرنم ترنيمة مع حبيبي أسامة»
+            // was looked for as a hymn called «حبيبي أسامة»)
+            let x = words[q0].as_str();
+            let next = words.get(q0 + 1).map_or("", String::as_str);
+            if (x == "مع" || x == "ومع") && !matches!(next, "بعض" | "بعضنا" | "بعضينا" | "كل" | "كلنا" | "الكل") {
+                return AtCue::No;
+            }
+            q0 += 1;
+        }
+        let after = |q0: usize| words[q0.min(words.len())..(q0 + 10).min(words.len())].to_vec();
+        let mut q: Vec<String> = after(q0);
+        if q.len() < 2 || q0 + 2 <= from {
+            return AtCue::No; // its title is not here yet, or it was all in the sentence before
+        }
+        // «طبقة …» is the key a hymn is played in, not its name (29 Nov: «ترنيمة.» then «طبقة واحدة، طبقة اتنين ولا إيه دي؟»
+        // brought up «إسألوني عن يسوع l طبقة 1»). The videos in every key stay in the lists, with their whole titles.
+        if q[0].starts_with("طبقه") {
+            return AtCue::No;
+        }
+        if q.iter().take(3).any(|x| is_hymn_noun(x) || is_we_sing(x)) {
+            return AtCue::No; // («نسبح مع بعض في الترنيمة دي»: no title there)
+        }
+        let mut matches = self.lookup(&q, Some(most), false);
+        // (nothing begins like that: its name may come after a verb that says it)
+        if let Some(s) = said_from(words, q0).filter(|&s| !old && matches.is_empty() && s + 2 <= words.len() && s + 2 > from) {
+            q0 = s;
+            q = after(q0);
+            matches = self.lookup(&q, Some(most), false);
+        }
+        let mut close = false;
+        if weak && matches.is_empty() {
+            return AtCue::No;
+        }
+        // «ترنيمة» right before the words: they are a hymn's name, so a title they come near is worth showing (not after
+        // «فيه ترنيمة بتقول …», where a hymn's line may be quoted)
+        let mut titled = !weak && is_hymn_noun(&words[q0 - 1]);
+        // (the titles that sound like the words run together: always offered)
+        let near = if weak { Vec::new() } else { self.near(&q, Some(6), Some(if titled { 0.62 } else { 0.7 })) };
+        if matches.is_empty() {
+            matches = self.lookup(&q, Some(6), true);
+            close = matches.len() + near.len() > 0;
+        }
+        let mut ids: HashSet<String> = HashSet::new();
+        let mut all: Vec<TitleMatch> = matches.into_iter().chain(near).filter(|m| ids.insert(m.video.id.clone())).collect();
+        all.sort_by(|a, b| b.score.total_cmp(&a.score));
+        all.truncate(most);
+        let kind = if next_one || herald(words, q0) == Some("invite") { "invite" } else { "cue" };
+        let heard = if !all.is_empty() && !close { all[0].said.clone() } else { q[..q.len().min(5)].join(" ") };
+        let k = un_bfl(strip_al(wc));
+        let own = q
+            .iter()
+            .take(5)
+            .filter(|x| {
+                jlen(x) >= 3
+                    && !TITLE_COMMON.contains(x.as_str())
+                    && !TITLE_COMMON.contains(strip_al(x))
+                    && !is_connect(x)
+                    && !WE_OTHER.contains(bare(x))
+            })
+            .count();
+        let hymn = skel(k) == *HYMN_SKEL;
+        let mut named = kind == "invite" && own >= 2 && (hymn || matches!(k, "ترنيمه" | "ترنيمتنا" | "اغنيه" | "فيديو" | "song" | "hymn" | "video"));
+        // strong: announced, or called «ترنيمة» right before its name (not «تسبيح», which is also Tasbe7na, said by name)
+        let mut strong = kind == "invite" || (titled && (hymn || matches!(k, "ترنيمه" | "ترنيمتنا" | "اغنيه" | "song" | "hymn")));
+        // (nothing by that name, and what follows is talk, not a name: no card)
+        if !old && all.is_empty() && !is_name_like(words, from, cu, q0) {
+            (named, titled, strong) = (false, false, false);
+        }
+        AtCue::Hymn(HymnHit { kind, heard, matches: all, close, named, titled, strong, repeat: false, words: q }) // (words: all that followed)
+    }
+
     /// Feed finished sentences. When a hymn is announced or named in this one, gives
     ///   { kind: 'invite' | 'cue', heard: the words after the announcement, matches: [{ video, score, said }], repeat,
     ///     close: nothing begins exactly like that, these are the nearest (a word of the title was heard differently),
@@ -317,116 +420,60 @@ impl SongIndex {
     ///  worth offering). Otherwise None. now: ms (0: the clock's).
     pub fn process(&mut self, text: &str, now: f64) -> Option<HymnHit> {
         let now = now_or_clock(now);
-        let toks = split_ya(&words_of(text));
-        let mut words = std::mem::take(&mut self.tail);
-        let from = words.len();
-        words.extend(toks);
-        let mut res: Option<HymnHit> = None;
+        let (words, from) = self.with_tail(text);
         // the last word that announces a hymn: in this sentence, or at the very end of the one before («… ونرنم الترنيمة دي»),
         // or further back in it when all of the rest brings its name in («الترنيمة اللي جاية بتقول له.» «تمر السنين …»)
-        let mut c = words.len() as isize - 1;
-        let (old, most) = (self.old, if self.old { 12 } else { 40 });
-        let brings = |c: usize| said_from(&words, c + 1).is_some_and(|s| s >= from) && (c + 1..from).all(|i| is_after_cue(&words[i]) || is_next_one(&words, i) || is_said_to(&words[i]));
-        while c >= from.saturating_sub(8) as isize && res.is_none() {
-            if (c as usize) + 4 < from && (old || !brings(c as usize)) {
-                c -= 1;
-                continue;
-            }
-            let cu = c as usize;
-            c -= 1;
-            let wc = words[cu].as_str();
-            let weak = !(is_we_sing(wc) || is_hymn_noun(wc)); // («ترنيمة» misheard, perhaps)
-            if weak && !is_misheard_hymn(wc) {
-                continue;
-            }
-            if self.done.contains(&(self.base + cu)) {
-                break;
-            }
-            let mut q0 = cu as isize + 1;
-            let mut next_one = false;
-            while (q0 as usize) < words.len() && {
-                let x = words[q0 as usize].as_str();
-                let coming = !old && is_next_one(&words, q0 as usize);
-                next_one |= coming;
-                coming || is_after_cue(x) || is_we_sing(x) || is_hymn_noun(x) || is_misheard_hymn(x) || WE_OTHER.contains(bare(x)) || is_hmm(x)
-            } {
-                // («ترنيمة آآ تكفيني نعمتك»: the «آآ» said while thinking)
-                // «مع» before anything but «بعض» / «كل»: who leads it, not what it is (28 Nov: «وهنرنم ترنيمة مع حبيبي أسامة»
-                // was looked for as a hymn called «حبيبي أسامة»)
-                let x = words[q0 as usize].as_str();
-                let next = words.get(q0 as usize + 1).map_or("", String::as_str);
-                if (x == "مع" || x == "ومع") && !matches!(next, "بعض" | "بعضنا" | "بعضينا" | "كل" | "كلنا" | "الكل") {
-                    q0 = -1;
+        let mut res: Option<HymnHit> = None;
+        for cu in (from.saturating_sub(8)..words.len()).rev() {
+            match self.at_cue(&words, from, cu) {
+                AtCue::No => {}
+                AtCue::Used => break,
+                AtCue::Hymn(mut h) => {
+                    self.done.insert(self.base + cu);
+                    let key = if h.matches.is_empty() { h.heard.clone() } else { h.matches[0].video.id.clone() };
+                    let last = self.recent.get(&key).copied();
+                    self.recent.insert(key, now);
+                    h.repeat = matches!(last, Some(l) if l != 0.0 && now - l < 5.0 * 60.0 * 1000.0);
+                    res = Some(h);
                     break;
                 }
-                q0 += 1;
             }
-            if q0 < 0 {
-                continue;
-            }
-            let mut q0 = q0 as usize;
-            let after = |q0: usize| words[q0.min(words.len())..(q0 + 10).min(words.len())].to_vec();
-            let mut q: Vec<String> = after(q0);
-            if q.len() < 2 || q0 + 2 <= from {
-                continue; // its title is not here yet, or it was all in the sentence before
-            }
-            // «طبقة …» is the key a hymn is played in, not its name (29 Nov: «ترنيمة.» then «طبقة واحدة، طبقة اتنين ولا إيه دي؟»
-            // brought up «إسألوني عن يسوع l طبقة 1»). The videos in every key stay in the lists, with their whole titles.
-            if q[0].starts_with("طبقه") {
-                continue;
-            }
-            if q.iter().take(3).any(|x| is_hymn_noun(x) || is_we_sing(x)) {
-                continue; // («نسبح مع بعض في الترنيمة دي»: no title there)
-            }
-            let mut matches = self.lookup(&q, Some(most), false);
-            // (nothing begins like that: its name may come after a verb that says it)
-            if let Some(s) = said_from(&words, q0).filter(|&s| !old && matches.is_empty() && s + 2 <= words.len() && s + 2 > from) {
-                q0 = s;
-                q = after(q0);
-                matches = self.lookup(&q, Some(most), false);
-            }
-            let mut close = false;
-            if weak && matches.is_empty() {
-                continue;
-            }
-            self.done.insert(self.base + cu);
-            // «ترنيمة» right before the words: they are a hymn's name, so a title they come near is worth showing (not after
-            // «فيه ترنيمة بتقول …», where a hymn's line may be quoted)
-            let titled = !weak && is_hymn_noun(&words[q0 - 1]);
-            // (the titles that sound like the words run together: always offered)
-            let near = if weak { Vec::new() } else { self.near(&q, Some(6), Some(if titled { 0.62 } else { 0.7 })) };
-            if matches.is_empty() {
-                matches = self.lookup(&q, Some(6), true);
-                close = matches.len() + near.len() > 0;
-            }
-            let mut ids: HashSet<String> = HashSet::new();
-            let mut all: Vec<TitleMatch> = matches.into_iter().chain(near).filter(|m| ids.insert(m.video.id.clone())).collect();
-            all.sort_by(|a, b| b.score.total_cmp(&a.score));
-            all.truncate(most);
-            let kind = if next_one || herald(&words, q0) == Some("invite") { "invite" } else { "cue" };
-            let heard = if !all.is_empty() && !close { all[0].said.clone() } else { q[..q.len().min(5)].join(" ") };
-            let k = un_bfl(strip_al(wc));
-            let own = q
-                .iter()
-                .take(5)
-                .filter(|x| {
-                    jlen(x) >= 3
-                        && !TITLE_COMMON.contains(x.as_str())
-                        && !TITLE_COMMON.contains(strip_al(x))
-                        && !is_connect(x)
-                        && !WE_OTHER.contains(bare(x))
-                })
-                .count();
-            let hymn = skel(k) == *HYMN_SKEL;
-            let named = kind == "invite" && own >= 2 && (hymn || matches!(k, "ترنيمه" | "ترنيمتنا" | "اغنيه" | "فيديو" | "song" | "hymn" | "video"));
-            let key = if all.is_empty() { heard.clone() } else { all[0].video.id.clone() };
-            let last = self.recent.get(&key).copied();
-            self.recent.insert(key, now);
-            // strong: announced, or called «ترنيمة» right before its name (not «تسبيح», which is also Tasbe7na, said by name)
-            let strong = kind == "invite" || (titled && (hymn || matches!(k, "ترنيمه" | "ترنيمتنا" | "اغنيه" | "song" | "hymn")));
-            let repeat = matches!(last, Some(l) if l != 0.0 && now - l < 5.0 * 60.0 * 1000.0);
-            res = Some(HymnHit { kind, heard, matches: all, close, named, titled, strong, repeat, words: q }); // (words: all that followed)
         }
+        self.keep_tail(words);
+        res
+    }
+    /// Every hymn these words announce or name, the last word for one first. (24 Dec 2026 at church: «نفتكر ميلاد يسوع في
+    /// الترنيمة بتقول في الليل الساكت والضلمة كان هو النور، مش دي، دي مش في الترنيمة، بس هو كان النور»: only the words after the
+    /// last «الترنيمة» were looked at, and the hymn she wanted had no card.) Nothing is changed: `said` takes a finished
+    /// sentence in.
+    pub fn asked(&self, text: &str) -> Vec<HymnHit> {
+        let (words, from) = self.with_tail(text);
+        let mut out = Vec::new();
+        for cu in (from.saturating_sub(8)..words.len()).rev() {
+            match self.at_cue(&words, from, cu) {
+                AtCue::No => {}
+                AtCue::Used => break,
+                AtCue::Hymn(h) => out.push(h),
+            }
+        }
+        out
+    }
+    /// … a finished sentence that was looked at with `asked`: its words may bring in what the next one says, and the words
+    /// for a hymn that had their answer in it are used up
+    pub fn said(&mut self, text: &str) {
+        let (words, from) = self.with_tail(text);
+        let used: Vec<usize> = (from.saturating_sub(8)..words.len()).filter(|&cu| matches!(self.at_cue(&words, from, cu), AtCue::Hymn(_))).collect();
+        self.done.extend(used.into_iter().map(|cu| self.base + cu));
+        self.keep_tail(words);
+    }
+    /// the words kept of the sentences before, and these; where these begin
+    fn with_tail(&self, text: &str) -> (Vec<String>, usize) {
+        let mut words = self.tail.clone();
+        let from = words.len();
+        words.extend(split_ya(&words_of(text)));
+        (words, from)
+    }
+    fn keep_tail(&mut self, words: Vec<String>) {
         let keep = 24;
         let drop = words.len().saturating_sub(keep);
         self.tail = words[drop..].to_vec();
@@ -435,7 +482,29 @@ impl SongIndex {
             let base = self.base;
             self.done.retain(|&x| x >= base);
         }
-        res
+    }
+    /// The songs these words name with nothing to announce them, so only plainly: three words or more from the start of
+    /// the title as they are in it, or a title of two that is all that was said, two of them the song's own («يا رب» begins a
+    /// hundred). Best first; score: how many words. (In 1,800 hours of sermons and talk «نقول» was said in 4,994 sentences: 155
+    /// had a title after it, half of them two words of talk, «نقول حاجات كتير», «يمكن يكون», when two were enough anywhere.)
+    pub fn begins<S: AsRef<str>>(&self, words: &[S]) -> Vec<TitleMatch> {
+        let q = split_ya(words);
+        let mut found: IndexMap<String, TitleMatch> = IndexMap::new();
+        for e in &self.entries {
+            let best = e.phrases.iter().filter_map(|p| {
+                let n = p.words.iter().zip(&q).take_while(|(a, b)| tok_sim(a, b) >= 0.8).count();
+                plain_name(&q[..n], n == q.len() && n == p.words.len()).then_some((n, n == p.words.len()))
+            });
+            if let Some((n, whole)) = best.max() {
+                let m = TitleMatch { video: self.video(e), score: n as f64, said: q[..n].join(" "), whole };
+                found.entry(m.video.id.clone()).or_insert(m);
+            }
+        }
+        let mut out: Vec<TitleMatch> = found.into_values().collect();
+        out.sort_by(|a, b| b.score.total_cmp(&a.score));
+        let top = out.first().map_or(0.0, |x| x.score);
+        out.retain(|x| x.score >= top || x.whole);
+        out
     }
     pub fn reset(&mut self) {
         self.tail.clear();

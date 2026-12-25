@@ -38,7 +38,7 @@ Listening through Google is gone: it needed Chrome. The speech model on the comp
 - **Bible, Lyrics, Videos, Images, Sounds, Plan and History**, each a tab of the control window.
 - **Sounds**: press a sound to play it. Add files, or search YouTube, listen, and keep the sound of a video or a part of it. Each has its volume, fades, start and end.
 - **The display** for the projector, full screen on a second screen or on the only one, with many looks, fonts and ways to change slides, in Arabic with English under it.
-- **Phones**: a remote with a PIN for whoever runs the screen, and a viewer for everyone in church (a QR code on the screen): what is on the screen and what is said, translated into 21 languages.
+- **Phones**: a remote with a PIN for whoever runs the screen, and a viewer for everyone in church (a QR code on the screen): what is on the screen and what is said, translated into 21 languages. A page of its own adds pictures from a phone, with no PIN: its QR code is in **Images**, and can be put on the screen, so that everyone shares their photos there and downloads those of others.
 - **TVs and livestreams**: the display in a browser, for OBS, ProPresenter, a Chromecast or another computer.
 - **English or Arabic**, the whole app.
 
@@ -65,6 +65,7 @@ It runs on the graphics card when there is one that suits it, else on the proces
 - **To the developer**, on unless you turn it off (**Settings → Listening → Send statistics to help app development**): when a recording ends it goes to Sameh Faragallah, who makes the app, with that day's log and history, the computer's name and hardware, and the app's settings (never a key or the phone remote's PIN), so he can hear what went wrong and make the app better.
 - **To Soniox**, if you choose it: the sound while it listens.
 - **To Google**: words to be translated, when a phone asks for a translation. **To YouTube**: searches and videos.
+- **Through Cloudflare**, over a temporary address that ends when the app closes: the phone remote, if you turn on **From any network**, and the page that adds pictures from a phone, once you open **Images**. Only its QR code leads to that page. Whoever opens it can add photos, and see and download the ones added since the code was shown. Under the code you can choose today's pictures, all of them, or none instead. Photos are given without the note of where they were taken.
 
 ## English under the verses
 
@@ -81,7 +82,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1
 
 The first line gets the speech model (it is too large for the repository), the second builds the app and puts it into `dist\Arabic Church Assistant`. On a Mac: `bash tools/build-mac.sh arm64` (or `x64`), which gets the model by itself.
 
-`crates/` holds the program's parts: `app` (the program), `shell` (its windows), `console`, `settings`, `display` and `welcome` (what is in them), `speech` and `detect` (listening), `quotes`, `director`, `songs`, `text` and `brain` (what goes up and when), `server` (phones, TVs, the old web display), `media`, `net`, `video` and `sounds`. `vendor/` holds four drawing libraries with our changes, `web/` the pages for phones and TVs. `python tools/alltests.py` runs the tests; some need a recording that is not in the repository and are left out without it.
+`crates/` holds the program's parts: `app` (the program), `shell` (its windows), `console`, `settings`, `display` and `welcome` (what is in them), `speech` and `detect` (listening), `quotes`, `director`, `songs`, `text` and `brain` (what goes up and when), `server` (phones, TVs, the old web display), `media`, `net`, `video`, `sounds` and `picture` (photos the right way up). `vendor/` holds four drawing libraries with our changes, `web/` the pages for phones and TVs. `python tools/alltests.py` runs the tests; some need a recording that is not in the repository and are left out without it.
 
 Version 3, on Electron, is in this repository's history: its last state is commit `8655cfb`.
 

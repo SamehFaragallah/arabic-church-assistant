@@ -189,6 +189,8 @@ struct CardOpts {
     no_auto: bool,
     why: Option<&'static str>,
     live: bool,
+    /// it has its card already, from the words still being said: no second one
+    has_card: bool,
 }
 
 /// A match as _clear reads it (a card's match, or the detector's quoteLive q)
@@ -320,6 +322,10 @@ pub struct Director {
     pub live_q: Option<LiveQ>,
     /// … and the one that was acted on: { key, seg } (once a sentence)
     pub live_done: Option<LiveQ>,
+    /// a quote in the words still being said that does not go up by itself: found in how many previews, and the ones of
+    /// this sentence that have their card already ({ key, seg })
+    live_c: Option<LiveQ>,
+    live_cards: Vec<LiveQ>,
     carry: Option<Carry>,
     /// the words given now are a line of the song being sung (the brain says so before it gives them): a verse in them has
     /// its card, and does not go up over the singing
@@ -370,6 +376,8 @@ impl Director {
             gone: Vec::new(),
             live_q: None,
             live_done: None,
+            live_c: None,
+            live_cards: Vec::new(),
             carry: None,
             sung: false,
         }
@@ -779,7 +787,7 @@ impl Director {
         if late {
             let found: Vec<Card> = self.detector.process_final(&text, t).into_iter().filter(not_hymn).map(Card::from).collect();
             for c in &found {
-                self.card(c, Some(CardOpts { no_auto: true, why: Some("it was heard while the speech model was loading"), live: false }), false);
+                self.card(c, Some(CardOpts { no_auto: true, why: Some("it was heard while the speech model was loading"), ..CardOpts::default() }), false);
             }
             return Finished { found, followed: false, quoted: false };
         }
@@ -807,10 +815,13 @@ impl Director {
             }
             let c = Card::from(c);
             let named = hymn && c.source == CardSource::Quote;
-            let o = (followed || named).then_some(CardOpts {
-                no_auto: true,
-                why: Some(if followed { "the reading was being followed" } else { "it is the name of a hymn" }),
+            let has_card = c.source == CardSource::Quote && self.live_carded(&format!("{}:{}:{}", c.book, c.chapter, c.verse.unwrap_or(0)), seg);
+            let no = followed || named;
+            let o = (no || has_card).then_some(CardOpts {
+                no_auto: no,
+                why: no.then_some(if followed { "the reading was being followed" } else { "it is the name of a hymn" }),
                 live: false,
+                has_card,
             });
             if self.card(&c, o, false) {
                 found.push(c);
@@ -819,6 +830,10 @@ impl Director {
                 //  from it)
                 self.detector.drop_piece(lang_of(en));
             }
+        }
+        // (a card made while it was being said, of a verse the finished words were not taken for: no second one a sentence later)
+        for x in std::mem::take(&mut self.live_cards) {
+            self.detector.has_card(&x.key, t);
         }
         if followed
             && let Some(cur) = self.current
@@ -947,19 +962,26 @@ impl Director {
         self.in_text = None;
     }
     // A clear quote goes up while it is still being said, not when the sentence ends (Settings → Detection: quoteLive).
-    // Only a quote that would go on the screen by itself; a less clear one gets its card when the sentence is finished.
     // Words still being said can change, so the verse has to be found in two previews of the sentence, one after the other.
+    // A quote that does not go up by itself (not clear enough, or Clear quotes off, or Hold on …) has its card as early.
+    // (24 Dec 2026, the user: "Find the verse while the voice model is still not finished with the full sentence because
+    // some sentences are very long so it takes 20 seconds until it shows": the laptop had Clear quotes off, and a card then
+    // came only with the finished sentence, up to 15 s long.) Not while a song is sung or played: its words are like many
+    // verses', and those cards wait for the finished line as before.
     fn quote_live(&mut self, text: &str, seg: Option<f64>) {
         let t = self.now();
-        let was = self.live_q.take();
-        let s = &self.settings;
-        if s.is_false("quoteLive") || !s.truthy("autoShowQuotes") || self.hold || self.screen_type == "video" || self.picture_up() || self.song_up(t) || self.sung {
+        let (was, was_c) = (self.live_q.take(), self.live_c.take());
+        let (s, old) = (&self.settings, self.detector.opts.old_rules);
+        let may = !s.is_false("quoteLive") && s.truthy("autoShowQuotes") && !self.hold && !self.picture_up();
+        if self.screen_type == "video" || self.song_up(t) || self.sung || (old && !may) {
             return;
         }
         let Some(f) = self.detector.quote_live(text, t) else { return };
         let q = &f.q;
         let key = format!("{}:{}:{}", q.book, q.chapter, q.verse);
-        if !self.clear(Some(ClearOf::quote(q)), q.also_in.is_empty(), f.lang == Lang::En) || self.settings.card_only(&key) {
+        let clear = self.clear(Some(ClearOf::quote(q)), q.also_in.is_empty(), f.lang == Lang::En);
+        let up = may && clear && !self.settings.card_only(&key);
+        if old && !up {
             return;
         }
         // (words that other verses have too: the one after them may say which. «قد سمعتم أنه قيل للقدماء لا …», Matthew 5:21 or 27)
@@ -978,10 +1000,24 @@ impl Director {
         if self.live_done.as_ref().is_some_and(|d| d.key == key && d.seg == seg) {
             return; // acted on in this sentence already (the operator may have taken it off)
         }
-        let n = match &was {
-            Some(w) if w.key == key && w.seg == seg => w.n + 1,
-            _ => 1,
-        };
+        let count = |w: &Option<LiveQ>| w.as_ref().filter(|w| w.key == key && w.seg == seg).map_or(1, |w| w.n + 1);
+        if !up {
+            let n = count(&was_c);
+            self.live_c = Some(LiveQ { key: key.clone(), seg, n });
+            if self.live_carded(&key, seg) || n < if clear { 1 } else { 2 } {
+                return;
+            }
+            let Some(taken) = self.detector.take(&f, t) else { return };
+            let mut c = Card::from(taken.clone());
+            c.live = true;
+            if self.card(&c, Some(CardOpts { no_auto: true, why: Some("it is still being said"), ..CardOpts::default() }), true) {
+                self.live_cards.push(LiveQ { key, seg, n: 0 });
+            }
+            // (only its card came early: the finished sentence is looked at as if there had been none)
+            self.detector.untake(&taken);
+            return;
+        }
+        let n = count(&was);
         self.live_q = Some(LiveQ { key: key.clone(), seg, n });
         if n == 1 {
             // (its text can be got ready)
@@ -995,11 +1031,16 @@ impl Director {
         c.live = true;
         // on the screen now, or nothing: when these rules do not want it yet (its words fit what is on the screen as well,
         // or it only just left the screen) it is given back, and the finished sentence decides as it always did
-        if !self.card(&c, Some(CardOpts { live: true, ..CardOpts::default() }), true) {
+        let has_card = self.live_carded(&key, seg);
+        if !self.card(&c, Some(CardOpts { live: true, has_card, ..CardOpts::default() }), true) {
             self.detector.untake(&taken);
         } else {
             self.live_done = Some(LiveQ { key, seg, n: 0 });
         }
+    }
+    /// This sentence's words made a card of that verse already, while they were being said.
+    fn live_carded(&self, key: &str, seg: Option<f64>) -> bool {
+        self.live_cards.iter().any(|x| x.key == key && x.seg == seg)
     }
     /// Called about once a second by the console. The screen moved on at the end of a verse and then nothing was said:
     /// the reading has stopped, so back to the verse it ended on. After 8 seconds of silence; inside a passage that was
@@ -1181,7 +1222,7 @@ impl Director {
                 return true;
             }
         }
-        if !grown {
+        if !grown && !opts.is_some_and(|o| o.has_card) {
             self.card_out(c.clone(), CardInfo { partial, auto, held: if auto { None } else { held.map(str::to_string) } });
         }
         if !auto {
@@ -1402,7 +1443,7 @@ impl Director {
             self.show((&c).into(), Some(if next { "spoken-next" } else { "spoken-prev" }));
         } else {
             let o = (follow || self.settings.is_false("navFollow"))
-                .then_some(CardOpts { no_auto: true, why: Some("a spoken \"next verse\" is not followed (Settings)"), live: false });
+                .then_some(CardOpts { no_auto: true, why: Some("a spoken \"next verse\" is not followed (Settings)"), ..CardOpts::default() });
             self.card(&c, o, false);
         }
     }

@@ -291,11 +291,12 @@ fn images_pick_frame_crop_add_delete() {
     let shell = Arc::new(TestShell::default());
     let mut c = console_with(&st, shell.clone(), Box::new(NoBrain));
     assert_eq!(tab(&c, "images")["count"], 2);
-    // the tab: the viewer's QR code among the pictures, and the phone's link at its Pictures
+    assert_eq!(tab(&c, "images")["thumbs"], 0, "(not made before the tab is opened)");
+    // the tab: the viewer's QR code among the pictures, and the page that adds pictures, its link opened
     act(&mut c, Message::Frame(FrameMsg::View(View::Images)));
-    assert_eq!(st.gets("/api/remote/pictures-link").len(), 1);
+    assert_eq!(st.posts("/api/pictures/link"), vec![json!({ "action": "open" })]);
     let i = tab(&c, "images");
-    assert_eq!((i["phone"].clone(), i["links"].clone(), i["thumbs"].clone()), (json!("http://192.168.1.20:5050/remote?k=abc#pictures"), json!(1), json!(2)));
+    assert_eq!((i["phone"].clone(), i["links"].clone(), i["thumbs"].clone()), (json!("https://quiet-river.trycloudflare.com/add#abc"), json!(1), json!(2)));
     act(&mut c, Message::Images(ImgMsg::LinkShow("viewer".into())));
     assert_eq!(last(&st, "/api/links/show"), json!({ "kind": "viewer" }));
     // a picture pressed goes up whole, and is chosen
@@ -305,7 +306,7 @@ fn images_pick_frame_crop_add_delete() {
     // up on the screen: the frame is followed (zoomed, dragged)
     event(&mut c, "screen", json!({ "type": "image", "image": { "name": "verse.png", "zoom": 1, "x": 0.5, "y": 0.5 } }));
     act(&mut c, Message::Images(ImgMsg::Zoom(250.0)));
-    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 2.5, "x": 0.5, "y": 0.5 }));
+    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 2.5, "x": 0.5, "y": 0.5, "moved": true }));
     let n = st.posts("/api/image").len();
     act(&mut c, Message::Images(ImgMsg::Zoom(260.0)));
     assert_eq!(st.posts("/api/image").len(), n, "a few times a second at most");
@@ -317,18 +318,18 @@ fn images_pick_frame_crop_add_delete() {
     act(&mut c, Message::Images(ImgMsg::DragStart(100.0, 100.0)));
     act(&mut c, Message::Images(ImgMsg::Drag(150.0, 100.0, 0.5)));
     act(&mut c, Message::Images(ImgMsg::DragEnd));
-    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 2.5, "x": 0.5625, "y": 0.5 }));
+    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 2.5, "x": 0.5625, "y": 0.5, "moved": true }));
     // past the edge: kept where the picture still fills the screen (640 of 1600 shows: 0.8 at most)
     act(&mut c, Message::Images(ImgMsg::DragStart(0.0, 0.0)));
     act(&mut c, Message::Images(ImgMsg::Drag(900.0, 0.0, 0.5)));
     act(&mut c, Message::Images(ImgMsg::DragEnd));
     assert_eq!(last(&st, "/api/image")["x"], 0.8);
     act(&mut c, Message::Images(ImgMsg::Whole));
-    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 1.0, "x": 0.5, "y": 0.5 }));
+    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 1.0, "x": 0.5, "y": 0.5, "moved": true }));
     act(&mut c, Message::Images(ImgMsg::Part));
     assert_eq!(last(&st, "/api/image")["zoom"], 2.0);
     act(&mut c, Message::Images(ImgMsg::Show));
-    assert_eq!(last(&st, "/api/image")["zoom"], 2.0);
+    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 2.0, "x": 0.5, "y": 0.5 }));
     // the keys and the controls under the preview act on the picture on the screen
     event(&mut c, "screen", json!({ "type": "image", "image": { "name": "verse.png", "zoom": 2, "x": 0.5, "y": 0.5 } }));
     key(&mut c, Key::Character("+".into()));
@@ -336,7 +337,7 @@ fn images_pick_frame_crop_add_delete() {
     key(&mut c, Key::Named(Named::ArrowRight));
     assert_eq!(last(&st, "/api/image")["x"], 0.56);
     act(&mut c, Message::Screen(ScreenMsg::ImgAll));
-    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 1.0, "x": 0.5, "y": 0.5 }));
+    assert_eq!(last(&st, "/api/image"), json!({ "name": "verse.png", "zoom": 1.0, "x": 0.5, "y": 0.5, "moved": true }));
     // Crop: the part in the frame, a new picture of its own
     act(&mut c, Message::Images(ImgMsg::Zoom(300.0)));
     let gets = st.gets("/api/images").len();
@@ -370,6 +371,182 @@ fn images_pick_frame_crop_add_delete() {
     let names = st.file_names();
     let pasted = names.last().map(|x| x.1.clone()).unwrap_or_default();
     assert!(pasted.starts_with("Pasted ") && pasted.ends_with(".png") && pasted.contains('.'), "{pasted}");
+}
+
+/// 24 Dec 2026, the user: "the main screen does not show it until I let go. I want the main screen to also show as I move
+/// it live": the program's own display is told with every move, the server a few times a second.
+#[test]
+fn a_picture_moved_by_a_hand_is_followed() {
+    let st = stand(router(|m, u, _| match (m, u) {
+        ("GET", "/api/images") => Some(Answer::Json(200, json!({ "images": [{ "name": "verse.png" }, { "name": "b.png" }] }))),
+        ("GET", p) if p.starts_with("/images/") => Some(Answer::Bytes(png(1600, 900, 7))),
+        _ => None,
+    }));
+    let mut c = console(&st);
+    act(&mut c, Message::Frame(FrameMsg::View(View::Images)));
+    act(&mut c, Message::Images(ImgMsg::Pick("verse.png".into())));
+    act(&mut c, Message::Images(ImgMsg::Part));
+    assert_eq!(c.take_framing(), None, "not on the screen");
+    event(&mut c, "screen", json!({ "type": "image", "image": { "name": "verse.png", "zoom": 2, "x": 0.5, "y": 0.5 } }));
+    act(&mut c, Message::Images(ImgMsg::DragStart(100.0, 100.0)));
+    let n = st.posts("/api/image").len();
+    for i in 1..=20 {
+        act(&mut c, Message::Images(ImgMsg::Drag(100.0 + i as f32, 100.0, 0.5)));
+        let f = c.take_framing().expect("told at once");
+        assert!((f.x - (0.5 + i as f64 * 2.0 / 1600.0)).abs() < 1e-6 && (f.zoom, f.y, f.turn, f.held) == (2.0, 0.5, 0, true), "{f:?}");
+    }
+    let told = st.posts("/api/image").len() - n;
+    assert!((1..20).contains(&told), "the server {told} times");
+    act(&mut c, Message::Images(ImgMsg::DragEnd));
+    assert!(c.take_framing().is_some_and(|f| !f.held));
+    assert_eq!(last(&st, "/api/image")["x"], json!(0.525));
+    // what the server says of it is a step behind meanwhile: the frame stays where the hand put it
+    event(&mut c, "screen", json!({ "type": "image", "image": { "name": "verse.png", "zoom": 2, "x": 0.51, "y": 0.5 } }));
+    assert_eq!(tab(&c, "images")["frame"], json!([2.0, 0.525, 0.5]));
+    // a button: it glides there
+    act(&mut c, Message::Images(ImgMsg::ZoomIn));
+    assert!(c.take_framing().is_some_and(|f| !f.held && f.zoom == 2.5));
+    // another picture chosen: the one on the screen is left alone
+    act(&mut c, Message::Images(ImgMsg::Pick("b.png".into())));
+    act(&mut c, Message::Images(ImgMsg::Zoom(300.0)));
+    assert_eq!(c.take_framing(), None);
+}
+
+/// A verse that comes up by itself while the picture on the screen is being moved stays there: the frame that was still to be
+/// sent is not (24 Dec 2026: the picture came back over it within a tenth of a second).
+#[test]
+fn a_verse_over_a_moved_picture_stays() {
+    let st = stand(router(|m, u, _| match (m, u) {
+        ("GET", "/api/images") => Some(Answer::Json(200, json!({ "images": [{ "name": "verse.png" }] }))),
+        ("GET", p) if p.starts_with("/images/") => Some(Answer::Bytes(png(1600, 900, 7))),
+        _ => None,
+    }));
+    let mut c = console(&st);
+    act(&mut c, Message::Frame(FrameMsg::View(View::Images)));
+    act(&mut c, Message::Images(ImgMsg::Pick("verse.png".into())));
+    event(&mut c, "screen", json!({ "type": "image", "image": { "name": "verse.png", "zoom": 1, "x": 0.5, "y": 0.5 } }));
+    act(&mut c, Message::Images(ImgMsg::Zoom(210.0)));
+    let n = st.posts("/api/image").len();
+    act(&mut c, Message::Images(ImgMsg::Zoom(220.0)));
+    assert_eq!(st.posts("/api/image").len(), n, "its frame waits a tenth of a second");
+    event(&mut c, "screen", json!({ "type": "show", "ref": { "book": 43, "chapter": 3, "verse": 16 }, "labelEn": "John 3:16" }));
+    act(&mut c, Message::Images(ImgMsg::Zoom(230.0)));
+    act(&mut c, Message::Tick(std::time::Instant::now() + std::time::Duration::from_millis(200)));
+    act(&mut c, Message::Images(ImgMsg::ZoomDone));
+    assert_eq!(st.posts("/api/image").len(), n, "the verse is on the screen now");
+    // (one that was on its way already: the server is told what it is, and leaves the verse)
+    assert_eq!(st.posts("/api/image")[n - 1]["moved"], json!(true));
+}
+
+/// The frames go to the server one after the other: the last one is the one it is left with, however slow it answers.
+#[test]
+fn the_last_frame_is_the_one_that_stays() {
+    use iced::futures::StreamExt;
+    let st = stand(router(|m, u, _| match (m, u) {
+        ("GET", "/api/images") => Some(Answer::Json(200, json!({ "images": [{ "name": "verse.png" }] }))),
+        ("GET", p) if p.starts_with("/images/") => Some(Answer::Bytes(png(1600, 900, 7))),
+        _ => None,
+    }));
+    let mut c = console(&st);
+    act(&mut c, Message::Frame(FrameMsg::View(View::Images)));
+    act(&mut c, Message::Images(ImgMsg::Pick("verse.png".into())));
+    event(&mut c, "screen", json!({ "type": "image", "image": { "name": "verse.png", "zoom": 2, "x": 0.5, "y": 0.5 } }));
+    act(&mut c, Message::Images(ImgMsg::Zoom(200.0)));
+    act(&mut c, Message::Images(ImgMsg::ZoomDone));
+    let n = st.posts("/api/image").len();
+    // (each step's request left on its way: its answer has not come back yet)
+    let mut away = Vec::new();
+    for z in [210.0, 220.0, 230.0] {
+        std::thread::sleep(std::time::Duration::from_millis(110));
+        away.push(c.update(Message::Images(ImgMsg::Zoom(z))));
+    }
+    away.push(c.update(Message::Images(ImgMsg::ZoomDone)));
+    let answers: Vec<Message> = away.into_iter().filter_map(iced_runtime::task::into_stream).flat_map(|s| {
+        iced::futures::executor::block_on(s.filter_map(|a| async move { if let iced_runtime::Action::Output(m) = a { Some(m) } else { None } }).collect::<Vec<_>>())
+    }).collect();
+    assert_eq!(st.posts("/api/image").len(), n + 1, "one on its way at a time");
+    answers.into_iter().for_each(|m| act(&mut c, m));
+    let zooms: Vec<Value> = st.posts("/api/image")[n..].iter().map(|p| p["zoom"].clone()).collect();
+    assert_eq!(zooms, [json!(2.1), json!(2.3)]);
+}
+
+/// Rotate (24 Dec 2026): the picture, its tile, the part that shows, Crop, and the picture on the screen.
+#[test]
+fn a_picture_is_turned() {
+    let st = stand(router(|m, u, _| match (m, u) {
+        ("GET", "/api/images") => Some(Answer::Json(200, json!({ "images": [{ "name": "a.png" }, { "name": "side.png", "turn": 3 }] }))),
+        ("GET", "/images/a.png") => Some(Answer::Bytes(png(1600, 900, 7))),
+        ("GET", p) if p.starts_with("/images/") => Some(Answer::Bytes(png(600, 800, 99))),
+        ("POST", "/api/images") => Some(Answer::Json(200, json!({ "name": "part.png" }))),
+        _ => None,
+    }));
+    let mut c = console(&st);
+    act(&mut c, Message::Frame(FrameMsg::View(View::Images)));
+    assert_eq!(tab(&c, "images")["turns"], json!({ "side.png": 3 }));
+    act(&mut c, Message::Images(ImgMsg::Turn)); // (none chosen: nothing)
+    act(&mut c, Message::Images(ImgMsg::Pick("side.png".into())));
+    let i = tab(&c, "images");
+    assert_eq!((i["loaded"].clone(), i["turn"].clone()), (json!([800, 600]), json!(3)));
+    act(&mut c, Message::Images(ImgMsg::Pick("a.png".into())));
+    event(&mut c, "screen", json!({ "type": "image", "image": { "name": "a.png", "zoom": 1, "x": 0.5, "y": 0.5 } }));
+    act(&mut c, Message::Images(ImgMsg::Zoom(200.0)));
+    act(&mut c, Message::Images(ImgMsg::DragStart(0.0, 0.0)));
+    act(&mut c, Message::Images(ImgMsg::Drag(80.0, -45.0, 0.5))); // (160 of 1600 to the right, 90 of 900 up)
+    act(&mut c, Message::Images(ImgMsg::DragEnd));
+    assert_eq!(tab(&c, "images")["frame"], json!([2.0, 0.6, 0.4]));
+    // a quarter to the right: what was at 0.6 across and 0.4 down is at 0.6 across (1 - 0.4) and 0.6 down
+    act(&mut c, Message::Images(ImgMsg::Turn));
+    let i = tab(&c, "images");
+    assert_eq!((i["loaded"].clone(), i["turn"].clone(), i["turns"].clone()), (json!([900, 1600]), json!(1), json!({ "a.png": 1, "side.png": 3 })));
+    // (the 900 across all show at this zoom: the middle)
+    assert_eq!(last(&st, "/api/images/turn"), json!({ "name": "a.png", "turn": 1, "zoom": 2.0, "x": 0.5, "y": 0.6 }));
+    let f = c.take_framing().expect("on the screen at once");
+    assert_eq!((f.turn, f.zoom, f.x, f.y), (1, 2.0, 0.5, 0.6));
+    // Crop takes the part that is seen, turned: 900 across, 800 down (half of its 1600)
+    act(&mut c, Message::Images(ImgMsg::Crop));
+    let part = st.bodies("/api/images").pop().expect("sent");
+    let part = image::load_from_memory(&part).expect("a picture");
+    assert_eq!((part.width(), part.height()), (900, 800));
+    // three more: as it was
+    for t in [2, 3, 0] {
+        act(&mut c, Message::Images(ImgMsg::Turn));
+        assert_eq!(last(&st, "/api/images/turn")["turn"], json!(t));
+    }
+    assert_eq!(tab(&c, "images")["loaded"], json!([1600, 900]));
+    // turned in another window: followed, and not sent back
+    let n = st.posts("/api/images/turn").len();
+    std::thread::sleep(std::time::Duration::from_millis(650));
+    event(&mut c, "images", json!({ "images": [{ "name": "a.png", "turn": 1 }, { "name": "side.png" }] }));
+    let i = tab(&c, "images");
+    assert_eq!((i["loaded"].clone(), i["turns"].clone()), (json!([900, 1600]), json!({ "a.png": 1 })));
+    assert_eq!(st.posts("/api/images/turn").len(), n);
+}
+
+/// The QR code beside the drop zone: the temporary tunnel's once it is open, the church network's when there is none.
+#[test]
+fn the_link_that_adds_pictures() {
+    let now = Arc::new(std::sync::Mutex::new(json!({ "state": "starting", "message": "", "url": "", "lan": "http://192.168.1.20:5050/add" })));
+    let n2 = now.clone();
+    let st = stand(router(move |_, u, _| (u == "/api/pictures/link").then(|| Answer::Json(200, n2.lock().map(|v| v.clone()).unwrap_or_default()))));
+    let mut c = console(&st);
+    let code = |c: &Console| tab(c, "images")["phone"].clone();
+    let is = |s: &str, url: &str, lan: &str| if let Ok(mut n) = now.lock() { *n = json!({ "state": s, "message": "", "url": url, "lan": lan }) };
+    assert_eq!(st.posts("/api/pictures/link").len(), 0, "not before the tab is opened");
+    act(&mut c, Message::Frame(FrameMsg::View(View::Images)));
+    assert_eq!((code(&c), st.posts("/api/pictures/link").len()), (json!(""), 1));
+    // it opened: told by the server's event, asked for without opening it again
+    is("on", "https://quiet-river.trycloudflare.com/add#abc", "http://192.168.1.20:5050/add");
+    event(&mut c, "tunnel", json!({ "state": "on", "message": "" }));
+    assert_eq!((code(&c), st.posts("/api/pictures/link").len()), (json!("https://quiet-river.trycloudflare.com/add#abc"), 1));
+    // no internet: the one for this network, and "Try again"
+    is("error", "", "http://192.168.1.20:5050/add");
+    event(&mut c, "tunnel", json!({ "state": "error", "message": "x" }));
+    assert_eq!(code(&c), json!("http://192.168.1.20:5050/add"));
+    act(&mut c, Message::Images(ImgMsg::PhoneAgain));
+    assert_eq!(st.posts("/api/pictures/link").len(), 2);
+    is("error", "", "");
+    event(&mut c, "tunnel", json!({ "state": "error", "message": "x" }));
+    assert_eq!(code(&c), json!(""));
 }
 
 #[test]
@@ -607,4 +784,71 @@ fn cards_of_the_automatic_part() {
     assert_eq!(p(&c)["others"].as_array().map(Vec::len), Some(2));
     act(&mut c, Message::Live(LiveMsg::ClearCards));
     assert_eq!(p(&c)["others"].as_array().map(Vec::len), Some(0));
+}
+
+/// 24 Dec 2026, the user: "I can’t select the transcript. Allow me to select it and when highlighted, have the option to search
+/// that text or search YouTube videos with it" (what the mouse does: crates/ui/tests/pick.rs)
+#[test]
+fn words_of_the_transcript_are_chosen() {
+    use aca_ui::Picking as P;
+    let st = stand(no_extra());
+    let mut c = console(&st);
+    let say = |c: &mut Console, t: &str| {
+        act(c, Message::Live(LiveMsg::Sim(t.into())));
+        act(c, Message::Live(LiveMsg::SimSend));
+    };
+    let said = ["نعيد لك نحتفل بك انت فرحتنا", "خلينا نرنم مع بعض يسوع اسمه عجيب"];
+    said.iter().for_each(|t| say(&mut c, t));
+    let ids: Vec<u64> = c.probe()["segIds"].as_array().unwrap().iter().filter_map(Value::as_u64).collect();
+    let chosen = |c: &Console| c.probe()["chosen"].as_str().unwrap_or("").to_string();
+    let pick = |c: &mut Console, i: usize, p: P| act(c, Message::Live(LiveMsg::Pick(ids[i], p)));
+    let from = |word: usize, clicks: u8| P::From { word, words: 6, clicks };
+    // from a word of the first sentence on into the second; and back up, past where it began
+    pick(&mut c, 0, from(2, 1));
+    assert_eq!(chosen(&c), "", "a press alone chooses nothing");
+    pick(&mut c, 0, P::To { word: 4 });
+    assert_eq!(chosen(&c), "نحتفل بك انت");
+    pick(&mut c, 1, P::To { word: 1 });
+    assert_eq!(chosen(&c), "نحتفل بك انت فرحتنا خلينا نرنم");
+    pick(&mut c, 0, P::To { word: 0 });
+    assert_eq!(chosen(&c), "نعيد لك نحتفل");
+    // a sentence that comes meanwhile does not take the choice away
+    say(&mut c, "هللويا");
+    pick(&mut c, 0, P::LetGo);
+    assert_eq!(chosen(&c), "نعيد لك نحتفل");
+    // Search: everything for those words; the choice is over
+    act(&mut c, Message::Live(LiveMsg::PickFind));
+    assert_eq!((tab(&c, "search")["q"].as_str(), chosen(&c).as_str()), (Some("نعيد لك نحتفل"), ""));
+    key(&mut c, Key::Named(Named::Escape));
+    // two clicks choose the word, three the sentence; Esc gives it up, and does not clear the screen
+    for (clicks, want) in [(1, ""), (2, "لك"), (3, said[0])] {
+        pick(&mut c, 0, from(1, clicks));
+        pick(&mut c, 0, P::LetGo);
+        assert_eq!(chosen(&c), want);
+    }
+    st.clear();
+    key(&mut c, Key::Named(Named::Escape));
+    assert_eq!((chosen(&c).as_str(), st.posts("/api/clear").len()), ("", 0));
+    // YouTube with them
+    pick(&mut c, 1, from(4, 1));
+    pick(&mut c, 1, P::To { word: 6 });
+    pick(&mut c, 1, P::LetGo);
+    act(&mut c, Message::Live(LiveMsg::PickVideos));
+    assert_eq!(st.gets("/api/youtube/search").len(), 1);
+}
+
+/// 24 Dec 2026, the user: "In the search bar, add an «add to plan» button": a verse, and out of the plan again
+#[test]
+fn a_result_goes_into_the_plan() {
+    let st = stand(no_extra());
+    let mut c = console(&st);
+    act(&mut c, Message::Search(GsMsg::Input("John 3:16".into())));
+    timers(&mut c);
+    act(&mut c, Message::Search(GsMsg::Plan(0)));
+    let sent = last(&st, "/api/plan");
+    assert_eq!((&sent["items"][0]["kind"], &sent["items"][0]["verse"]), (&json!("verse"), &json!(16)), "{sent}");
+    assert_eq!(tab(&c, "search")["open"], json!(true), "the results stay open");
+    event(&mut c, "plan", json!({ "items": sent["items"] }));
+    act(&mut c, Message::Search(GsMsg::Plan(0)));
+    assert_eq!(last(&st, "/api/plan")["items"], json!([]));
 }

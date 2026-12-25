@@ -173,7 +173,7 @@ pub static EN: Text = Text {
     search_steps: ["Click the search bar, or press <b>/</b>. Type a song, a verse, or a few of its words.", "<b>Show the words</b> puts a song’s lyrics on the screen, a slide at a time.", "<b>Play</b> shows a YouTube video with the words and music."],
     images_title: "Images",
     images_sub: "Put a picture on the screen: an announcement, a poster or a photo.",
-    images_steps: ["Open <b>Images</b>, in the bar on the left.", "Drop pictures in, paste one, or press <b>Upload</b>. They stay on this PC.", "Press a picture and it goes on the screen. <b>Part of it</b> shows one part; <b>Crop</b> keeps it."],
+    images_steps: ["Open <b>Images</b>, in the bar on the left.", "Drop pictures in, paste one, press <b>Upload</b>, or scan the QR code to add them from your phone. They stay on this PC.", "Press a picture and it goes on the screen. <b>Part of it</b> shows one part; <b>Crop</b> keeps it."],
     pic: Pic {
         projector: "Projector",
         results_for: "Results for",
@@ -281,7 +281,7 @@ pub static AR: Text = Text {
     search_steps: ["انقر على شريط البحث، أو اضغط <b>/</b>. اكتب ترنيمة أو آية أو جزءًا من كلماتها.", "<b>اعرض الكلمات</b> يعرض كلمات الترنيمة على الشاشة، شريحةً تلو الأخرى.", "<b>شغّل</b> يعرض فيديو من يوتيوب بالكلمات والموسيقى."],
     images_title: "الصور",
     images_sub: "اعرض صورة على الشاشة: إعلانًا أو ملصقًا أو أي صورة.",
-    images_steps: ["افتح <b>الصور</b> من الشريط الأيسر.", "اسحب الصور وأفلتها، أو الصق صورة، أو اضغط <b>رفع</b>. تبقى محفوظة على هذا الكمبيوتر.", "اضغط على صورة لتظهر على الشاشة. <b>جزء منها</b> يعرض جزءًا فقط، و<b>قص</b> يحفظه."],
+    images_steps: ["افتح <b>الصور</b> من الشريط الأيسر.", "اسحب الصور وأفلتها، أو الصق صورة، أو اضغط <b>رفع</b>، أو امسح رمز QR لتضيفها من الموبايل. تبقى محفوظة على هذا الكمبيوتر.", "اضغط على صورة لتظهر على الشاشة. <b>جزء منها</b> يعرض جزءًا فقط، و<b>قص</b> يحفظه."],
     pic: Pic {
         projector: "جهاز العرض",
         results_for: "نتائج",

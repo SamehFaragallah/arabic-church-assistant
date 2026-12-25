@@ -44,6 +44,9 @@ struct Glide {
     from: Option<Rectangle>,
     to: Option<Rectangle>,
     size: (f32, f32),
+    /// the picture it is, kept ready to be drawn
+    pic: Option<aimage::Id>,
+    _held: Option<aimage::Allocation>,
     start: Option<std::time::Instant>,
 }
 const GLIDE_S: f32 = 0.35;
@@ -69,11 +72,17 @@ pub struct Picture {
     height: Length,
     /// the dark background: drawn by the processor it is made at the window's own size (`gradient_at`)
     ground: bool,
+    /// moved by a hand: drawn where it is, without a glide there
+    still: bool,
 }
 
 impl Picture {
     pub fn new(handle: Handle, iw: u32, ih: u32, place: Place) -> Self {
-        Picture { handle, size: (iw.max(1) as f32, ih.max(1) as f32), place, filter: FilterMethod::Linear, width: Length::Fill, height: Length::Fill, ground: false }
+        Picture { handle, size: (iw.max(1) as f32, ih.max(1) as f32), place, filter: FilterMethod::Linear, width: Length::Fill, height: Length::Fill, ground: false, still: false }
+    }
+    pub fn still(mut self, on: bool) -> Self {
+        self.still = on;
+        self
     }
     /// The dark background (`gradient`).
     pub fn ground() -> Self {
@@ -96,15 +105,30 @@ impl<M, T> Widget<M, T, iced::Renderer> for Picture {
         &mut self,
         tree: &mut Tree,
         event: &iced::Event,
-        _l: Layout<'_>,
+        l: Layout<'_>,
         _c: mouse::Cursor,
-        _r: &iced::Renderer,
+        renderer: &iced::Renderer,
         _cb: &mut dyn iced::advanced::Clipboard,
         shell: &mut iced::advanced::Shell<'_, M>,
         _v: &Rectangle,
     ) {
-        if let iced::Event::Window(iced::window::Event::RedrawRequested(now)) = event {
-            if tree.state.downcast_ref::<std::cell::RefCell<Glide>>().borrow().moving(*now) {
+        if let (iced::Event::Window(iced::window::Event::RedrawRequested(now)), Place::Zoom { .. }) = (event, self.place) {
+            let mut g = tree.state.downcast_ref::<std::cell::RefCell<Glide>>().borrow_mut();
+            let size = (l.bounds().width, l.bounds().height);
+            let r = place(self.place, self.size.0, self.size.1, size.0, size.1);
+            let same = g.pic == Some(self.handle.id());
+            if g.to != Some(r) || !same {
+                // (a new framing: from where it is drawn now; another picture, the box resized or a hand moving it: at once.
+                // Seen here and not as it is drawn: drawn first, it stayed where it was until something else drew the window)
+                g.from = if same && g.size == size && !self.still { g.at(*now).or(Some(r)) } else { Some(r) };
+                (g.to, g.size, g.start) = (Some(r), size, Some(*now));
+            }
+            if !same {
+                // (on the graphics card before it is drawn: left to itself a large picture came a moment after a black screen)
+                use iced::advanced::image::Renderer as _;
+                (g.pic, g._held) = (Some(self.handle.id()), renderer.load_image(&self.handle).ok());
+            }
+            if g.moving(*now) {
                 shell.request_redraw();
             }
         }
@@ -115,19 +139,16 @@ impl<M, T> Widget<M, T, iced::Renderer> for Picture {
     fn layout(&mut self, _tree: &mut Tree, _r: &iced::Renderer, limits: &layout::Limits) -> layout::Node {
         layout::Node::new(limits.resolve(self.width, self.height, Size::ZERO))
     }
-    fn draw(&self, _t: &Tree, renderer: &mut iced::Renderer, _th: &T, _s: &renderer::Style, layout: Layout<'_>, _c: mouse::Cursor, viewport: &Rectangle) {
+    fn draw(&self, t: &Tree, renderer: &mut iced::Renderer, _th: &T, _s: &renderer::Style, layout: Layout<'_>, _c: mouse::Cursor, viewport: &Rectangle) {
         use iced::advanced::image::Renderer as _;
         let b = layout.bounds();
         let Some(clip) = b.intersection(viewport) else { return };
         let mut r = place(self.place, self.size.0, self.size.1, b.width, b.height);
-        if let (Place::Zoom { .. }, Some(g)) = (self.place, _t.state.downcast_ref::<std::cell::RefCell<Glide>>().try_borrow_mut().ok().as_mut()) {
-            let now = std::time::Instant::now();
-            if g.to != Some(r) {
-                // (a new framing: from where it is drawn now; the first one, or the box resized, without a glide)
-                g.from = if g.size == (b.width, b.height) { g.at(now).or(Some(r)) } else { Some(r) };
-                (g.to, g.size, g.start) = (Some(r), (b.width, b.height), Some(now));
+        if let Place::Zoom { .. } = self.place {
+            let g = t.state.downcast_ref::<std::cell::RefCell<Glide>>().borrow();
+            if g.to == Some(r) {
+                r = g.at(std::time::Instant::now()).unwrap_or(r);
             }
-            r = g.at(now).unwrap_or(r);
         }
         let mut img = aimage::Image::new(self.handle.clone());
         img.filter_method = self.filter;
@@ -147,26 +168,81 @@ impl<'a, M: 'a, T: 'a> From<Picture> for Element<'a, M, T, iced::Renderer> {
     }
 }
 
-/// A picture file read into memory (at most 4096 px a side), kept while it is the one on the screen.
-pub fn load_picture(path: &Path) -> Option<(Handle, u32, u32)> {
-    static LAST: OnceLock<Mutex<Option<(PathBuf, Handle, u32, u32)>>> = OnceLock::new();
-    let last = LAST.get_or_init(|| Mutex::new(None));
-    if let Some((p, h, w, hh)) = last.lock().ok()?.as_ref() {
-        if p == path {
-            return Some((h.clone(), *w, *hh));
+/// A picture file read into memory, and which it is.
+struct Kept {
+    path: PathBuf,
+    /// (another file by the same name is another picture)
+    saved: Option<std::time::SystemTime>,
+    turn: u8,
+    /// at most so many pixels wide and high: for the display, or for a small preview
+    side: u32,
+    /// none: it cannot be read
+    px: Option<Pixels>,
+}
+type Pixels = (Handle, u32, u32);
+/// The picture on the screen, and the one that goes up after it.
+static KEPT: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+fn kept<R>(f: impl FnOnce(&mut Vec<Kept>) -> R) -> R {
+    f(&mut KEPT.lock().unwrap_or_else(|e| e.into_inner()))
+}
+fn saved(path: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+const fn side(preview: bool) -> u32 {
+    if preview { 2048 } else { 4096 }
+}
+
+/// Whether a picture is read already (or cannot be): `load_picture` answers at once.
+pub fn picture_ready(path: &Path, turn: u8, preview: bool) -> bool {
+    let (saved, side) = (saved(path), side(preview));
+    kept(|k| k.iter().any(|k| k.path == path && k.saved == saved && k.turn == turn && k.side == side))
+}
+
+/// A picture file read into memory, upright and turned, and kept: at most 4096 px a side for the display, 2048 for a small
+/// preview. (Reading a phone's photograph takes a tenth of a second and more: the program does it aside, `Shown::reader`.)
+pub fn load_picture(path: &Path, turn: u8, preview: bool) -> Option<Pixels> {
+    let (saved, side) = (saved(path), side(preview));
+    let this = |k: &&Kept| k.path == path && k.saved == saved;
+    if let Some(px) = kept(|k| k.iter().filter(this).find(|k| k.turn == turn && k.side == side).map(|k| k.px.clone())) {
+        return px;
+    }
+    // (the one that is up, turned, or the preview's: not read from the file again)
+    let from = kept(|k| k.iter().filter(this).filter(|k| k.side >= side).min_by_key(|k| k.side).and_then(|k| Some((k.px.as_ref()?.0.clone(), k.turn))));
+    let rgba = match from {
+        Some((Handle::Rgba { width, height, pixels, .. }, was)) => image::RgbaImage::from_raw(width, height, pixels.to_vec()).map(|px| {
+            let most = px.width().max(px.height());
+            let px = if most > side {
+                let to = |v: u32| ((v as u64 * side as u64 / most as u64) as u32).max(1);
+                image::imageops::thumbnail(&px, to(px.width()), to(px.height()))
+            } else {
+                px
+            };
+            aca_picture::turned(px, (turn + 4 - was) % 4)
+        }),
+        _ => aca_picture::open(path, turn, Some((side, side))),
+    };
+    let px = rgba.map(|px| {
+        let (w, h) = px.dimensions();
+        (Handle::from_rgba(w, h, px.into_raw()), w, h)
+    });
+    kept(|k| {
+        k.retain(|k| !(k.path == path && (k.side == side || k.saved != saved)));
+        k.push(Kept { path: path.to_path_buf(), saved, turn, side, px: px.clone() });
+        // (two pictures: the one that is up while the next is read)
+        let mut files: Vec<PathBuf> = Vec::new();
+        for x in k.iter().rev() {
+            if !files.contains(&x.path) {
+                files.push(x.path.clone());
+            }
         }
-    }
-    let mut img = image::open(path).ok()?;
-    if img.width() > 4096 || img.height() > 4096 {
-        img = img.resize(4096, 4096, image::imageops::FilterType::Triangle);
-    }
-    let rgba = img.to_rgba8();
-    let (w, h) = rgba.dimensions();
-    let handle = Handle::from_rgba(w, h, rgba.into_raw());
-    if let Ok(mut l) = last.lock() {
-        *l = Some((path.to_path_buf(), handle.clone(), w, h));
-    }
-    Some((handle, w, h))
+        files.truncate(2);
+        k.retain(|x| files.contains(&x.path));
+    });
+    px
+}
+/// Only this picture is kept (none: nothing is): what was on the screen before it is gone from there.
+pub fn keep_only(path: Option<&Path>) {
+    kept(|k| k.retain(|k| Some(k.path.as_path()) == path));
 }
 
 /// The dark background: radial-gradient(ellipse at 50% 30%, #1d2230 0%, #0b0d12 70%). An ellipse sized to the

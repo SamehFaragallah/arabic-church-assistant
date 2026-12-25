@@ -48,6 +48,13 @@ impl Server {
     /// `POST /api/settings`: cleaned, saved, and every console told. The settings as pages see them, or why they could
     /// not be saved.
     pub fn post_settings(&self, body: &Value) -> Result<Value, String> {
+        let r = self.post_settings_in(body);
+        if body.get("picturesSeen").is_some() {
+            self.link_again(); // (what is said beside the code on the screen)
+        }
+        r
+    }
+    fn post_settings_in(&self, body: &Value) -> Result<Value, String> {
         self.locked(|st, fx| {
             let before = st.settings.clone();
             let mut next = settings::clean(body);

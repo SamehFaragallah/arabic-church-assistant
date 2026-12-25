@@ -63,13 +63,17 @@ pub fn lan_addresses() -> Vec<String> {
     }).collect()
 }
 
+/// the most a call over the tunnel says without the right code
+const SMALL: u64 = 256 * 1024;
+
 fn decode(s: &str, plus: bool) -> String {
     let s = if plus { s.replace('+', " ") } else { s.to_string() };
     percent_encoding::percent_decode_str(&s).decode_utf8_lossy().into_owned()
 }
 
-/// A tiny_http request as the parts see it
-fn to_request(rq: &mut tiny_http::Request, outside: bool, proxied: &Mutex<HashMap<u16, SocketAddr>>) -> Result<Request, u16> {
+/// A tiny_http request as the parts see it. `most`: how much of a body is read for it (more: `Err`, with the request as it
+/// is without one).
+fn to_request(rq: &mut tiny_http::Request, outside: bool, proxied: &Mutex<HashMap<u16, SocketAddr>>, most: impl Fn(&Request) -> u64) -> Result<Request, (u16, Request)> {
     let url = rq.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let path = decode(path.split('#').next().unwrap_or(""), false);
@@ -91,15 +95,20 @@ fn to_request(rq: &mut tiny_http::Request, outside: bool, proxied: &Mutex<HashMa
         Some(ip) => ip.to_string(),
         None => String::new(),
     };
-    // (a test recording may be large; nothing else is: the old server refused 2 GB)
-    if rq.body_length().is_some_and(|n| n > 1 << 30) {
-        return Err(413);
+    let mut req = Request { method: rq.method().as_str().to_string(), path, query, headers, body: Vec::new(), remote, outside };
+    let most = most(&req);
+    if rq.body_length().is_some_and(|n| n as u64 > most) {
+        return Err((413, req));
     }
     let mut body = Vec::new();
-    if rq.as_reader().take(1 << 30).read_to_end(&mut body).is_err() {
-        return Err(400);
+    if rq.as_reader().take(most + 1).read_to_end(&mut body).is_err() {
+        return Err((400, req));
     }
-    Ok(Request { method: rq.method().as_str().to_string(), path, query, headers, body, remote, outside })
+    if body.len() as u64 > most {
+        return Err((413, req));
+    }
+    req.body = body;
+    Ok(req)
 }
 
 fn header(k: &str, v: &str) -> Option<tiny_http::Header> {
@@ -182,9 +191,13 @@ fn respond(rq: tiny_http::Request, r: Response) {
 
 /// One request, on a thread of its own (the live events stay open as long as the page)
 fn serve(server: &Server, mut rq: tiny_http::Request, tunnel: bool, proxied: &Mutex<HashMap<u16, SocketAddr>>) {
-    let req = match to_request(&mut rq, tunnel, proxied) {
+    // (a test recording may be large; nothing else is: the old server refused 2 GB. Over the tunnel a picture or a recording is
+    // read only with the right code in its address: without it, no more than a page's own calls have)
+    let req = match to_request(&mut rq, tunnel, proxied, |r| if tunnel { server.tunnel_body(r) } else { 1 << 30 }) {
         Ok(r) => r,
-        Err(code) => {
+        // (what it is told without a body: that its code is not right, or that this is too large)
+        Err((413, r)) if tunnel => return respond(rq, if server.tunnel_body(&r) > SMALL { Response::error(413, "That picture is too large (over 40 MB).") } else { server.handle_tunnel(&r) }),
+        Err((code, _)) => {
             let _ = rq.respond(tiny_http::Response::from_string("").with_status_code(code));
             return;
         }
@@ -311,6 +324,17 @@ impl Server {
         self.flush();
     }
 
+    /// How large a body over the tunnel may be: a picture's or a recording's, with the right code in the address.
+    fn tunnel_body(&self, req: &Request) -> u64 {
+        let tunnel = self.parts().tunnel;
+        let q = |k: &str| req.query(k).unwrap_or("").to_string();
+        match req.path.as_str() {
+            "/api/pictures/add" if tunnel.is_pictures_code(&q("c")) => 41_000_000,
+            "/api/remote/image" if tunnel.is_token(&q("pin")) => 41_000_000,
+            "/api/remote/voice" if tunnel.is_token(&q("pin")) => 4_100_000,
+            _ => SMALL,
+        }
+    }
     pub fn http_port(&self) -> u16 {
         lk(&self.net).started.port
     }

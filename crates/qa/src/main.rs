@@ -11,6 +11,9 @@
 //!   /snap?w=console&name=a[&crop=x,y,w,h][&scale=0.5]   its picture into <shots>/<name>.png
 //!   /click?w=..&x=..&y=..[&mods=shift|ctrl]    /move?w=..&x=..&y=..    /wheel?w=..&x=..&y=..&d=1 (one notch down; -1 up)
 //!   /down?w=..&x=..&y=..   /up?w=..&x=..&y=.. (the button held and let go: a drag is /down, /move …, /up)
+//!   /hand?w=..&x=..&y=..&x2=..&y2=..&ms=3000&hz=125[&under=1]   a drag by a hand, to and fro between the two: the mouse
+//!     tells its place that many times a second, and as with a real one a window that is busy hears of the last place only.
+//!     How often each window was drawn meanwhile, and the longest it waited. The window is over the others (under=1: not)
 //!   /key?w=..&k=enter|esc|backspace|tab|left|right|up|down|home|end|delete|f2|f11|<one character>[&mods=ctrl|shift]
 //!   /type?w=..&t=<text>                        each character as WM_KEYDOWN + WM_CHAR + WM_KEYUP
 //!   /place?w=..&x=..&y=..&width=..&height=.. (physical pixels of all the screens, as a hand moves it: onto a screen with
@@ -182,6 +185,8 @@ mod win {
         shots: PathBuf,
         mods_msg: u32,
         hook: windows_sys::Win32::UI::WindowsAndMessaging::HOOKPROC,
+        /// (counts the paints that are sent at once)
+        hook2: windows_sys::Win32::UI::WindowsAndMessaging::HOOKPROC,
         hmod: HMODULE,
         hooked: HashSet<u32>,
         log: std::fs::File,
@@ -204,6 +209,7 @@ mod win {
                 self.note(&format!("SetWindowsHookExW failed ({e})"));
                 return false;
             }
+            unsafe { SetWindowsHookExW(WH_CALLWNDPROC, self.hook2, self.hmod as HINSTANCE, w.tid) };
             self.hooked.insert(w.tid);
             unsafe { PostMessageW(w.h, WM_NULL, 0, 0) };
             std::thread::sleep(Duration::from_millis(200));
@@ -235,6 +241,54 @@ mod win {
                 std::thread::sleep(Duration::from_millis(250));
                 batch(w, &[(self.mods_msg, 0, 0), (WM_MOUSEMOVE, 0, lp(px + 1, py))]);
             }
+        }
+        fn hand(&mut self, w: &Win, from: (f64, f64), to: (f64, f64), ms: f64, hz: f64, over: bool) -> Value {
+            self.hooked(w);
+            let count = |h: HWND, name: &str| unsafe { GetPropW(h, wide(name).as_ptr()) as usize };
+            if over {
+                // (at the top of the ordinary windows, as the one a person works in)
+                let f = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+                unsafe {
+                    SetWindowPos(w.h, HWND_TOPMOST, 0, 0, 0, 0, f);
+                    SetWindowPos(w.h, HWND_NOTOPMOST, 0, 0, 0, 0, f);
+                }
+                std::thread::sleep(Duration::from_millis(300));
+            }
+            let (x, y) = w.phys(from.0, from.1);
+            batch(w, &[(WM_MOUSEMOVE, 0, lp(x, y)), (WM_LBUTTONDOWN, MK_LBUTTON, lp(x, y))]);
+            std::thread::sleep(Duration::from_millis(100));
+            let all: Vec<Win> = windows(self.pid);
+            let mut seen: Vec<(usize, usize, Instant, f64)> = all.iter().map(|w| { let n = count(w.h, "aca-qa-paints"); (n, n, Instant::now(), 0.0) }).collect();
+            let (started, mut last, mut sent, mut told) = (Instant::now(), Instant::now(), 0usize, 0usize);
+            let read = count(w.h, "aca-qa-moves");
+            while started.elapsed().as_secs_f64() * 1000.0 < ms {
+                if last.elapsed().as_secs_f64() >= 1.0 / hz {
+                    last = Instant::now();
+                    told += 1;
+                    if count(w.h, "aca-qa-moves") >= sent {
+                        // (to and fro, a second each way)
+                        let t = started.elapsed().as_secs_f64() % 2.0;
+                        let k = if t < 1.0 { t } else { 2.0 - t };
+                        let (x, y) = w.phys(from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k);
+                        sent = count(w.h, "aca-qa-moves") + 1;
+                        unsafe { PostMessageW(w.h, WM_MOUSEMOVE, MK_LBUTTON, lp(x, y)) };
+                    }
+                }
+                for (w, s) in all.iter().zip(seen.iter_mut()) {
+                    let n = count(w.h, "aca-qa-paints");
+                    if n != s.1 {
+                        (s.1, s.3, s.2) = (n, s.3.max(s.2.elapsed().as_secs_f64()), Instant::now());
+                    }
+                }
+                std::thread::sleep(Duration::from_micros(500));
+            }
+            let secs = started.elapsed().as_secs_f64();
+            let read = count(w.h, "aca-qa-moves") - read;
+            let drawn: Vec<Value> = all.iter().zip(&seen).map(|(w, s)| json!({ "title": w.title, "a second": ((s.1 - s.0) as f64 / secs * 10.0).round() / 10.0,
+                "longest wait ms": (s.3.max(s.2.elapsed().as_secs_f64()) * 1000.0).round() })).collect();
+            let (x, y) = w.phys(to.0, to.1);
+            batch(w, &[(WM_MOUSEMOVE, MK_LBUTTON, lp(x, y)), (WM_LBUTTONUP, 0, lp(x, y))]);
+            json!({ "ok": true, "seconds": (secs * 10.0).round() / 10.0, "the mouse moved": told, "heard": read, "drawn": drawn })
         }
         fn key(&mut self, w: &Win, k: &str, mods: usize) -> Result<(), String> {
             self.hooked(w);
@@ -340,6 +394,10 @@ mod win {
                     }
                     batch(&w, &v);
                     Ok(json!({ "ok": true }))
+                }
+                "/hand" => {
+                    let w = win()?;
+                    Ok(self.hand(&w, (num("x")?, num("y")?), (num("x2")?, num("y2")?), num("ms").unwrap_or(3000.0), num("hz").unwrap_or(125.0).max(1.0), !q.contains_key("under")))
                 }
                 "/wheel" => {
                     let w = win()?;
@@ -486,11 +544,10 @@ mod win {
         // the hook library beside this program (aca_qa.dll)
         let dll = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("aca_qa.dll"))).unwrap_or_default();
         let hmod = unsafe { LoadLibraryW(wide(&dll.display().to_string()).as_ptr()) };
-        let hook = if hmod.is_null() {
-            None
-        } else {
-            unsafe { std::mem::transmute::<FARPROC, HOOKPROC>(GetProcAddress(hmod, c"qa_getmsg".as_ptr() as *const u8)) }
+        let named = |n: &std::ffi::CStr| {
+            if hmod.is_null() { None } else { unsafe { std::mem::transmute::<FARPROC, HOOKPROC>(GetProcAddress(hmod, n.as_ptr() as *const u8)) } }
         };
+        let (hook, hook2) = (named(c"qa_getmsg"), named(c"qa_callwnd"));
         // (without it no click arrives, and every answer still said ok: two runs of 22 Dec 2026 meant nothing)
         if hook.is_none() {
             eprintln!("qa: {} is not there (build with: cargo build -p aca-qa, without --bins): no click would arrive", dll.display());
@@ -519,7 +576,7 @@ mod win {
             }
         };
         let mods_msg = unsafe { RegisterWindowMessageW(wide("aca-qa-mods").as_ptr()) };
-        let mut r = Robot { pid: child.id(), shots, mods_msg, hook, hmod, hooked: HashSet::new(), log };
+        let mut r = Robot { pid: child.id(), shots, mods_msg, hook, hook2, hmod, hooked: HashSet::new(), log };
         r.note(&format!("started {exe} (pid {}), control on 127.0.0.1:{ctl}, hook {}", child.id(), if hook.is_some() { "loaded" } else { "MISSING" }));
         eprintln!("qa: started the program (pid {}); commands on 127.0.0.1:{ctl}", child.id());
         let started = Instant::now();

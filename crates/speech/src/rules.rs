@@ -46,6 +46,9 @@ pub static OTHER_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?i)[Ͱ-ϿЀ-ӿ぀-ヿ㐀-鿿가-힯àâçéèêëîïôûùüÿñãõąćęłńóśźżđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹäöß]")
 });
 static REMARK: LazyLock<Regex> = LazyLock::new(|| re(r"^[(\[（][^()\[\]]*[)\]）][.!?]?$"));
+/// "(Derrick) (Michael) (M", "(Carl) I see the", "(Com, C', C'": who speaks, as the model's English training text says it.
+/// Nobody was speaking English: it writes so of music and noise (24 Dec 2026, ten sentences in an evening at church)
+static SPEAKER: LazyLock<Regex> = LazyLock::new(|| re(r"\([A-Za-z][A-Za-z.,'’ ]{0,24}(?:\)|$)"));
 static ALNUM: LazyLock<Regex> = LazyLock::new(|| re(r"[\p{L}\p{N}]"));
 
 fn is_latin(c: char) -> bool {
@@ -136,6 +139,15 @@ pub fn clean_text(text: &str) -> String {
     if t.is_empty() || REMARK.is_match(&t) {
         return String::new(); // "(تأتأة)", "(Where)": a remark, not speech
     }
+    let t = if SPEAKER.is_match(&t) && (t.starts_with('(') || SPEAKER.find_iter(&t).count() > 1) {
+        let rest = py_split(&SPEAKER.replace_all(&t, " ")).join(" ");
+        if ar_words(&rest).is_empty() {
+            return String::new();
+        }
+        rest
+    } else {
+        t
+    };
     let low = t.to_lowercase();
     if HALLUCINATIONS.iter().any(|h| low.contains(h)) {
         return String::new();

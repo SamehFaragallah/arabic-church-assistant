@@ -3,7 +3,7 @@
 //! version of it, looked for as «… كلمه ولحن». app.js 2612-2808 (gsSection, mineSearch, gsRow, gsMark, runSearch,
 //! wireSearch); index.html 107-124.
 use crate::live::{hand_card, plain};
-use crate::model::{VRef, Vid, no_rep, slide_by_src, slide_name, song_slides, thousands};
+use crate::model::{PlanItem, VRef, Vid, no_rep, slide_by_src, slide_name, song_slides, thousands};
 use crate::ui::*;
 use crate::{Console, Message, Timer, View};
 use aca_quotes::{FuzzyQuoteIndex, SearchOpts, Tokenizer};
@@ -86,6 +86,9 @@ pub enum GsMsg {
     Mark(usize),
     /// a row (or its second button)
     Go(usize, bool),
+    /// a row's + (24 Dec 2026, the user: "In the search bar, add an «add to plan» button. Make it small"): into the service
+    /// plan, or out of it again; the results stay open
+    Plan(usize),
     Yt(u64, String, Result<Value, String>),
 }
 
@@ -152,6 +155,13 @@ impl Console {
                 Task::none()
             }
             GsMsg::Go(i, extra) => self.gs_go(i, extra),
+            GsMsg::Plan(i) => {
+                let Some(it) = self.gs.rows.get(i).and_then(|r| self.gs_plan_item(r)) else { return Task::none() };
+                match self.plan.items.iter().position(|x| x.key() == it.key()) {
+                    Some(at) => self.plan_update(crate::PlanMsg::Remove(at)),
+                    None => self.add_plan_items(vec![it]),
+                }
+            }
             GsMsg::Yt(seq, yq, r) => {
                 if seq != self.gs.seq {
                     return Task::none();
@@ -220,6 +230,17 @@ impl Console {
         }
         self.gs.rows.insert(i, r);
         if left { self.gs.left.push(GsPart::Row(i)) } else { self.gs.right.push(GsPart::Row(i)) }
+    }
+    /// a result as an item of the service plan
+    fn gs_plan_item(&self, r: &GsRow) -> Option<PlanItem> {
+        let verse = |r: VRef| PlanItem::Verse { label: r.label(), label_en: r.label_en(), r };
+        match &r.act {
+            GsAct::Verse(v) => Some(verse(VRef { lang: None, ..v.clone() })),
+            GsAct::Chapter(b, c) => Some(verse(VRef::new(*b, *c, None, None))),
+            GsAct::Song(si, _) => self.ly.lyrics.as_ref()?.songs.get(*si).map(|s| PlanItem::Song { id: s.id, title: s.title.clone() }),
+            GsAct::Play(v) => Some(PlanItem::Video { id: v.id.clone(), title: v.title.clone() }),
+            GsAct::Youtube(_) => None,
+        }
     }
     /// a result chosen: the list closes, and it does what it does
     fn gs_go(&mut self, i: usize, extra: bool) -> Task<Message> {
@@ -552,6 +573,11 @@ impl Console {
         line = line.push(m.width(Length::Fill));
         if let Some((label, _)) = &r.extra {
             line = line.push(tbtn(label, Btn::Ghost, true, Some(Message::Search(GsMsg::Go(i, true)))));
+        }
+        if let Some(it) = self.gs_plan_item(r) {
+            let there = self.plan.items.iter().any(|x| x.key() == it.key());
+            let b = icon_btn(if there { "tick" } else { "plus" }, 28.0, if there { th::GOLD } else { th::SOFT }, Tone::FULL, Some(Message::Search(GsMsg::Plan(i))));
+            line = line.push(tip(b, if there { "In the plan: press to take it out" } else { "Add to the service plan" }));
         }
         line = line.push(tbtn(r.label, if r.strong { Btn::Strong } else { Btn::Normal }, true, Some(Message::Search(GsMsg::Go(i, false)))));
         let b = button(line)

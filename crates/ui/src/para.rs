@@ -644,3 +644,193 @@ impl<'a, Message: 'a, Theme: 'a> From<Para> for Element<'a, Message, Theme, iced
         Element::new(p)
     }
 }
+
+// ------------------------------------------------------------------ words chosen with the mouse
+/// What the mouse did over a paragraph whose words can be chosen; a word is its place among them, from 0
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Picking {
+    /// pressed on `word` of `words`: once, twice (the word itself) or three times (all of them)
+    From { word: usize, words: usize, clicks: u8 },
+    /// held, it came to this word
+    To { word: usize },
+    LetGo,
+}
+/// Where the button is held down for a choice: it began in this paragraph, or in another one
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    No,
+    Here,
+    Elsewhere,
+}
+
+/// A paragraph whose words can be chosen with the mouse, as on a page (24 Dec 2026, the user: "I can't select the
+/// transcript. Allow me to select it"): whole words, from the one pressed to the one the mouse is over. It keeps nothing of
+/// the choice: it tells what was done (`on`) and is given its chosen words each time, so a choice can run over several.
+pub struct Pick<'a, Message> {
+    para: Para,
+    /// the first and the last of its chosen words
+    chosen: Option<(usize, usize)>,
+    held: Held,
+    ink: Color,
+    on: Box<dyn Fn(Picking) -> Message + 'a>,
+}
+pub fn pick<'a, Message>(para: Para, chosen: Option<(usize, usize)>, held: Held, ink: Color, on: impl Fn(Picking) -> Message + 'a) -> Pick<'a, Message> {
+    Pick { para, chosen, held, ink, on: Box::new(on) }
+}
+#[derive(Default)]
+struct PickState {
+    click: Option<iced::advanced::mouse::Click>,
+    /// where it was pressed, until the mouse has moved from there; the word told last
+    from: Option<iced::Point>,
+    last: Option<usize>,
+    /// it was pressed here and is not let go yet (`held` comes with the next drawing: a quick click is over before that)
+    down: bool,
+}
+
+/// Where each word is: (its place among the words, its box from the paragraph's top left), a line after another, and how many
+/// words there are. (Lines broken by hand end between two words: see `break_at`.)
+fn word_boxes(b: &Buffer) -> (Vec<(usize, Rectangle)>, usize) {
+    let mut before = Vec::with_capacity(b.lines.len());
+    let mut n = 0;
+    for l in &b.lines {
+        before.push(n);
+        n += l.text().split_whitespace().count();
+    }
+    let mut out: Vec<(usize, Rectangle)> = Vec::new();
+    for run in b.layout_runs() {
+        let start = out.len();
+        for g in run.glyphs {
+            if run.text.get(g.start..g.end).is_none_or(|t| t.trim().is_empty()) {
+                continue;
+            }
+            let head = &run.text[..g.start];
+            let inside = head.chars().next_back().is_some_and(|c| !c.is_whitespace());
+            let w = before.get(run.line_i).copied().unwrap_or(0) + head.split_whitespace().count() - usize::from(inside);
+            let (x0, x1) = (g.x, g.x + g.w);
+            match out[start..].iter_mut().find(|x| x.0 == w) {
+                Some((_, r)) => {
+                    let right = (r.x + r.width).max(x1);
+                    r.x = r.x.min(x0);
+                    r.width = right - r.x;
+                }
+                None => out.push((w, Rectangle { x: x0, y: run.line_top, width: x1 - x0, height: run.line_height })),
+            }
+        }
+    }
+    (out, n)
+}
+/// The word nearest to a place in the paragraph: in the line at that height, the nearest across
+fn word_at(boxes: &[(usize, Rectangle)], p: iced::Point) -> Option<usize> {
+    let far = |lo: f32, len: f32, v: f32| if v < lo { lo - v } else { (v - lo - len).max(0.0) };
+    boxes.iter().min_by(|a, b| (far(a.1.y, a.1.height, p.y), far(a.1.x, a.1.width, p.x)).partial_cmp(&(far(b.1.y, b.1.height, p.y), far(b.1.x, b.1.width, p.x))).unwrap_or(std::cmp::Ordering::Equal)).map(|x| x.0)
+}
+
+impl<Message> Pick<'_, Message> {
+    fn boxes(&self, tree: &Tree) -> (Vec<(usize, Rectangle)>, usize) {
+        let Some(Some(s)) = tree.children.first().map(|t| t.state.downcast_ref::<Option<State>>().as_ref()) else { return (Vec::new(), 0) };
+        let (mut v, n) = word_boxes(&s.buffer);
+        if matches!(self.para.width, Length::Shrink) {
+            v.iter_mut().for_each(|x| x.1.x -= s.x0);
+        }
+        (v, n)
+    }
+}
+impl<Message, Theme> Widget<Message, Theme, iced::Renderer> for Pick<'_, Message> {
+    fn size(&self) -> Size<Length> {
+        Widget::<Message, Theme, iced::Renderer>::size(&self.para)
+    }
+    fn tag(&self) -> widget::tree::Tag {
+        widget::tree::Tag::of::<PickState>()
+    }
+    fn state(&self) -> widget::tree::State {
+        widget::tree::State::new(PickState::default())
+    }
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.para as &dyn Widget<Message, Theme, iced::Renderer>)]
+    }
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&[&self.para as &dyn Widget<Message, Theme, iced::Renderer>]);
+    }
+    fn layout(&mut self, tree: &mut Tree, r: &iced::Renderer, limits: &layout::Limits) -> layout::Node {
+        Widget::<Message, Theme, iced::Renderer>::layout(&mut self.para, &mut tree.children[0], r, limits)
+    }
+    fn update(&mut self, tree: &mut Tree, event: &iced::Event, layout: Layout<'_>, cursor: mouse::Cursor, _r: &iced::Renderer, _cb: &mut dyn iced::advanced::Clipboard, shell: &mut iced::advanced::Shell<'_, Message>, _vp: &Rectangle) {
+        let b = layout.bounds();
+        match event {
+            iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                let Some(p) = cursor.position_over(b) else { return };
+                let (boxes, words) = self.boxes(tree);
+                let Some(word) = word_at(&boxes, iced::Point::new(p.x - b.x, p.y - b.y)) else { return };
+                let st = tree.state.downcast_mut::<PickState>();
+                let click = iced::advanced::mouse::Click::new(p, mouse::Button::Left, st.click);
+                let clicks = match click.kind() {
+                    iced::advanced::mouse::click::Kind::Single => 1,
+                    iced::advanced::mouse::click::Kind::Double => 2,
+                    iced::advanced::mouse::click::Kind::Triple => 3,
+                };
+                (st.click, st.from, st.last, st.down) = (Some(click), Some(p), Some(word), true);
+                shell.publish((self.on)(Picking::From { word, words, clicks }));
+                shell.capture_event();
+            }
+            iced::Event::Mouse(mouse::Event::CursorMoved { .. }) if self.held != Held::No => {
+                let Some(p) = cursor.position().filter(|p| p.y >= b.y && p.y < b.y + b.height) else { return };
+                let st = tree.state.downcast_ref::<PickState>();
+                // (a hand that shakes while it clicks chooses nothing)
+                let still = self.held == Held::Here && st.from.is_some_and(|f| f.distance(p) < 5.0);
+                if still {
+                    return;
+                }
+                let first = self.held == Held::Here && st.from.is_some();
+                let word = word_at(&self.boxes(tree).0, iced::Point::new(p.x - b.x, p.y - b.y));
+                let st = tree.state.downcast_mut::<PickState>();
+                st.from = None;
+                if let Some(w) = word.filter(|_| first || word != st.last || self.chosen.is_none()) {
+                    st.last = word;
+                    shell.publish((self.on)(Picking::To { word: w }));
+                }
+            }
+            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if std::mem::take(&mut tree.state.downcast_mut::<PickState>().down) || self.held == Held::Here => {
+                shell.publish((self.on)(Picking::LetGo));
+            }
+            _ => {}
+        }
+    }
+    fn mouse_interaction(&self, _tree: &Tree, layout: Layout<'_>, cursor: mouse::Cursor, _vp: &Rectangle, _r: &iced::Renderer) -> mouse::Interaction {
+        if cursor.is_over(layout.bounds()) || self.held != Held::No { mouse::Interaction::Text } else { mouse::Interaction::None }
+    }
+    fn draw(&self, tree: &Tree, r: &mut iced::Renderer, th: &Theme, st: &renderer::Style, layout: Layout<'_>, cursor: mouse::Cursor, vp: &Rectangle) {
+        if let Some((a, z)) = self.chosen {
+            use iced::advanced::Renderer as _;
+            let b = layout.bounds();
+            let mut v = self.boxes(tree).0;
+            v.sort_by(|p, q| (p.1.y, p.1.x).partial_cmp(&(q.1.y, q.1.x)).unwrap_or(std::cmp::Ordering::Equal));
+            // (chosen words beside each other in a line: one box, the space between them in it)
+            let mut one: Option<Rectangle> = None;
+            let mut fill = |x: Rectangle| {
+                let bounds = Rectangle { x: b.x + x.x - 2.0, y: b.y + x.y + 2.0, width: x.width + 4.0, height: x.height - 4.0 };
+                r.fill_quad(renderer::Quad { bounds, border: iced::Border { radius: 3.0.into(), ..Default::default() }, ..Default::default() }, self.ink);
+            };
+            for (w, x) in v {
+                let on = w >= a && w <= z;
+                one = match one {
+                    Some(o) if on && o.y == x.y => Some(Rectangle { width: x.x + x.width - o.x, ..o }),
+                    was => {
+                        if let Some(o) = was {
+                            fill(o);
+                        }
+                        on.then_some(x)
+                    }
+                };
+            }
+            if let Some(o) = one {
+                fill(o);
+            }
+        }
+        Widget::<Message, Theme, iced::Renderer>::draw(&self.para, &tree.children[0], r, th, st, layout, cursor, vp);
+    }
+}
+impl<'a, Message: 'a, Theme: 'a> From<Pick<'a, Message>> for Element<'a, Message, Theme, iced::Renderer> {
+    fn from(p: Pick<'a, Message>) -> Self {
+        Element::new(p)
+    }
+}

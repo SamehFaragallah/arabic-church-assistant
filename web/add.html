@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111215">
+<meta name="robots" content="noindex">
+<title>Add pictures — Arabic Church Assistant</title>
+<script src="i18n.js"></script>
+<script>
+  // (the fonts: from the program on the church's network, from Google over the tunnel, whose server answers this page only)
+  (function () {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = /\.trycloudflare\.com$/i.test(location.hostname)
+      ? 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap' : '/fonts/ui.css';
+    document.head.appendChild(l);
+  })();
+</script>
+<style>
+  /* 24 Dec 2026, the user: pictures from a phone on "its own separate dashboard that lets the user add images only, not the
+     full remote. So this should not include a pin". The remote's colours, corners and buttons (web/remote.html). */
+  :root {
+    --bg: #0d0e10; --bar: #111215; --panel: #141518; --panel2: #1b1d21; --line: #24272c; --line2: #2e3238; --line3: #3a3f47;
+    --text: #e8eaed; --muted: #9aa0a9; --dim: #80868f; --faint: #5b6069;
+    --gold: #d9b26a; --gold2: #e8c98c; --ink: #1a1408; --green: #3fb27f; --red: #e5484d; --red2: #f08a8d;
+    --ui: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --top: calc(56px + env(safe-area-inset-top));
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html { background: var(--bg); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  body { margin: 0 auto; max-width: 560px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.45 var(--ui); }
+  html[data-ui="ar"] body { direction: rtl; }
+  svg { flex: none; display: block; }
+  .top { position: sticky; top: 0; z-index: 2; height: var(--top); padding: env(safe-area-inset-top) 16px 0; display: flex; align-items: center; gap: 10px;
+    background: var(--bar); border-bottom: 1px solid var(--line); }
+  .bt { display: flex; flex-direction: column; min-width: 0; }
+  .bt b { font-size: 15px; font-weight: 600; }
+  .pill { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+  .pill i { flex: none; width: 6px; height: 6px; border-radius: 1px; background: var(--faint); }
+  .pill.on i { background: var(--green); }
+  .pill.bad { color: var(--red2); }
+  .pill.bad i { background: var(--red); }
+
+  main { flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 28px 20px 24px; }
+  h1 { margin: 0 0 8px; font-size: 25px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+  p { margin: 0; color: var(--muted); }
+  .do { display: flex; flex-direction: column; gap: 10px; }
+  .btn { position: relative; height: 54px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 16px; border-radius: 4px; font: 600 16px/1 var(--ui);
+    color: var(--text); background: var(--panel2); border: 1px solid var(--line2); cursor: pointer; }
+  .btn.gold { color: var(--ink); background: var(--gold); border-color: var(--gold); }
+  .btn:active { border-color: var(--gold); }
+  .btn.gold:active { background: var(--gold2); }
+  .btn input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+  .btn:has(input:focus-visible), .btn:focus-visible { outline: 2px solid var(--gold2); outline-offset: 2px; }
+  .btn.small { height: 40px; align-self: flex-start; font-size: 14px; }
+  .btn[disabled] { opacity: .35; pointer-events: none; }
+  .off .btn { opacity: .4; pointer-events: none; }
+
+  .note { padding: 12px 14px; border-radius: 4px; border: 1px solid rgba(229, 72, 77, .4); background: rgba(229, 72, 77, .08); color: var(--red2); font-size: 14px; }
+
+  /* the photos: this phone's own (how many, how far, each of them), and everyone else's */
+  .sent { display: flex; flex-direction: column; gap: 12px; }
+  .head { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+  .head h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.25; }
+  .head span { color: var(--muted); }
+  .head .btn { margin-inline-start: auto; align-self: center; white-space: nowrap; }
+  .sum { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 16px; font-weight: 600; }
+  .sum svg { color: var(--green); }
+  .sum + p { margin-top: -8px; font-size: 14px; }
+  .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; width: 0; height: 100%; background: var(--gold); transition: width .2s linear; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .tile { position: relative; aspect-ratio: 1; padding: 0; border: 1px solid var(--line2); border-radius: 4px; overflow: hidden; background: var(--panel); color: var(--faint);
+    display: grid; place-items: center; font: 600 12.5px/1.3 var(--ui); }
+  .tile canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .35; transition: opacity .25s; }
+  .tile.done canvas { opacity: 1; }
+  .tile i { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; width: 0; background: var(--gold); }
+  .tile.done i { display: none; }
+  .tile .ok { position: absolute; inset-inline-end: 5px; bottom: 5px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 3px; background: var(--green); color: #06130d; }
+  .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tile.seen, .tile.done { cursor: pointer; }
+  .tile:focus-visible { outline: 2px solid var(--gold2); outline-offset: 1px; }
+  .tile.bad { border-color: var(--red); color: var(--red2); padding: 6px; cursor: pointer; }
+  .tile.bad span { position: relative; text-align: center; text-shadow: 0 1px 3px #000; }
+
+  /* one of them, as large as the phone */
+  .view { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; background: #000; }
+  .view > div { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; }
+  .view > div:first-child { padding-top: calc(8px + env(safe-area-inset-top)); }
+  .view > div:last-child { flex-direction: column; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .view .row { width: 100%; display: flex; gap: 10px; }
+  .view .row #save { flex: 1; }
+  .view p { font-size: 14px; text-align: center; }
+  .view .photo { flex: 1; min-height: 0; padding: 0; touch-action: pinch-zoom; }
+  .view .photo img { width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }
+  .ib { width: 54px; height: 54px; padding: 0; flex: none; }
+  .view > div:first-child .ib { width: 44px; height: 44px; background: none; border-color: transparent; }
+  html[data-ui="ar"] .turns { transform: scaleX(-1); }
+
+  .credit { padding: 0 20px calc(18px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--dim); text-align: center; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body class="off">
+  <header class="top">
+    <svg width="28" height="28" aria-hidden="true" viewBox="0 0 24 24"><defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2=".6"><stop offset="0" stop-color="#f3d897"/><stop offset=".5" stop-color="#d9b26a"/><stop offset="1" stop-color="#b98f4b"/></linearGradient><linearGradient id="logoD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f2129"/><stop offset="1" stop-color="#08080a"/></linearGradient></defs><rect width="24" height="24" rx="5.16" fill="url(#logoD)"/><g fill="url(#logoG)"><rect x="10" y="5" width="4" height="14.5"/><rect x="1" y="7" width="22" height="9" rx="0.56"/><rect x="8" y="19" width="8" height="1"/></g><g fill="#131419"><rect x="11" y="6" width="2" height="13"/><rect x="8" y="9" width="8" height="2"/></g></svg>
+    <div class="bt"><b>Add pictures</b><span class="pill" id="pill"><i></i><span id="pillText">Connecting…</span></span></div>
+  </header>
+
+  <main>
+    <div>
+      <h1 id="title">Send pictures to the church’s computer</h1>
+      <p id="what">They are added to Images there. What goes on the screen is chosen on the computer.</p>
+    </div>
+    <div class="note" id="note" role="alert" hidden></div>
+    <div class="do" id="do">
+      <label class="btn gold"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5h17v14h-17z M3.5 16l5-5 4 4 3-3 5 5 M15.5 9.5a1.500 1.500 0 1 0 0 .01"/></svg><span id="choose">Choose pictures</span><input type="file" id="files" accept="image/*" multiple aria-label="Choose pictures"></label>
+    </div>
+    <section class="sent" id="sent" hidden>
+      <div class="head"><h2>Your photos</h2><span id="mineN"></span></div>
+      <div class="sum" id="sum" aria-live="polite"><svg id="allOk" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><span id="count"></span></div>
+      <p id="after" hidden></p>
+      <div class="bar" id="bar"><i></i></div>
+      <button class="btn small" id="again" hidden>Try again</button>
+      <div class="grid" id="grid"></div>
+    </section>
+    <section class="sent" id="others" hidden>
+      <div class="head"><h2 id="othersTitle">Photos from others</h2><span id="othersN"></span><button class="btn small" id="get" type="button" hidden>Download all</button></div>
+      <p id="none">None yet. New ones show here by themselves.</p>
+      <p id="got" role="status" hidden></p>
+      <div class="bar" id="getBar" hidden><i></i></div>
+      <div class="grid" id="all"></div>
+    </section>
+  </main>
+  <div class="view" id="view" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+    <div><button class="btn ib" id="close" type="button" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span id="nth"></span><span style="width:44px"></span></div>
+    <div class="photo" id="photo"><img id="pic" alt=""></div>
+    <div><p id="how" hidden></p><div class="row">
+      <button class="btn ib" id="prev" type="button" aria-label="Previous photo"><svg class="turns" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="btn gold" id="save" type="button">Download</button>
+      <button class="btn ib" id="next" type="button" aria-label="Next photo"><svg class="turns" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div></div>
+  </div>
+  <div class="credit">Arabic Church Assistant · by Sameh Welson Faragallah</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  // the code from the QR code, after the #: kept in the address, so that the page can be opened again. (On the church's own
+  // network there is none.)
+  // `.all` after it: the QR code shown to everyone in church (24 Dec 2026): their photos are made as large as a screen needs, so
+  // that a church full of phones can send at once
+  const [code, who] = location.hash.slice(1).split('.'), all = who === 'all';
+  const at = (what, o) => '/api/pictures/' + what + '?' + new URLSearchParams({ ...(code && { c: code }), ...(all && { all: 1 }), ...o });
+  // this phone, by a number it makes up here: which of the photos are its own (nobody else is told it)
+  let by = '';
+  try { by = localStorage.photosOf || (localStorage.photosOf = crypto.getRandomValues(new Uint32Array(4)).join('')); } catch { by = String(Math.random()).slice(2); }
+  const SIDE = 2560, FEW = 30;
+  if (all) {
+    $('#title').textContent = 'Share your photos with the church';
+    $('#what').textContent = 'Choose them from your photos. What goes on the screen is chosen on the church’s computer.';
+    $('#choose').textContent = 'Choose from your photos';
+  }
+  let on = false, ended = false, sending = false, awake = null;
+  const items = [];
+
+  function say(state) {
+    on = state === 'on'; ended = state === 'ended';
+    document.body.classList.toggle('off', !on);
+    $('#pill').className = 'pill' + (on ? ' on' : state === 'wait' ? '' : ' bad');
+    $('#pillText').textContent = on ? 'Connected' : ended ? 'Link ended' : state === 'wait' ? 'Connecting…' : 'Not connected';
+    $('#note').hidden = on || state === 'wait';
+    $('#note').textContent = ended ? 'This link has ended. Scan the QR code in the Images tab again.'
+      : 'The computer does not answer. Trying again… If it does not come back, scan the QR code again.';
+  }
+  let missed = 0;
+  async function hello() {
+    if (ended) return;
+    let j = {}, ok = false;
+    try {
+      const r = await fetch(at('hello'), { cache: 'no-store' });
+      ok = r.ok; j = await r.json();
+      ok = ok && !!j.ok;
+    } catch { ok = false; }
+    if (ok) { missed = 0; say('on'); next(); list(); } else if (j.ended) say('ended');
+    else { missed++; if (missed > 1) say('off'); clearTimeout(hello.t); hello.t = setTimeout(hello, 2500); }
+  }
+
+  // ---- a picture as it is sent: as the phone has it, or made a JPEG here when the program could not open it (an iPhone's
+  // HEIC) or it is much larger than a screen needs: the file, or the photograph (some phones take 100 and 200 million points,
+  // which is more memory than the church's computer may have to spare)
+  const KNOWN = /^image\/(jpeg|jpg|png|webp|gif|bmp)$/i, NAMED = /\.(jpe?g|png|webp|gif|bmp)$/i, MOST = 24e6;
+  async function opened(file) {
+    const url = URL.createObjectURL(file), img = new Image();
+    try { img.src = url; await img.decode(); return img; } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+  // (its width and height, without reading all of it)
+  async function points(file) {
+    const url = URL.createObjectURL(file), img = new Image();
+    try { await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; }); return img.naturalWidth * img.naturalHeight; }
+    catch { return 0; } finally { URL.revokeObjectURL(url); }
+  }
+  async function fit(file) {
+    // (an iPhone's HEIC can be called .jpg: known by its first letters)
+    const heic = new TextDecoder().decode(await file.slice(4, 8).arrayBuffer().catch(() => new ArrayBuffer(0))) === 'ftyp';
+    const asItIs = !heic && (KNOWN.test(file.type) || (!file.type && NAMED.test(file.name || ''))) && file.size < MOST;
+    // (from the code for everyone a photograph is always made anew: where it was taken is written in the phone's own file, and
+    // others can keep this one)
+    const kind = file.type || file.name || '';
+    if (asItIs && (all ? /gif/i.test(kind) || (file.size < 1.5e6 && !/jpe?g/i.test(kind)) : file.size < 5e6 || await points(file) < 60e6)) return file;
+    let b = null;
+    try {
+      const img = await opened(file), w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, all ? SIDE / Math.max(w, h) : Math.sqrt(16e6 / (w * h)));     // (16 million: the most an iPhone draws at once)
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      b = await new Promise(r => c.toBlob(r, 'image/jpeg', all ? .86 : .92));
+    } catch { /* below */ }
+    if (b || asItIs) return b || file;
+    throw Object.assign(new Error('This kind of picture cannot be opened.'), { final: true });
+  }
+  // (a photo just taken is "image.jpg" on every iPhone: named by when it was)
+  function nameOf(file) {
+    const n = (file.name || 'picture').replace(/\.(heic|heif|avif|tiff?)$/i, '.jpg');
+    if (!/^image\.\w+$/i.test(n)) return NAMED.test(n) ? n : n + '.jpg';
+    const d = new Date(), p = x => String(x).padStart(2, '0'), h = d.getHours();
+    return `Photo ${h % 12 || 12}.${p(d.getMinutes())}.${p(d.getSeconds())} ${h < 12 ? 'AM' : 'PM'}.jpg`;
+  }
+
+  // ---- the tiles: each picture small (one after another: fifty large ones at once are too much for a phone)
+  let making = Promise.resolve();
+  function tile(it) {
+    const el = it.el = document.createElement('button');
+    el.className = 'tile'; el.type = 'button'; el.disabled = true;
+    el.setAttribute('aria-label', it.name);
+    el.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 5h17v14h-17z M3.500 16l5-5 4 4 3-3 5 5"/></svg><i></i>';
+    el.onclick = () => { if (it.state === 'done') open(it.k); else if (it.state === 'bad' && !it.no) { it.state = 'wait'; it.tries = 0; paint(it); next(); } };
+    $('#grid').prepend(el);
+    making = making.then(async () => {
+      const img = await opened(it.file), c = document.createElement('canvas'), s = Math.min(img.naturalWidth, img.naturalHeight);
+      c.width = c.height = 220;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 220, 220);
+      el.querySelector('svg').replaceWith(c);
+    }).catch(() => { /* its sign stays */ });
+  }
+  function paint(it) {
+    it.el.className = 'tile ' + it.state;
+    it.el.disabled = it.state !== 'bad' && it.state !== 'done';
+    it.el.querySelector('i').style.width = (it.state === 'send' ? it.part * 100 : 0) + '%';
+    const mark = it.el.querySelector('.ok, span');
+    if (mark) mark.remove();
+    if (it.state === 'done') it.el.insertAdjacentHTML('beforeend', '<div class="ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></div>');
+    if (it.state === 'bad') { const s = document.createElement('span'); s.textContent = 'Not sent'; it.el.append(s); }
+    sum();
+  }
+  function sum() {
+    const n = items.length, done = items.filter(i => i.state === 'done').length, bad = items.filter(i => i.state === 'bad').length, left = n - done - bad;
+    const size = items.reduce((a, i) => a + i.file.size, 0) || 1;
+    const sent = items.reduce((a, i) => a + i.file.size * (i.state === 'done' ? 1 : i.state === 'send' ? i.part : 0), 0);
+    $('#sent').hidden = !n && !own.size;
+    $('#sum').hidden = !n;
+    $('#mineN').textContent = done + own.size || '';
+    $('#bar').hidden = !left;
+    $('#bar i').style.width = (sent / size * 100).toFixed(1) + '%';
+    $('#count').textContent = left ? (n > 1 ? `Sending ${Math.min(done + bad + 1, n)} of ${n}…` : 'Sending…')
+      : bad ? (done ? `${done} added, ${bad} not sent` : bad === 1 ? 'Not sent' : `${bad} not sent`) : done === 1 ? 'The picture is added' : `${done} pictures added`;
+    $('#allOk').hidden = !!left || !!bad;
+    $('#after').hidden = !!left;
+    $('#after').textContent = bad ? (items.find(i => i.state === 'bad').why || '') : 'You can add more, or close this page.';
+    $('#again').hidden = !!left || !items.some(i => i.state === 'bad' && !i.no);
+    if (n) $('#choose').textContent = all ? 'Add more photos' : 'Add more pictures';
+  }
+
+  // ---- sending, one at a time
+  function post(it, body) {
+    return new Promise((ok, no) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', at('add', { by }));
+      x.setRequestHeader('Content-Type', body.type || 'application/octet-stream');
+      x.setRequestHeader('X-File-Name', encodeURIComponent(it.name));
+      x.upload.onprogress = e => { if (e.lengthComputable) { it.part = e.loaded / e.total; paint(it); } };
+      x.onload = () => {
+        let j = {};
+        try { j = JSON.parse(x.responseText); } catch { /* not the program's answer: the tunnel's */ }
+        if (x.status === 200 && j.name) return ok(j);
+        no(Object.assign(new Error(j.error || 'Not sent'), { final: !!j.error, ended: !!j.ended }));
+      };
+      x.onerror = x.onabort = () => no(new Error('No connection'));
+      x.send(body);
+    });
+  }
+  async function next() {
+    if (sending || !on) return;
+    const it = items.find(i => i.state === 'wait');
+    if (!it) return;
+    sending = true;
+    try { awake = awake || (navigator.wakeLock && await navigator.wakeLock.request('screen')); } catch { /* the phone may sleep */ }
+    it.state = 'send'; it.part = 0; paint(it);
+    try {
+      it.k = (await post(it, await fit(it.file))).k;
+      it.state = 'done';
+    } catch (e) {
+      it.why = e.message; it.tries++;
+      if (e.ended) say('ended');
+      // (a network that was gone for a moment: tried again by itself)
+      it.state = e.final || e.ended || it.tries >= 4 ? 'bad' : 'wait';
+      if (it.state === 'wait') await new Promise(r => setTimeout(r, 1500 * it.tries));
+    }
+    sending = false;
+    paint(it);
+    if (items.some(i => i.state === 'wait')) return next();
+    list();
+    if (awake) { awake.release().catch(() => {}); awake = null; }
+  }
+  // Photos from the library only (24 Dec 2026, the user: "remove the option to take a photo now. All I want is to add photo from
+  // library"). An iPhone's own menu still offers its camera, and no page can take that away: a photo it has just taken there is
+  // called image.jpg, one from the library by its own name.
+  const justTaken = f => /^image\.jpe?g$/i.test(f.name || '') && Date.now() - f.lastModified < 60000;
+  function add(files) {
+    for (const file of all ? files.slice(0, FEW) : files) {
+      const it = { file, name: nameOf(file), state: 'wait', part: 0, tries: 0 };
+      if (justTaken(file)) { it.state = 'bad'; it.no = true; it.why = 'Only photos from your library can be added.'; }
+      items.push(it);
+      tile(it); paint(it);
+    }
+    if (all && files.length > FEW) { $('#note').hidden = false; $('#note').textContent = 'The first 30 are being sent. Then choose the others.'; }
+    next();
+  }
+  $('#files').onchange = e => { const f = [...e.target.files]; e.target.value = ''; add(f); };
+  $('#again').onclick = () => { for (const it of items) if (it.state === 'bad' && !it.no) { it.state = 'wait'; it.tries = 0; paint(it); } next(); };
+  addEventListener('beforeunload', e => { if (items.some(i => i.state === 'wait' || i.state === 'send')) e.preventDefault(); });
+
+  // ---- everyone's photos (25 Dec 2026, the user: "so people can go to this QR code and download images that other people
+  // uploaded, and view them", "separate the user's own uploaded images in their own section, and all other images in their own
+  // section"): which ones they see is chosen in the Images tab; new ones come by themselves
+  let seen = [], v = '';                                         // [key, when, whether it is this phone's own], newest first
+  const own = new Map(), others = new Map();                     // the tiles, by key: this phone's from before, and the others'
+  const keys = mine => seen.filter(p => !!p[2] === mine).map(p => p[0]);
+  function photo(k) {
+    const el = document.createElement('button');
+    el.className = 'tile seen'; el.type = 'button'; el.setAttribute('aria-label', 'Open the photo');
+    el.innerHTML = '<img loading="lazy" decoding="async" alt="">';
+    el.firstChild.src = at('one', { k, s: 'small' });
+    el.onclick = () => open(k);
+    return el;
+  }
+  // the tiles of these keys, in this order, after the first `skip` things in the grid
+  function fill(grid, tiles, ks, skip) {
+    const keep = new Set(ks);
+    for (const [k, el] of tiles) if (!keep.has(k)) { el.remove(); tiles.delete(k); }
+    ks.forEach((k, i) => {
+      if (!tiles.has(k)) tiles.set(k, photo(k));
+      const el = tiles.get(k), there = grid.children[skip + i];
+      if (there !== el) grid.insertBefore(el, there || null);
+    });
+  }
+  async function list() {
+    clearTimeout(list.t);
+    if (on && !document.hidden) {
+      try {
+        const r = await fetch(at('list', { v, by }), { cache: 'no-store' }), j = await r.json();
+        if (j.ended) return say('ended');
+        if (r.ok && !j.same) show(j);
+      } catch { hello(); return; }
+    }
+    clearTimeout(list.t); list.t = setTimeout(list, 12000);
+  }
+  function show(j) {
+    seen = j.pictures; v = j.v;
+    const here = new Set(items.map(i => i.k)), rest = keys(false), see = j.see !== 'none';
+    fill($('#grid'), own, keys(true).filter(k => !here.has(k)), items.length);
+    fill($('#all'), others, rest, 0);
+    $('#others').hidden = !see;
+    $('#othersTitle').textContent = j.see === 'today' ? 'Other photos from today' : j.see === 'all' ? 'Other photos' : 'Photos from others';
+    $('#othersN').textContent = rest.length || '';
+    $('#none').hidden = !!rest.length;
+    $('#what').textContent = all ? 'Choose them from your photos. ' + (see ? 'Everyone who opens this page sees them and can download them.' : 'What goes on the screen is chosen on the church’s computer.')
+      : 'They are added to Images there. ' + (see ? 'Everyone who opens this page sees them and can download them.' : 'What goes on the screen is chosen on the computer.');
+    if (!$('#view').hidden) { const k = view.ks[view.i]; if (seen.some(p => p[0] === k)) open(k); else close(); }
+    getting(); sum();
+  }
+
+  // ---- one of them, as large as the phone: its neighbours by a swipe or the arrows
+  const view = { ks: [], i: 0 }, rtl = () => document.documentElement.dataset.ui === 'ar';
+  function open(k) {
+    const p = seen.find(p => p[0] === k);
+    if (!p) return;
+    const was = view.ks[view.i];
+    view.ks = keys(!!p[2]); view.i = view.ks.indexOf(k);
+    if ($('#view').hidden) {
+      history.pushState({ view: 1 }, '');                        // (the phone's own way back closes it)
+      $('#view').hidden = false; document.body.style.overflow = 'hidden'; $('#close').focus({ preventScroll: true });
+    } else if (was === k) return edge();
+    const small = at('one', { k, s: 'small' }), large = new Image();
+    $('#pic').src = small;
+    large.src = at('one', { k, s: 'large' });
+    large.decode().then(() => { if (view.ks[view.i] === k) $('#pic').src = large.src; }).catch(() => { /* the small one stays */ });
+    if (ready.k !== k) ready = {};
+    edge(); saving();
+  }
+  function edge() {
+    $('#nth').textContent = view.ks.length > 1 ? `${view.i + 1} of ${view.ks.length}` : '';
+    $('#prev').disabled = !view.i; $('#next').disabled = view.i >= view.ks.length - 1;
+  }
+  const go = by => { const k = view.ks[view.i + by]; if (k) open(k); };
+  function close() { if (history.state && history.state.view) history.back(); else shut(); }
+  function shut() { $('#view').hidden = true; document.body.style.overflow = ''; $('#pic').removeAttribute('src'); }
+  addEventListener('popstate', shut);
+  $('#close').onclick = close;
+  $('#prev').onclick = () => go(-1);
+  $('#next').onclick = () => go(1);
+  addEventListener('keydown', e => {
+    if ($('#view').hidden) return;
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') go((e.key === 'ArrowRight') !== rtl() ? 1 : -1);
+  });
+  let from = null;
+  $('#photo').onpointerdown = e => { from = e.isPrimary ? [e.clientX, e.clientY] : null; };
+  $('#photo').onpointerup = e => {
+    if (!from || (window.visualViewport && visualViewport.scale > 1.05)) return;
+    const dx = e.clientX - from[0], dy = e.clientY - from[1];
+    from = null;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) go((dx < 0) !== rtl() ? 1 : -1);
+  };
+
+  // ---- to keep them (the user: "Pressing download here should save these images in their photo library, not in files"). An
+  // iPhone takes photos into its library from its own sheet only ("Save 24 Images"), which a page may open when a button is
+  // pressed; without https there is no sheet, and a photo is held down instead. Elsewhere each is a download, and the phone's
+  // gallery has them.
+  const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let sheet = false;
+  try { sheet = apple && navigator.canShare({ files: [new File([new Uint8Array(9)], 'a.jpg', { type: 'image/jpeg' })] }); } catch { /* no sheet */ }
+  const KINDS = { 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' };
+  async function file(k) {
+    for (let n = 0; ; n++) {
+      try {
+        const r = await fetch(at('one', { k, s: 'file' }));
+        if (r.ok) { const b = await r.blob(); return new File([b], `photo-${k.slice(0, 8)}.${KINDS[b.type] || 'jpg'}`, { type: b.type || 'image/jpeg' }); }
+        if (r.status === 404 || n) return null;                  // (taken away meanwhile)
+      } catch { if (n > 1) return null; }
+      await new Promise(r => setTimeout(r, 800));
+    }
+  }
+  function download(k) {
+    const a = document.createElement('a');
+    a.href = at('one', { k, s: 'file' }); a.download = `photo-${k.slice(0, 8)}.jpg`;
+    document.body.append(a); a.click(); a.remove();
+  }
+  // the sheet: 'saved', 'later' (closed without saving), 'press' (the phone wants another press: getting them took too long)
+  async function share(files) {
+    try { await navigator.share({ files }); return 'saved'; } catch (e) { return e.name === 'NotAllowedError' ? 'press' : e.name === 'AbortError' ? 'later' : 'no'; }
+  }
+
+  // (one: the button under it)
+  let ready = {};
+  function saving() {
+    const b = $('#save'), hold = apple && !sheet;
+    b.hidden = hold;
+    b.disabled = !!ready.busy;
+    b.textContent = ready.busy ? 'Getting it…' : ready.file ? 'Save to Photos' : 'Download';
+    $('#how').hidden = !hold && !ready.file;
+    $('#how').textContent = hold ? 'Press and hold the photo, then choose “Save to Photos”.' : 'Then choose “Save Image”.';
+  }
+  $('#save').onclick = async () => {
+    const k = view.ks[view.i];
+    if (!sheet) return download(k);
+    if (!ready.file) {
+      ready = { k, busy: true }; saving();
+      const f = await file(k);
+      if (ready.k !== k) return;
+      ready = f ? { k, file: f } : {}; saving();
+      if (!f) return;
+    }
+    if (await share([ready.file]) === 'saved' && ready.k === k) { ready = {}; saving(); }
+  };
+
+  // (all of the others': an iPhone gets them here first, fifty or 80 MB at a time, then its sheet takes them together)
+  const kept = new Set(), all_ = { files: null, busy: false, n: 0, of: 0, said: '' };
+  const want = () => { const ks = keys(false), left = ks.filter(k => !kept.has(k)); return left.length ? left : ks; };
+  function getting() {
+    const b = $('#get'), ks = keys(false), n = want().length, { files, busy } = all_;
+    b.hidden = !ks.length || (apple && !sheet);
+    b.classList.toggle('gold', !!files);
+    b.textContent = busy ? 'Cancel' : files ? `Save ${files.length} to Photos` : n < ks.length ? `Download the other ${n}` : 'Download all';
+    $('#getBar').hidden = !busy;
+    $('#getBar i').style.width = (all_.of ? all_.n / all_.of * 100 : 0) + '%';
+    const said = busy ? `Getting ${Math.min(all_.n + 1, all_.of)} of ${all_.of}…` : files ? `Then choose “Save ${files.length > 1 ? files.length + ' Images' : 'Image'}”.` : all_.said;
+    $('#got').hidden = !said; $('#got').textContent = said;
+  }
+  async function getAll() {
+    const ks = want().slice(0, sheet ? 50 : 1000), files = [];
+    let i = 0, size = 0;
+    Object.assign(all_, { busy: true, n: 0, of: ks.length, said: '' }); getting();
+    if (sheet) {
+      const one = async () => {
+        while (all_.busy && i < ks.length && size < 80e6) {
+          const n = i++, f = await file(ks[n]);
+          if (f) { files[n] = [ks[n], f]; size += f.size; }
+          all_.n++; getting();
+        }
+      };
+      await Promise.all([one(), one(), one()]);
+      if (!all_.busy) return;
+      all_.files = files.filter(Boolean);
+      if (!all_.files.length) Object.assign(all_, { files: null, said: 'They could not be downloaded. Try again.' });
+    } else {
+      for (; i < ks.length && all_.busy; i++) {
+        download(ks[i]); kept.add(ks[i]); all_.n++; getting();
+        await new Promise(r => setTimeout(r, 600));
+      }
+      if (!all_.busy) return;
+      all_.said = /Android/i.test(navigator.userAgent) ? 'They are in your gallery, under Downloads.' : 'They are in the Downloads folder.';
+    }
+    all_.busy = false; getting();
+    if (all_.files) saveAll();
+  }
+  async function saveAll() {
+    const files = all_.files, how = await share(files.map(f => f[1]));
+    if (all_.files !== files) return;
+    if (how === 'saved') { files.forEach(f => kept.add(f[0])); Object.assign(all_, { files: null, said: files.length > 1 ? `${files.length} photos saved` : 'The photo is saved' }); }
+    if (how === 'no') Object.assign(all_, { files: null, said: 'They could not be saved. Open a photo and download it there.' });
+    getting();
+  }
+  $('#get').onclick = () => {
+    if (all_.busy) { all_.busy = false; getting(); } else if (all_.files) saveAll(); else getAll();
+  };
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (sending) list(); else hello(); });
+  say('wait');
+  hello();
+})();
+</script>
+</body>
+</html>

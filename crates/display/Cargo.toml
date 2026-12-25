@@ -7,6 +7,7 @@ description = "The native display of Arabic Church Assistant: what is on the scr
 
 [dependencies]
 aca-ui = { path = "../ui" }
+aca-picture = { path = "../picture" }
 iced = { version = "0.14", features = ["advanced", "image-without-codecs", "canvas", "tokio"] }
 iced_graphics = "0.14"
 iced_runtime = "0.14"

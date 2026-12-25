@@ -2,7 +2,7 @@
 //! one stands for is named with it): words (always through `Para`), buttons, icons, panels, boxes to tick.
 //! A CSS border is inside the box and takes its own pixel: the paddings here are the stylesheet's plus that pixel.
 use crate::Message;
-pub use crate::widgets::{Dashed, Icon, Pulse, aspect, at_foot, at_least, at_most, at_rest, auto_grid, clamp, drop, flow, flow_mid, focus_box, head_line, heavy, hover, one_line, rail, ringed, sentence, share, show_item, snug, stack_up, sticky, tall_at_least, under_mouse, wrap};
+pub use crate::widgets::{Dashed, Icon, Pulse, aspect, at_foot, at_least, at_most, at_rest, auto_grid, beside_mouse, clamp, drop, flow, flow_mid, focus_box, head_line, heavy, hover, one_line, rail, ringed, sentence, share, show_item, snug, stack_up, sticky, tall_at_least, under_mouse, wrap};
 use aca_ui::i18n::{is_rtl, t};
 use aca_ui::theme::{self as th, Btn, Tb, Tone};
 use aca_ui::{Align, Dir, Para, Span, fonts, para};
@@ -586,6 +586,7 @@ const ICONS: &[(&str, &str)] = &[
     ("right", r#"<path d="m9 18 6-6-6-6"/>"#),
     ("back", r#"<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>"#),
     ("x", r#"<path d="M18 6 6 18M6 6l12 12"/>"#),
+    ("rotate", r#"<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>"#),
     ("crop", r#"<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>"#),
     ("trash", r#"<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#),
     ("message", r#"<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>"#),

@@ -20,4 +20,4 @@ pub use lines::{FollowHit, LinesOpts, QueryOpts, SearchOpts, SlideHit, SlideInde
 pub use title::split_title;
 pub use types::{HymnHit, TitleMatch, Video, VideoMatch};
 pub use video::{Entry, Phrase, VideoMatcher, VideoOpts};
-pub use words::{herald, herald_after, hymn_asked, says_hymn, split_ya, tok_sim};
+pub use words::{herald, herald_after, hymn_asked, is_talk, names_in, says_hymn, split_ya, tok_sim};

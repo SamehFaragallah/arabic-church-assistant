@@ -65,8 +65,8 @@ pub enum Plan {
     /// a video: black, a web view plays over it
     Black,
     Slide { blocks: Vec<Block>, fit: Fit, lower: bool, width: f32 },
-    Picture { path: Option<PathBuf>, zoom: f32, x: f32, y: f32 },
-    Link { url: String, lower: bool },
+    Picture { path: Option<PathBuf>, zoom: f32, x: f32, y: f32, turn: u8 },
+    Link { kind: String, url: String, lower: bool },
 }
 
 // remove harakat but keep letters and hamza forms; alef wasla -> alef
@@ -212,8 +212,8 @@ pub fn plan(st: &DisplayState, w: f32, h: f32) -> Plan {
         // (overlays stay empty, as for videos)
         Screen::Video { .. } | Screen::Image { .. } if lower => Plan::Nothing,
         Screen::Video { .. } => Plan::Black,
-        Screen::Image { zoom, x, y, .. } => Plan::Picture { path: st.picture_path(), zoom: *zoom as f32, x: *x as f32, y: *y as f32 },
-        Screen::Link { url, .. } => Plan::Link { url: url.clone(), lower },
+        Screen::Image { zoom, x, y, turn, .. } => Plan::Picture { path: st.picture_path(), zoom: *zoom as f32, x: *x as f32, y: *y as f32, turn: *turn },
+        Screen::Link { kind, url } => Plan::Link { kind: kind.clone(), url: url.clone(), lower },
         _ => {
             let (blocks, fit) = fit(st, sc, w, h);
             Plan::Slide { blocks, fit, lower, width: if lower { w - 14.0 * w / 100.0 } else { w - 10.0 * w / 100.0 } }

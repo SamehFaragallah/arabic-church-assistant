@@ -45,6 +45,16 @@ pub trait Tunnel: Send + Sync {
     fn is_token(&self, _code: &str) -> bool {
         false
     }
+    /// The same tunnel for the page that only adds pictures (24 Dec 2026): `{ state, message, url }`, `url` its address
+    /// with a code of its own.
+    fn pictures(&self) -> Value {
+        json!({ "state": "error", "message": "", "url": null })
+    }
+    /// Opened for the pictures (or left open): back when it is, or could not be.
+    fn open_pictures(&self) {}
+    fn is_pictures_code(&self, _code: &str) -> bool {
+        false
+    }
 }
 
 /// The YouTube playlists (server.js 1204-1431, crate media).

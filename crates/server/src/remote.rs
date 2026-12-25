@@ -2,7 +2,7 @@
 //! "Found" list, spoken and typed commands (server.js 1851-1865, 1893-1935, 2203-2242, 2343-2351, 2588-2762; the Live view
 //! is live.rs).
 use crate::live::live_for_phone;
-use crate::{Fx, Server, State, disk, http, images, js, lk, plan};
+use crate::{Fx, Server, State, disk, http, js, lk, plan};
 use aca_host::Response;
 use aca_text::{BOOK_DEFS, Passage, ref_label};
 use serde_json::{Map, Value, json};
@@ -81,7 +81,9 @@ pub(crate) fn screen_text(sc: &Map<String, Value>) -> Map<String, Value> {
         json!({ "kind": "message", "key": format!("message:{}|{}", s(sc.get("title")), text), "title": s(sc.get("title")), "lines": lines })
     } else {
         let k = if ty.is_empty() { "clear".to_string() } else { ty.to_string() };
-        json!({ "kind": k, "key": k, "title": "", "lines": [] })
+        // (another picture is another thing on the screen)
+        let key = if ty == "image" { format!("image:{}", js::string(sc.get("image").and_then(|i| i.get("k")))) } else { k.clone() };
+        json!({ "kind": k, "key": key, "title": "", "lines": [] })
     };
     plan::obj(out)
 }
@@ -119,8 +121,8 @@ impl Server {
 
     /// `planForPhone(it)`: one plan item, as the phone's plan list shows it (verses with the start of their text)
     fn plan_for_phone(&self, it: &Value) -> Value {
-        if it.get("kind").and_then(Value::as_str) == Some("video") {
-            return json!({ "kind": "video", "id": it.get("id"), "title": it.get("title") });
+        if let Some(k @ ("video" | "song")) = it.get("kind").and_then(Value::as_str) {
+            return json!({ "kind": k, "id": it.get("id"), "title": it.get("title") });
         }
         let b = if it.get("verse").is_some_and(|v| !v.is_null()) { self.remote_bible() } else { None };
         let n = |k: &str| js::number(it.get(k)) as i64;
@@ -145,19 +147,38 @@ impl Server {
         json!({ "web": web, "lan": ip.map(|ip| format!("http://{ip}:{}/viewer", self.http_port())).unwrap_or_default() })
     }
     /// `displayLink(kind)`: the address a phone opens (from any network while that is on, else on this network)
+    /// `viewer`: to follow along. `pictures` (24 Dec 2026, the user: "a button in the images tab that lets me show everyone the
+    /// QR code to add images. This should only let them add from photo library"): the page that adds pictures, marked `.all`
+    /// after its code, by which it offers a phone's own photos only.
     pub fn display_link(&self, kind: &str) -> Option<Value> {
-        if kind != "viewer" {
-            return None;
+        let (web, lan) = match kind {
+            "viewer" => {
+                let sh = self.viewer_share(false);
+                (js::str_or(sh.get("web"), ""), js::str_or(sh.get("lan"), ""))
+            }
+            "pictures" => {
+                let l = self.pictures_link(true);
+                let all = |k: &str, mark: &str| Some(js::str_or(l.get(k), "")).filter(|u| !u.is_empty()).map(|u| u + mark).unwrap_or_default();
+                (all("url", ".all"), all("lan", "#.all"))
+            }
+            _ => return None,
+        };
+        let url = if web.is_empty() { lan } else { web.clone() };
+        let mut l = json!({ "kind": kind, "url": url, "web": !web.is_empty() });
+        // (people see each other's photos on its page: said beside the code)
+        if kind == "pictures" && self.see_any() {
+            l["see"] = json!(true);
         }
-        let sh = self.viewer_share(false);
-        let web = js::str_or(sh.get("web"), "");
-        let url = if web.is_empty() { js::str_or(sh.get("lan"), "") } else { web.clone() };
-        Some(json!({ "kind": kind, "url": url, "web": !web.is_empty() }))
+        Some(l)
     }
     /// The tunnel changed (tunnel.js `onChange`): every console told, and the code on the screen follows the address
     /// ("From any network" turned on or off while it is up).
     pub fn tunnel_changed(&self, status: &Value) {
         self.broadcast("tunnel", status);
+        self.link_again();
+    }
+    /// The code on the screen, made again: its address is another one, or what people see on its page.
+    pub(crate) fn link_again(&self) {
         let kind = {
             let st = lk(&self.st);
             if st.screen.get("type").and_then(Value::as_str) != Some("link") {
@@ -168,26 +189,41 @@ impl Server {
         if let Some(l) = self.display_link(&kind) {
             let url = l.get("url").and_then(Value::as_str).unwrap_or("").to_string();
             self.locked(|st, fx| {
-                let cur = st.screen.get("link").and_then(|l| l.get("url")).and_then(Value::as_str).unwrap_or("");
-                if !url.is_empty() && url != cur && st.screen.get("type").and_then(Value::as_str) == Some("link") {
+                if !url.is_empty() && st.screen.get("link") != Some(&l) && st.screen.get("type").and_then(Value::as_str) == Some("link") {
                     self.set_screen_in(st, fx, plan::obj(json!({ "type": "link", "link": l })), "address");
                 }
             });
         }
     }
-    /// `GET /api/remote/pictures-link`: the phone remote's link, opening at its Pictures (13 Dec 2026, the user: «Add a
-    /// feature in the images tab that tells the user they can add an image with their phone, and point them to a QR
-    /// Code for it»): from any network while that is on, with the remote's code in it (on this PC only, as in
-    /// Settings); else on this network, plain http like the viewer's (the phone asks for the PIN the first time: a link
-    /// never carries it)
+    /// `GET /api/pictures/link`: the page that only adds pictures (web/add.html; 24 Dec 2026, the user: "its own separate
+    /// dashboard that lets the user add images only, not the full remote. So this should not include a pin"): `{ state,
+    /// message, url }` of its temporary tunnel (its address, with its code, only told on this PC) and `lan`, the page on
+    /// this network, for when there is no internet
     pub fn pictures_link(&self, local: bool) -> Value {
-        let st = self.parts().tunnel.status();
-        let url = js::str_or(st.get("url"), "");
-        if local && !url.is_empty() {
-            return json!({ "url": url.replacen("/remote#", "/remote?go=pictures#", 1), "web": true });
+        let st = self.parts().tunnel.pictures();
+        let s = |k: &str| js::str_or(st.get(k), "");
+        let lan = http::lan_addresses().into_iter().next().map(|ip| format!("http://{ip}:{}/add", self.http_port())).unwrap_or_default();
+        let (since, shown) = self.code_since();
+        json!({ "state": s("state"), "message": s("message"), "url": if local { s("url") } else { String::new() }, "lan": lan, "since": since, "shown": shown })
+    }
+    /// `POST /api/pictures/link` `{ action: "open" }`: its tunnel opened, if it is not; the consoles are told when it is
+    /// (the event `tunnel`)
+    pub fn open_pictures_link(&self) -> Value {
+        self.code_shown(false);
+        let mut l = self.pictures_link(true);
+        if l["state"] != "on" {
+            if l["state"] != "starting" {
+                (l["state"], l["message"]) = (json!("starting"), json!(""));
+            }
+            let (t, me) = (self.parts().tunnel, self.me.clone());
+            let _ = std::thread::Builder::new().name("aca-pictures-link".into()).spawn(move || {
+                t.open_pictures();
+                if let Some(s) = me.upgrade() {
+                    s.broadcast("tunnel", &t.pictures());
+                }
+            });
         }
-        let ip = http::lan_addresses().into_iter().next();
-        json!({ "url": ip.map(|ip| format!("http://{ip}:{}/remote?go=pictures", self.http_port())).unwrap_or_default(), "web": false })
+        l
     }
 
     /// Waits for the console's answer to a command from the phone (8 s at most).
@@ -283,13 +319,12 @@ impl Server {
             "clear" => self.set_screen(json!({ "type": "clear" }), "phone"),
             // the pictures (13 Dec 2026): the phone lists them, and a picture tapped there goes on the screen whole
             "images" => {
-                let list: Vec<Value> = self.list_images().iter().map(|i| json!({ "name": i.get("name"), "added": i.get("added") })).collect();
+                let list: Vec<Value> = self.list_images().iter().map(|i| json!({ "name": i.get("name"), "added": i.get("added"), "turn": i.get("turn").unwrap_or(&json!(0)) })).collect();
                 extra.insert("images".into(), Value::Array(list));
             }
             "show-image" => {
                 let Some(name) = self.image_name(g(b, "name")) else { return ok_err(404, "That picture is not there any more.") };
-                self.set_screen(json!({ "type": "image", "image": { "name": name, "url": format!("/images/{}", images::encode_uri_component(&name)),
-                    "zoom": 1, "x": 0.5, "y": 0.5 } }), "phone");
+                self.put_picture(&name, (json!(1), json!(0.5), json!(0.5)), "phone", false);
             }
             "back" => {
                 let m = if self.screen_back() { "Back to what was on screen before." } else { "Nothing to go back to." };
@@ -373,7 +408,7 @@ impl Server {
                 let mut st = lk(&self.st);
                 let mut items = plan::items(&st.plan);
                 let there = items.iter().any(|it| {
-                    it.get("kind").and_then(Value::as_str) != Some("video") && it.get("book").and_then(Value::as_i64) == Some(bk)
+                    !matches!(it.get("kind").and_then(Value::as_str), Some("video" | "song")) && it.get("book").and_then(Value::as_i64) == Some(bk)
                         && it.get("chapter").and_then(Value::as_i64) == Some(ch) && it.get("verse").and_then(Value::as_i64) == Some(v)
                         && it.get("verseEnd").filter(|x| js::truthy(Some(x))).and_then(Value::as_i64) == e
                 });
@@ -547,8 +582,9 @@ impl Server {
         let song = if ty == "lyrics" { sc.get("song").filter(|s| js::truthy(Some(s))) } else { None };
         let text = Self::screen_words(&st);
         // (lines: the words on the screen, for the phone's picture of it; next: the first lines of the song's next slide)
+        let image = sc.get("image").filter(|_| ty == "image");
         let title = [sc.get("title"), sc.get("video").and_then(|v| v.get("title")), song.and_then(|s| s.get("title")),
-            if ty == "image" { sc.get("image").and_then(|i| i.get("name")) } else { None }]
+            image.filter(|_| viewer.is_none()).and_then(|i| i.get("name"))]
             .into_iter().find(|v| js::truthy(*v)).flatten().cloned().unwrap_or(if ty == "link" { json!("Viewer") } else { json!("") });
         let mut scr = Map::new();
         scr.insert("type".into(), sc.get("type").cloned().unwrap_or(Value::Null));
@@ -558,6 +594,9 @@ impl Server {
         js::put(&mut scr, "slide", song.map(|s| js::num(js::number(s.get("slide")) + 1.0)));
         js::put(&mut scr, "total", song.map(|s| s.get("total").cloned().unwrap_or(Value::Null)));
         scr.insert("key".into(), text.get("key").cloned().unwrap_or(Value::Null));
+        // (the picture itself, by its key, and the part of it that is on the screen)
+        js::put(&mut scr, "pic", image.map(|i| json!({ "k": i.get("k"), "zoom": i.get("zoom"), "x": i.get("x"), "y": i.get("y") })));
+        js::put(&mut scr, "link", sc.get("link").filter(|_| ty == "link").and_then(|l| l.get("kind")).cloned());
         let lines = text.get("lines").and_then(Value::as_array).cloned().unwrap_or_default();
         scr.insert("lines".into(), Value::Array(lines.into_iter().take(12).collect()));
         let next = text.get("next").and_then(Value::as_array).filter(|n| !n.is_empty()).map(|n| Value::Array(n.iter().take(6).cloned().collect()));

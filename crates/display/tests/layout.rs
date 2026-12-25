@@ -48,7 +48,7 @@ fn every_state_lays_out_inside_the_window() {
                 }
                 Plan::Picture { path, .. } => {
                     let p = path.expect("a picture path");
-                    assert!(aca_display::widgets::load_picture(&p).is_some(), "{name}: {}", p.display());
+                    assert!(aca_display::widgets::load_picture(&p, 0, false).is_some(), "{name}: {}", p.display());
                 }
                 Plan::Link { url, .. } => {
                     let (_, n) = aca_display::widgets::qr(&url).expect("a QR code");

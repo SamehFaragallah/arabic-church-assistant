@@ -43,14 +43,14 @@ pub fn view<'a, M: 'a>(st: &DisplayState, plan: &Plan, w: f32, h: f32, anim: Ani
     let content: Element<'a, M> = match plan {
         Plan::Nothing => Space::new().into(),
         Plan::Black => solid(Color::BLACK),
-        Plan::Picture { path, zoom, x, y } => {
-            let pic: Element<'a, M> = match path.as_deref().and_then(widgets::load_picture) {
-                Some((hd, iw, ih)) => Picture::new(hd, iw, ih, Place::Zoom { zoom: *zoom, x: *x, y: *y }).into(),
+        Plan::Picture { path, zoom, x, y, turn } => {
+            let pic: Element<'a, M> = match path.as_deref().and_then(|p| widgets::load_picture(p, *turn, st.preview)) {
+                Some((hd, iw, ih)) => Picture::new(hd, iw, ih, Place::Zoom { zoom: *zoom, x: *x, y: *y }).still(st.still).into(),
                 None => Space::new().into(),
             };
             stack![solid(Color::BLACK), pic].into()
         }
-        Plan::Link { url, lower } => link(st, url, *lower, w, h),
+        Plan::Link { kind, url, lower } => link(st, kind, url, *lower, w, h),
         Plan::Slide { blocks, lower, fit, .. } => {
             let mut col = column![].align_x(if *lower { alignment::Horizontal::Right } else { alignment::Horizontal::Center });
             for b in blocks {
@@ -100,6 +100,10 @@ pub fn view<'a, M: 'a>(st: &DisplayState, plan: &Plan, w: f32, h: f32, anim: Ani
         (Plan::Black, Some(crate::state::Screen::Video { title, .. })) if st.preview || w < 640.0 => video_card(st, title, w, h),
         _ => content,
     };
+    // (a picture and a video's black cover all of it: no ground is drawn under them)
+    if matches!(plan, Plan::Picture { .. } | Plan::Black) {
+        return container(content).width(Length::Fixed(w)).height(Length::Fixed(h)).into();
+    }
     stack![background(st), content].width(Length::Fixed(w)).height(Length::Fixed(h)).into()
 }
 
@@ -127,7 +131,13 @@ fn video_card<'a, M: 'a>(st: &DisplayState, title: &str, w: f32, h: f32) -> Elem
 }
 
 /// A display link (8 Dec 2026): a big QR code that anyone in church can scan, and what it opens.
-fn link<'a, M: 'a>(st: &DisplayState, url: &str, lower: bool, w: f32, h: f32) -> Element<'a, M> {
+fn link<'a, M: 'a>(st: &DisplayState, kind: &str, url: &str, lower: bool, w: f32, h: f32) -> Element<'a, M> {
+    // (the same words as web/display.html's)
+    let [ar, en, sub] = match kind {
+        "pictures" => ["امسح الرمز بكاميرا موبايلك وشاركنا صورك", "Scan with your phone\u{2019}s camera to add photos", "Choose them from your photo library"],
+        "pictures-seen" => ["امسح الرمز بكاميرا موبايلك وشاركنا صورك", "Scan with your phone\u{2019}s camera to add photos", "And see and download everyone\u{2019}s"],
+        _ => ["امسح الرمز بكاميرا موبايلك وتابع معنا", "Scan with your phone\u{2019}s camera to follow along", "In English and 20 other languages"],
+    };
     let (vh, vw) = (h / 100.0, w / 100.0);
     let bg = st.settings.background();
     let card = lower || bg == "transparent" || bg == "green";
@@ -153,9 +163,9 @@ fn link<'a, M: 'a>(st: &DisplayState, url: &str, lower: bool, w: f32, h: f32) ->
         Para::rich(vec![Span::new(t)]).font(f).size(size * vh).line_height(lh).color(col).align(Align::Center).dir(dir).width(Length::Fixed(text_w))
     };
     let mut texts = column![
-        p("امسح الرمز بكاميرا موبايلك وتابع معنا", font(st.settings.font().family, 700), sizes[0], 1.4, c.text, Dir::Rtl),
-        p("Scan with your phone\u{2019}s camera to follow along", font(fonts::GARAMOND, 400), sizes[1], 1.25, c.text, Dir::Ltr),
-        p("In English and 20 other languages", font(fonts::GARAMOND, 400), sizes[2], 1.35, c.label, Dir::Ltr),
+        p(ar, font(st.settings.font().family, 700), sizes[0], 1.4, c.text, Dir::Rtl),
+        p(en, font(fonts::GARAMOND, 400), sizes[1], 1.25, c.text, Dir::Ltr),
+        p(sub, font(fonts::GARAMOND, 400), sizes[2], 1.35, c.label, Dir::Ltr),
     ]
     .spacing(col_gap)
     .align_x(alignment::Horizontal::Center);

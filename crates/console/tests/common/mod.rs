@@ -22,8 +22,13 @@ pub struct Stand {
     pub log: Log,
     /// each request's X-File-Name header (path, the name decoded)
     pub names: Arc<Mutex<Vec<(String, String)>>>,
+    /// the files sent with one (path, their bytes)
+    pub files: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
 }
 impl Stand {
+    pub fn bodies(&self, path: &str) -> Vec<Vec<u8>> {
+        self.files.lock().map(|l| l.iter().filter(|f| f.0 == path).map(|f| f.1.clone()).collect()).unwrap_or_default()
+    }
     pub fn file_names(&self) -> Vec<(String, String)> {
         self.names.lock().map(|l| l.clone()).unwrap_or_default()
     }
@@ -60,6 +65,8 @@ pub fn stand(extra: Router) -> Stand {
     let l2 = log.clone();
     let names = Arc::new(Mutex::new(Vec::new()));
     let n2 = names.clone();
+    let files = Arc::new(Mutex::new(Vec::new()));
+    let f2 = files.clone();
     let ar = Arc::new(bible_bytes("ar_vandyke.json"));
     let kjv = Arc::new(bible_bytes("en_kjv.json"));
     std::thread::spawn(move || {
@@ -89,8 +96,14 @@ pub fn stand(extra: Router) -> Stand {
                     l.push((url.clone(), String::from_utf8_lossy(&bytes).to_string()));
                 }
             }
-            let mut body = String::new();
-            let _ = req.as_reader().read_to_string(&mut body);
+            let mut bytes = Vec::new();
+            let _ = req.as_reader().read_to_end(&mut bytes);
+            let body = String::from_utf8_lossy(&bytes).to_string();
+            if req.headers().iter().any(|h| h.field.equiv("X-File-Name")) {
+                if let Ok(mut l) = f2.lock() {
+                    l.push((url.clone(), bytes));
+                }
+            }
             let bj: Value = serde_json::from_str(&body).unwrap_or(if body.is_empty() { Value::Null } else { json!({ "_bytes": body.len() }) });
             if let Ok(mut l) = l2.lock() {
                 l.push((method.clone(), url.clone(), bj.clone()));
@@ -108,7 +121,7 @@ pub fn stand(extra: Router) -> Stand {
                 ("GET", "/api/songs") => Answer::Json(200, songs_fixture()),
                 ("GET", "/api/images") => Answer::Json(200, json!({ "images": [] })),
                 ("GET", "/api/links") => Answer::Json(200, json!({ "links": [] })),
-                ("GET", "/api/remote/pictures-link") => Answer::Json(200, json!({ "url": "http://192.168.1.20:5050/remote?k=abc#pictures", "where": "lan" })),
+                (_, "/api/pictures/link") => Answer::Json(200, json!({ "state": "on", "message": "", "url": "https://quiet-river.trycloudflare.com/add#abc", "lan": "http://192.168.1.20:5050/add" })),
                 ("GET", "/api/history") => Answer::Json(200, json!({ "days": [], "today": "2026-12-21" })),
                 ("GET", "/api/youtube/search") => Answer::Json(200, json!({ "items": [] })),
                 ("POST", "/api/back") => Answer::Json(200, json!({ "ok": false })),
@@ -125,7 +138,7 @@ pub fn stand(extra: Router) -> Stand {
             let _ = req.respond(resp);
         }
     });
-    Stand { base: format!("http://127.0.0.1:{port}"), log, names }
+    Stand { base: format!("http://127.0.0.1:{port}"), log, names, files }
 }
 pub fn no_extra() -> Router {
     Arc::new(|_, _, _| None)
@@ -260,6 +273,11 @@ pub fn run(c: &mut Console, t: Task<Message>) {
             stream.filter_map(|a| async move {
                 match a {
                     iced_runtime::Action::Output(m) => Some(m),
+                    // (a picture made ready to be drawn: there is no window here to do it)
+                    iced_runtime::Action::Image(iced_runtime::image::Action::Allocate(_, tx)) => {
+                        let _ = tx.send(Err(iced::advanced::image::Error::Unsupported));
+                        None
+                    }
                     _ => None,
                 }
             }).collect(),

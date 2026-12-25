@@ -106,8 +106,8 @@ w,h=640,360;rows=b''.join(b'\0'+b''.join(bytes((200,60,40) if (x//80+y//60)%2 el
 c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
 open('$DATA/qa-picture.png','wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(rows))+c(b'IEND',b''))"
 curl -s -X POST -H "X-File-Name: qa-picture.png" --data-binary "@$DATA/qa-picture.png" "$A/api/images" >/dev/null
-click 33 318 "" "" 2; ok "7 the picture added by the server's call has its picture in the tile (gap 12)" "[ \$(rgb console 340 320) -gt 150 ]"
-click 345 320 "" "" 1.2; check "7 picture on the screen" "image qa-picture.png by=operator"; snap display 07-picture 0.4; snap console 07-images
+click 33 318 "" "" 2; ok "7 the picture added by the server's call has its picture in the tile (gap 12)" "[ \$(rgb console 340 361) -gt 150 ]"
+click 345 361 "" "" 1.2; check "7 picture on the screen" "image qa-picture.png by=operator"; snap display 07-picture 0.4; snap console 07-images
 click 33 1000; key +; ok "7 + zooms it" "curl -s $A/api/state | grep -q '\"zoom\":1.25'"; key 0
 # one picture of each kind the console and the display decode (iced has no codecs of its own since 21 Dec: the crates'
 # `image` does it): each a colour of its own, added as the console's Upload sends it; each tile, then the display, checked
@@ -122,11 +122,33 @@ for kc in png:220,40,40 jpg:40,200,60 gif:40,80,220 webp:230,210,40 bmp:200,40,2
   e=${kc%%:*}; col=${kc#*:}
   # (its tile: the QR code's first, then the server's list; six tiles a row at this width, 168 px apart, rows 226 apart)
   i=$(curl -s "$A/api/images" | python -c "import sys,json; n=[x['name'] for x in json.load(sys.stdin)['images']]; print(1+n.index('qa-kind.$e') if 'qa-kind.$e' in n else -1)")
-  x=$((172 + 168 * (i % 6))); y=$((320 + 226 * (i / 6)))
+  x=$((172 + 168 * (i % 6))); y=$((361 + 226 * (i / 6)))
   got=$(near console $x $y $col); ok "7 the $e picture's tile shows it ($got)" "[ '$got' = yes ]"
   click $x $y "" "" 1.5; got=$(near display 960 540 $col); ok "7 the $e picture on the display ($got)" "[ '$got' = yes ]"
 done
 snap console 07-kinds; snap display 07-kinds-display 0.3
+
+# 7a. a phone's photograph (24 Dec 2026): it lies as the sensor had it, with the note that it was held upright: red, green over
+# blue, white; Rotate; and a part of it moved with the button still held down: the display is there before it is let go
+python -c "
+from PIL import Image
+u=Image.new('RGB',(450,800),(40,60,220)); u.paste((220,40,40),(0,0,225,400)); u.paste((40,200,60),(225,0,450,400)); u.paste((240,240,240),(225,400,450,800))
+r=u.rotate(90,expand=True); e=r.getexif(); e[274]=6; r.save('$DATA/qa-phone.jpg',quality=95,exif=e)"
+curl -s -X POST -H "X-File-Name: qa-phone.jpg" --data-binary "@$DATA/qa-phone.jpg" "$A/api/pictures/add" >/dev/null; sleep 1.5
+four() { echo "$(near display $1 $2 220,40,40)$(near display $3 $4 40,200,60)$(near display $5 $6 40,60,220)$(near display $7 $8 240,240,240)"; }
+click 345 361 "" "" 1.5; got=$(four 800 270 1120 270 800 810 1120 810); ok "7a a phone's photograph stands upright on the display ($got)" "[ '$got' = yesyesyesyes ]"; snap console 07a-phone; snap display 07a-phone-display 0.3
+click 1870 1328 "" "" 1.2; got=$(four 1440 270 1440 810 480 270 480 810); ok "7a Rotate: a quarter to the right ($got)" "[ '$got' = yesyesyesyes ] && curl -s $A/api/state | grep -q '\"turn\":1'"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do r "wheel?w=console&x=1631&y=702&d=-1" 0.05; done; sleep 0.8; got=$(near display 480 270 40,60,220)
+r "down?w=console&x=1631&y=702" 0.1; for i in 1 2 3 4 5 6; do r "move?w=console&x=$((1631+i*40))&y=$((702+i*24))" 0.03; done; sleep 0.2
+got="$got$(near display 480 270 40,200,60)"; ok "7a the display follows before the mouse lets go ($got)" "[ '$got' = yesyes ]"; snap console 07a-moving; r "up?w=console&x=1871&y=846" 0.6
+# (a verse that comes up by itself while it is moved stays up: the picture's next frame came over it)
+r "down?w=console&x=1871&y=846" 0.1; for i in 1 2 3; do r "move?w=console&x=$((1871-i*20))&y=$((846-i*12))" 0.03; done
+curl -s -X POST -H "Content-Type: application/json" -d '{"ref":{"book":43,"chapter":3,"verse":16},"label":"j","labelEn":"John 3:16","verses":[{"n":16,"text":"t"}]}' "$A/api/show" >/dev/null
+for i in 4 5 6 7 8 9; do r "move?w=console&x=$((1871-i*20))&y=$((846-i*12))" 0.04; done; r "up?w=console&x=1691&y=738" 0.6
+ok "7a a verse that came up while the picture was moved stays" "curl -s $A/api/state | grep -q '\"labelEn\":\"John 3:16\"'"; snap display 07a-verse 0.3
+
+# (25 Dec 2026: what people see on the page that adds pictures, chosen under its code)
+click 830 270 "" "" 0.6; click 830 359 "" "" 0.8; ok "7a what people see of the pictures: all" "grep -q '\"picturesSeen\": *\"all\"' $DATA/settings.json && [ \$(curl -s $A/api/pictures/list | grep -o '\",1[0-9.]*,' | wc -l) -ge 6 ]"
 
 # 7b. a sound (23 Dec 2026; added as the console's Add files does; nothing is heard: without the speech model's devices the
 # mixer runs into nowhere): its tile plays it and stops it, its key plays it, Stop stops all

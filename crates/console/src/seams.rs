@@ -262,11 +262,26 @@ pub enum Which {
     Next,
 }
 
+/// The picture on the screen, framed or turned here just now: the program's own display and its preview take it at once
+/// (`Console::take_framing`), ahead of the server's word, which comes a few times a second at most while a hand moves it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Framing {
+    pub name: String,
+    pub turn: u8,
+    pub zoom: f64,
+    pub x: f64,
+    pub y: f64,
+    /// a hand moves it (else a button changed it: it glides there)
+    pub held: bool,
+}
+
 /// The display drawn small in the console (the page's two iframes of /display?obs=1&embed=1). The program fills this
 /// with aca-display; the console tells it what to draw and asks for the picture at a width (16:9).
 pub trait Preview {
     /// the screen to draw (the 'screen' event's JSON, or what comes next) and the settings it is drawn with
     fn set(&mut self, _which: Which, _screen: &Value, _settings: &Value) {}
+    /// the picture on the screen framed or turned just now
+    fn framing(&mut self, _f: &Framing) {}
     /// a video's time (video-status), for a preview that plays the video itself
     fn video_at(&mut self, _status: &Value) {}
     fn view(&self, which: Which, width: f32) -> Element<'_, ()>;

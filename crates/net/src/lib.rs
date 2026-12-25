@@ -4,6 +4,7 @@
 //! server and the desktop program call, and `Module::handle` answers the routes that were mostly a call into them.
 //! Every outside address and every program started can be replaced (tests use stand-ins on 127.0.0.1).
 pub mod js;
+pub mod names;
 pub mod reports;
 pub mod translate;
 pub mod tunnel;

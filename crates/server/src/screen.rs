@@ -21,7 +21,7 @@ pub(crate) fn same_screen(a: &Map<String, Value>, b: &Map<String, Value>) -> boo
         "show" => js::same_json(a.get("ref"), b.get("ref")),
         "message" => js::strict_eq(a.get("title"), b.get("title")) && js::strict_eq(a.get("text"), b.get("text")),
         "video" => js::strict_eq(field(a, "video", "id"), field(b, "video", "id")),
-        "link" => js::strict_eq(field(a, "link", "kind"), field(b, "link", "kind")) && js::strict_eq(field(a, "link", "url"), field(b, "link", "url")),
+        "link" => js::strict_eq(field(a, "link", "kind"), field(b, "link", "kind")) && js::strict_eq(field(a, "link", "url"), field(b, "link", "url")) && field(a, "link", "see") == field(b, "link", "see"),
         _ => false,
     }
 }
@@ -53,6 +53,9 @@ impl Server {
             if nt == "lyrics" {
                 self.sung_screen(st, fx);
             }
+            if nt == "image" {
+                Self::live_picture(st, true);
+            }
             return;
         }
         // API.Bible's text going on the screen (or its English coming to a verse that is up): a view, reported to them
@@ -70,6 +73,7 @@ impl Server {
         self.broadcast("screen", &Value::Object(st.screen.clone()));
         self.record_screen(st, why);
         self.live_verse(st, fx);
+        Self::live_picture(st, false);
         self.sung_screen(st, fx);
         self.send_phrases(st);
     }
@@ -137,6 +141,8 @@ impl Server {
         if show {
             prev.insert("why".into(), json!("back"));
         }
+        // (a picture that was turned since)
+        self.as_turned(st, prev.get_mut("image"));
         if show && js::truthy(prev.get("fumsToken")) {
             fx.push(Fx::Fums(js::string(prev.get("fumsToken"))));
         }
@@ -198,6 +204,7 @@ impl Server {
             self.set_screen_in(st, fx, v, &why);
         } else if is_video && matches!(action, "pause" | "resume" | "restart") {
             st.screen.insert("paused".into(), json!(action == "pause"));
+            self.log_line("video", &format!("{}  ({why})", match action { "pause" => "paused", "resume" => "plays on", _ => "from its start again" }));
             self.broadcast("video-control", &json!({ "action": action, "at": disk::now_ms() }));
         } else if is_video && action == "seek" && num(b.get("t"), 0.0, 86400.0).is_some() {
             self.broadcast("video-control", &json!({ "action": "seek", "t": js::num(num(b.get("t"), 0.0, 86400.0).unwrap_or(0.0)), "at": disk::now_ms() }));

@@ -5,6 +5,7 @@ use crate::ui::*;
 use crate::{Console, Message, Peek, Timer, View, now_ms};
 use aca_text::{normalize, parse_query, strip_tashkeel};
 use aca_ui::i18n::t;
+use aca_ui::{Held, Picking};
 use aca_ui::theme::{self as th, Btn, Tone};
 use iced::widget::{Space, button, column, container, row};
 use iced::{Alignment, Color, Length, Padding, Task};
@@ -15,15 +16,32 @@ use std::time::{Duration, Instant};
 /// a sentence heard, with what was found in it
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Seg {
+    /// its number in the transcript, for the words chosen in it
+    pub id: u64,
     pub text: String,
     pub en: bool,
     pub found: Vec<Card>,
     pub videos: Vec<Vid>,
 }
 
+/// Words of the transcript chosen with the mouse, or being chosen: from one word to another, each (its sentence, its place in it)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Chosen {
+    from: (u64, usize),
+    to: (u64, usize),
+    /// the button is still down; some words are chosen (a click alone chooses none)
+    held: bool,
+    any: bool,
+    /// where it was let go
+    at: iced::Point,
+    /// a sentence came meanwhile: the list stayed where it was
+    behind: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct LiveUi {
     pub segs: VecDeque<Seg>,
+    pub chosen: Option<Chosen>,
     pub interim: String,
     pub sim: String,
     pub search: String,
@@ -40,6 +58,13 @@ pub(crate) struct LiveUi {
 pub enum LiveMsg {
     /// a right-click on a sentence of the transcript: its words to the clipboard (the page let any text be selected)
     Copy(String),
+    /// words of a sentence chosen with the mouse (24 Dec 2026, the user: "when highlighted, have the option to search that text
+    /// or search YouTube videos with it"); the choice given up; what to do with them
+    Pick(u64, Picking),
+    PickNone,
+    PickFind,
+    PickVideos,
+    PickCopy,
     ClearTranscript,
     ClearCards,
     Sim(String),
@@ -96,12 +121,68 @@ impl Console {
         // (our playlists' titles said: "Just mentioned" in Videos)
         let named: Vec<String> = heard.videos.iter().map(|v| v.id.clone()).collect();
         let m = if named.is_empty() { Task::none() } else { self.vid_heard(&named) };
-        self.live.segs.push_back(Seg { text, en, found: heard.found, videos: heard.videos });
+        let id = self.next_id();
+        self.live.segs.push_back(Seg { id, text, en, found: heard.found, videos: heard.videos });
         while self.live.segs.len() > 400 {
             self.live.segs.pop_front();
         }
         let t = self.acts(heard.acts);
+        // (words are chosen in it: it stays where it is until they are used or let go)
+        if let Some(c) = &mut self.live.chosen {
+            c.behind = true;
+            return Task::batch([t, m]);
+        }
         Task::batch([t, m, scroll_end("transcript")])
+    }
+    /// The words chosen in the sentence at `i`: the first and the last of them
+    fn chosen_in(&self, i: usize) -> Option<(usize, usize)> {
+        let c = self.live.chosen.filter(|c| c.any)?;
+        // (a sentence that has gone off the top of the list: from the first one there is)
+        let at = |id: u64| self.live.segs.iter().position(|s| s.id == id);
+        let (mut a, mut z) = ((at(c.from.0), c.from.1), (at(c.to.0), c.to.1));
+        if a.0.is_none() && z.0.is_none() {
+            return None;
+        }
+        if a > z {
+            std::mem::swap(&mut a, &mut z);
+        }
+        let ((from, w0), (to, w1)) = ((a.0.unwrap_or(0), if a.0.is_none() { 0 } else { a.1 }), (z.0?, z.1));
+        (i >= from && i <= to).then(|| (if i == from { w0 } else { 0 }, if i == to { w1 } else { usize::MAX }))
+    }
+    pub(crate) fn chosen_text(&self) -> String {
+        let mut out: Vec<&str> = Vec::new();
+        for (i, s) in self.live.segs.iter().enumerate() {
+            if let Some((a, z)) = self.chosen_in(i) {
+                out.extend(s.text.split_whitespace().enumerate().filter(|(k, _)| *k >= a && *k <= z).map(|(_, w)| w));
+            }
+        }
+        out.join(" ")
+    }
+    /// the choice given up; the list goes on with what was said meanwhile
+    pub(crate) fn pick_none(&mut self) -> Task<Message> {
+        match self.live.chosen.take() {
+            Some(c) if c.behind => scroll_end("transcript"),
+            _ => Task::none(),
+        }
+    }
+    fn picked(&mut self, id: u64, p: Picking) -> Task<Message> {
+        match p {
+            Picking::From { word, words, clicks } => {
+                let behind = self.live.chosen.is_some_and(|c| c.behind);
+                let (a, z) = if clicks == 3 { (0, words.saturating_sub(1)) } else { (word, word) };
+                self.live.chosen = Some(Chosen { from: (id, a), to: (id, z), held: true, any: clicks > 1, at: crate::widgets::mouse_at(), behind });
+            }
+            Picking::To { word } => {
+                if let Some(c) = self.live.chosen.as_mut().filter(|c| c.held) {
+                    (c.to, c.any) = ((id, word), true);
+                }
+            }
+            Picking::LetGo => match &mut self.live.chosen {
+                Some(c) if c.any => (c.held, c.at) = (false, crate::widgets::mouse_at()),
+                _ => return self.pick_none(),
+            },
+        }
+        Task::none()
     }
     pub(crate) fn handle_interim(&mut self, text: &str, seg: Option<f64>) -> Task<Message> {
         self.live.interim = text.to_string();
@@ -394,6 +475,7 @@ impl Console {
         match m {
             L::ClearTranscript => {
                 self.live.segs.clear();
+                self.live.chosen = None;
                 self.live.interim.clear();
                 self.brain.reset();
                 Task::none()
@@ -473,6 +555,24 @@ impl Console {
                 }
             }
             L::HitVideo(v) => self.play_video(&v, None),
+            L::Pick(id, p) => self.picked(id, p),
+            L::PickNone => self.pick_none(),
+            L::PickCopy => {
+                let text = self.chosen_text();
+                let t = self.pick_none();
+                Task::batch([t, self.live_update(L::Copy(text))])
+            }
+            L::PickFind | L::PickVideos => {
+                // (as many words as a search can use)
+                let text = self.chosen_text().split(' ').take(25).collect::<Vec<_>>().join(" ");
+                let t = self.pick_none();
+                if matches!(m, L::PickVideos) {
+                    return Task::batch([t, self.open_hymn_search(&text)]);
+                }
+                self.gs.query = text;
+                self.gs.rows.clear();
+                Task::batch([t, self.gs_focus()])
+            }
             L::Copy(text) => {
                 self.info("Copied", "copy", Some(2000));
                 iced::clipboard::write(text)
@@ -497,8 +597,10 @@ impl Console {
                 hint(&[("To test: the microphone menu → ", false), ("Test with a recording or video…", true), (", or type a sentence below.", false)]),
             ];
         }
-        for sg in &self.live.segs {
-            c = c.push(iced::widget::mouse_area(self.seg_view(sg)).on_right_press(Message::Live(LiveMsg::Copy(sg.text.clone()))));
+        for (i, sg) in self.live.segs.iter().enumerate() {
+            let chosen = self.chosen_in(i);
+            let copy = if chosen.is_some() { LiveMsg::PickCopy } else { LiveMsg::Copy(sg.text.clone()) };
+            c = c.push(iced::widget::mouse_area(self.seg_view(sg, chosen)).on_right_press(Message::Live(copy)));
         }
         if !self.live.interim.is_empty() {
             c = c.push(arabic(self.live.interim.clone(), 20.0).line_height(1.9).color(INTERIM));
@@ -506,8 +608,19 @@ impl Console {
         let typed = field_h("اكتب جملة للتجربة · type a sentence to test", &self.live.sim, |v| Message::Live(LiveMsg::Sim(v)), 32.0)
             .on_submit(Message::Live(LiveMsg::SimSend))
             .align_x(iced::alignment::Horizontal::Right);
+        // what to do with the words chosen, beside the mouse; a click beside the words gives them up
+        let list = scroll(container(c).padding([14, 18]).width(Length::Fill)).id(iced::widget::Id::new("transcript")).height(Length::Fill);
+        let list: El = if self.live.chosen.is_some() { iced::widget::mouse_area(list).on_press(Message::Live(LiveMsg::PickNone)).into() } else { iced::widget::mouse_area(list).into() };
+        let done = self.live.chosen.filter(|c| c.any && !c.held);
+        let what = done.map(|_| -> El<'_> {
+            let b = |ic: &'static str, label: &str, m: LiveMsg| ibtn(ic, label, Btn::Ghost, true, Some(Message::Live(m)));
+            container(row![b("search", "Search", LiveMsg::PickFind), b("video", "YouTube", LiveMsg::PickVideos), b("file", "Copy", LiveMsg::PickCopy)].spacing(2))
+                .padding(4)
+                .style(|_| th::floating(th::RAISED, th::STRONG_LINE, th::R, th::shadow(8.0, 24.0, 0.5)))
+                .into()
+        });
         let body = column![
-            scroll(container(c).padding([14, 18]).width(Length::Fill)).id(iced::widget::Id::new("transcript")).height(Length::Fill),
+            beside_mouse(list, what, done.map_or(iced::Point::ORIGIN, |c| c.at)),
             rule(),
             container(row![icon("keyboard", 15.0, th::MUTED), typed, tbtn("Send", Btn::Normal, true, Some(Message::Live(LiveMsg::SimSend)))].spacing(8).align_y(Alignment::Center))
                 .padding([10, 12]),
@@ -526,7 +639,14 @@ impl Console {
         panel(vec![h2("Transcript").into(), chip, tip(status, &self.status), gap(0.0), tbtn("Clear", Btn::Ghost, true, Some(Message::Live(LiveMsg::ClearTranscript)))], body.into())
     }
     /// .seg: a sentence, with a box after it for each verse (gold) and each of our videos (coral) found in it
-    fn seg_view<'a>(&'a self, sg: &'a Seg) -> El<'a> {
+    fn seg_view<'a>(&'a self, sg: &'a Seg, chosen: Option<(usize, usize)>) -> El<'a> {
+        let held = match self.live.chosen {
+            Some(c) if c.held && c.from.0 == sg.id => Held::Here,
+            Some(c) if c.held => Held::Elsewhere,
+            _ => Held::No,
+        };
+        let id = sg.id;
+        let words_of = move |p: aca_ui::Para| -> El<'a> { aca_ui::pick(p, chosen, held, Color { a: 0.3, ..th::GOLD }, move |x| Message::Live(LiveMsg::Pick(id, x))).into() };
         let chip = |label: String, ink: Color, m: Message, said: String| -> El<'a> {
             let (bg, line) = (Color { a: 0.1, ..ink }, Color { a: if ink == th::GOLD { 0.42 } else { 0.45 }, ..ink });
             let b = button(words(label, 13.0, 600, ink).font(plex_ar(600)).line_height(1.6)).padding([2, 8]).style(move |_, _| th::plain_button(bg, line, 3.0, ink)).on_press(m);
@@ -536,9 +656,9 @@ impl Console {
         chips.extend(sg.videos.iter().map(|v| chip(format!("▶ {}", v.title), th::CORAL, Message::Live(LiveMsg::HitVideo(v.clone())), "Play this video on screen".into())));
         let rtl = !sg.en && starts_rtl(&sg.text);
         if sg.en {
-            sentence(&sg.text, |x| words(x, 16.0, 400, TRANSCRIPT).dir(aca_ui::Dir::Ltr).line_height(1.9).width(Length::Fill), false, 1.5, chips)
+            sentence(&sg.text, |x| words(x, 16.0, 400, TRANSCRIPT).dir(aca_ui::Dir::Ltr).line_height(1.9).width(Length::Fill), false, 1.5, chips, words_of)
         } else {
-            sentence(&sg.text, |x| arabic(x, 20.0).line_height(1.9).color(TRANSCRIPT), rtl, 3.5, chips)
+            sentence(&sg.text, |x| arabic(x, 20.0).line_height(1.9).color(TRANSCRIPT), rtl, 3.5, chips, words_of)
         }
     }
 

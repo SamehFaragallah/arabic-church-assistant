@@ -184,6 +184,9 @@ pub trait Platform: Send + Sync {
     fn on_kept(&self, _on: Arc<dyn Fn(KeptEvent) + Send + Sync>) {}
     /// The window asked to draw (Windows: its whole client area made invalid, so a paint comes).
     fn redraw(&self, _window: RawWindowHandle) {}
+    /// For so long from now every window of the program is drawn although the mouse keeps moving in one of them (Windows
+    /// would let the others wait until it rests). On the interface thread.
+    fn draw_while_moving(&self, _long: std::time::Duration) {}
     /// The window to the front with the keyboard, the system's own way, never with made-up input (Windows: restored if
     /// minimized, SetForegroundWindow; refused when this program is not in front: left so). False: not done here (the
     /// program then uses iced's `gain_focus`, as on a Mac).

@@ -282,6 +282,14 @@ impl Console {
                 let v = self.vid.by_id.get(&id).cloned().unwrap_or(model::Vid { id, title, ..model::Vid::default() });
                 self.play_video(&v, None)
             }
+            // (its words, from its first slide, as the search's "Show the words")
+            PlanItem::Song { id, .. } => {
+                let Some(song) = self.ly.lyrics.as_ref().and_then(|l| l.get(id)).cloned() else { return Task::none() };
+                let v = self.select_view(View::Lyrics);
+                self.choose_song(&song, None);
+                let slides = model::song_slides(&song);
+                Task::batch([v, self.post_slide(&song, &slides, 0, "plan")])
+            }
             PlanItem::Verse { r, .. } if r.verse.is_none() => {
                 self.picker_go(Some(r.book), Some(r.chapter));
                 self.select_view(View::Bible)
@@ -533,6 +541,7 @@ impl Console {
         for (i, it) in self.plan.items.iter().enumerate() {
             let (main, sub, go) = match it {
                 PlanItem::Video { title, .. } => (title.clone(), t("Hymn"), "Play"),
+                PlanItem::Song { title, .. } => (title.clone(), t("Song lyrics"), "Show"),
                 PlanItem::Verse { r, label, label_en } => {
                     let tx = self.bible.as_ref().filter(|_| r.verse.is_some()).and_then(|b| b.verse(r.book as i64, r.chapter, r.verse.unwrap_or(0))).map(plain).unwrap_or_default();
                     let short: String = tx.chars().take(80).collect();

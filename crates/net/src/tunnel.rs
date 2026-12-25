@@ -8,6 +8,11 @@
 //! which that server takes for this PC. That small server is the app server's tunnel port (`Server::tunnel_port()`,
 //! answered by `Server::handle_tunnel`, which asks [`Tunnel::is_token`]); its port is given here as [`TunnelOptions::port`].
 //!
+//! The same tunnel opens a page that only adds pictures (24 Dec 2026, the user: the Images tab's QR code "should open using
+//! the cloudflared temporary tunnel … not the full remote. So this should not include a pin"): one cloudflared (40 MB of
+//! memory) for the two. Each has its own switch and its own code, and neither code opens the other: with "From any network"
+//! off, the pictures' link leads to nothing of the remote or the viewer.
+//!
 //! cloudflared: the one installed on this PC (Program Files, Homebrew, the PATH), else downloaded once from Cloudflare's
 //! releases on GitHub into data\tools; on Windows its signature must be Cloudflare's, on a Mac too (codesign).
 use crate::updater::{CmdOut, RunFn};
@@ -24,6 +29,8 @@ use std::time::{Duration, Instant};
 
 /// Cloudflare's releases on GitHub: cloudflared is downloaded from here (the newest).
 pub const RELEASES: &str = "https://github.com/cloudflare/cloudflared/releases/latest/download/";
+/// The zone of the temporary addresses.
+pub const ZONE: &str = "trycloudflare.com";
 /// cloudflared's file name on this system.
 pub const EXE: &str = if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" };
 
@@ -33,11 +40,19 @@ pub type PortFn = Arc<dyn Fn() -> Option<u16> + Send + Sync>;
 /// `start`, `stop` or `renew` (it is called in their turn); `status` is fine.
 pub type ChangeFn = Arc<dyn Fn(&Value) + Send + Sync>;
 
-/// The old code's waits.
+/// Whether an address (its name) can be reached by now; `None`: that cannot be asked from here.
+pub type NamesFn = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
+
+/// The old code's waits, and two more.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TunnelWaits {
     /// for Cloudflare's address once cloudflared runs (45 s)
     pub address: Duration,
+    /// after that, for the address to be known, while it is said that it is not (40 s; 4 to 18 measured): it counts as open
+    /// then all the same
+    pub known: Duration,
+    /// the same when that cannot be asked from here: a network that lets no such question out (20 s)
+    pub unasked: Duration,
     /// before a tunnel that dropped is opened again (3 s)
     pub restart: Duration,
     /// after the app starts, before the tunnel is opened when it was on (5 s)
@@ -46,7 +61,7 @@ pub struct TunnelWaits {
 
 impl Default for TunnelWaits {
     fn default() -> Self {
-        TunnelWaits { address: Duration::from_secs(45), restart: Duration::from_secs(3), auto_start: Duration::from_secs(5) }
+        TunnelWaits { address: Duration::from_secs(45), known: Duration::from_secs(40), unasked: Duration::from_secs(20), restart: Duration::from_secs(3), auto_start: Duration::from_secs(5) }
     }
 }
 
@@ -61,6 +76,8 @@ pub struct TunnelOptions {
     pub on_change: Option<ChangeFn>,
     /// Where cloudflared is downloaded from ([`RELEASES`]; the file's name is added).
     pub releases: String,
+    /// When an address can be reached (asked of the servers that hold [`ZONE`]'s names; `None`: not asked, for a stand-in's).
+    pub names: Option<NamesFn>,
     /// Where it is kept (`None`: `tools` in the data folder).
     pub tools: Option<PathBuf>,
     /// One installed on this PC is used (Program Files, Homebrew, the PATH); `false`: only its own copy (tests).
@@ -78,6 +95,7 @@ impl Default for TunnelOptions {
             port: None,
             on_change: None,
             releases: RELEASES.into(),
+            names: Some(Arc::new(crate::names::asker(crate::names::PUBLIC, ZONE))),
             tools: None,
             system: true,
             program: None,
@@ -100,7 +118,9 @@ struct St {
     state: &'static str,
     message: String,
     base: Option<String>,
+    // the remote's code, and the pictures'
     token: Option<String>,
+    pictures_token: Option<String>,
     proc: Option<Arc<Proc>>,
     // what the cloudflared starting now wrote (the last 4000 letters)
     seen: String,
@@ -110,7 +130,9 @@ struct St {
     job: Option<u64>,
     jobs: u64,
     aborted: u64,
+    // open for the remote ("From any network"), and for the pictures
     wanted: bool,
+    pictures: bool,
     restarts: u32,
     // stop() calls: a start that sees this change was stopped meanwhile
     stops: u64,
@@ -163,14 +185,29 @@ fn close_in(st: &mut St, fx: &mut Vec<Fx>) {
     }
     st.base = None;
     st.token = None;
+    st.pictures_token = None;
 }
 
-fn status_of(st: &St) -> Value {
-    let url = match (&st.base, &st.token) {
-        (Some(b), Some(t)) if st.state == "on" => Value::String(format!("{b}/remote#t={t}")),
+// the state as one of the two sees it: off while it is open for the other only
+fn seen(st: &St, wanted: bool, page: &str, code: &Option<String>) -> Value {
+    if !wanted {
+        return json!({ "state": "off", "message": "", "url": null });
+    }
+    let url = match (&st.base, code) {
+        (Some(b), Some(t)) if st.state == "on" => Value::String(format!("{b}{page}{t}")),
         _ => Value::Null,
     };
     json!({ "state": st.state, "message": st.message, "url": url })
+}
+fn status_of(st: &St) -> Value {
+    seen(st, st.wanted, "/remote#t=", &st.token)
+}
+fn pictures_of(st: &St) -> Value {
+    seen(st, st.pictures, "/add#", &st.pictures_token)
+}
+fn same_code(t: &str, code: &Option<String>) -> bool {
+    let Some(tok) = code else { return false };
+    t.len() == tok.len() && t.bytes().zip(tok.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
 }
 
 fn is_current(st: &St, p: &Proc) -> bool {
@@ -201,10 +238,11 @@ fn cloudflare_subject(s: &str) -> bool {
     })
 }
 
-// `crypto.randomBytes(24).toString('base64url')`: 32 letters of A-Z a-z 0-9 - _ (ring's random numbers, through rustls)
+// `crypto.randomBytes(N).toString('base64url')`: 24 of them are 32 letters of A-Z a-z 0-9 - _, 12 are 16 (ring's random
+// numbers, through rustls)
 #[allow(deprecated)] // (ring's provider has no post-quantum key exchange; only its random numbers are used here)
-fn random_code() -> Result<String, Fail> {
-    let mut b = [0u8; 24];
+fn random_code<const N: usize>() -> Result<String, Fail> {
+    let mut b = [0u8; N];
     rustls::crypto::ring::default_provider()
         .secure_random
         .fill(&mut b)
@@ -303,6 +341,7 @@ impl Tunnel {
             message: String::new(),
             base: None,
             token: None,
+            pictures_token: None,
             proc: None,
             seen: String::new(),
             early: None,
@@ -310,6 +349,7 @@ impl Tunnel {
             jobs: 0,
             aborted: 0,
             wanted: false,
+            pictures: false,
             restarts: 0,
             stops: 0,
             procs: 0,
@@ -322,12 +362,21 @@ impl Tunnel {
     pub fn status(&self) -> Value {
         status_of(&lock(&self.0.st))
     }
+    /// The same of the pictures' link: `url` is the page that adds pictures, with its own code
+    /// (`https://….trycloudflare.com/add#…`).
+    pub fn pictures(&self) -> Value {
+        pictures_of(&lock(&self.0.st))
+    }
 
     /// `isToken(code)`: the code in the link (the tunnel's server asks it for each call of the remote).
     pub fn is_token(&self, t: &str) -> bool {
         let st = lock(&self.0.st);
-        let Some(tok) = &st.token else { return false };
-        t.len() == tok.len() && t.bytes().zip(tok.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
+        st.wanted && same_code(t, &st.token)
+    }
+    /// The code in the pictures' link.
+    pub fn is_pictures_code(&self, t: &str) -> bool {
+        let st = lock(&self.0.st);
+        st.pictures && same_code(t, &st.pictures_token)
     }
 
     /// cloudflared on this PC: its own copy in data\tools, else one installed (Program Files, Homebrew, the PATH).
@@ -355,20 +404,39 @@ impl Tunnel {
     /// Opens the tunnel (or waits for the start under way) and answers `status()`: on with its address, or the error.
     /// Blocks until then (45 s at most once cloudflared runs; a first download of it takes longer).
     pub fn start(&self) -> Value {
+        self.want(|st| &mut st.wanted);
+        self.status()
+    }
+    /// The same for the pictures' link; answers `pictures()`.
+    pub fn open_pictures(&self) -> Value {
+        self.want(|st| &mut st.pictures);
+        self.pictures()
+    }
+    fn want(&self, whose: fn(&mut St) -> &mut bool) {
+        self.section(|st, fx| {
+            let on = st.state == "on" && st.proc.is_some();
+            // (open for the other already: this one's address is there from now on)
+            if !std::mem::replace(whose(st), true) && on {
+                fx.push(Fx::Change(json!({ "state": "on", "message": "" })));
+            }
+        });
+        self.open();
+    }
+    // opened, or the start under way waited for
+    fn open(&self) {
         let mut st = lock(&self.0.st);
-        st.wanted = true;
         while let Some(id) = st.job {
             while st.job == Some(id) {
                 st = self.0.changed.wait(st).unwrap_or_else(|e| e.into_inner());
             }
             // stopped while it was starting, and asked for again since (as "New link" does then): a start of its own.
             // (The old code waited for that start for ever.)
-            if !(st.aborted == id && st.wanted) {
-                return status_of(&st);
+            if !(st.aborted == id && (st.wanted || st.pictures)) {
+                return;
             }
         }
-        if st.state == "on" && st.proc.is_some() {
-            return status_of(&st);
+        if !(st.wanted || st.pictures) || (st.state == "on" && st.proc.is_some()) {
+            return;
         }
         st.jobs += 1;
         let (id, stops) = (st.jobs, st.stops);
@@ -388,25 +456,41 @@ impl Tunnel {
                 Ok(()) => {}
             }
             st.job = None;
-            status_of(st)
-        })
+        });
     }
 
-    /// Closes the tunnel: cloudflared stopped, the link's code forgotten. Answers `status()`.
+    /// Closes the tunnel: cloudflared stopped, the link's code forgotten. Answers `status()`. (Open for the pictures too:
+    /// it stays for them, with a new code for the remote when that is turned on again.)
     pub fn stop(&self) -> Value {
         self.section(|st, fx| {
             st.wanted = false;
-            st.stops += 1;
-            close_in(st, fx);
-            set(st, fx, "off", "");
+            if st.pictures {
+                st.token = random_code::<24>().ok();
+                fx.push(Fx::Change(json!({ "state": "off", "message": "" })));
+            } else {
+                Self::shut(st, fx);
+            }
             status_of(st)
         })
     }
+    fn shut(st: &mut St, fx: &mut Vec<Fx>) {
+        st.stops += 1;
+        close_in(st, fx);
+        set(st, fx, "off", "");
+    }
 
-    /// A new address (and code): the old link stops working.
+    /// A new address (and code): the old link stops working (the pictures' too, which gets a new one with it).
     pub fn renew(&self) -> Value {
-        self.stop();
+        self.section(|st, fx| {
+            st.wanted = false;
+            Self::shut(st, fx);
+        });
         self.start()
+    }
+    /// The app closes: for both.
+    pub fn close(&self) {
+        self.section(|st, _| st.pictures = false);
+        self.stop();
     }
 
     fn log(&self, text: &str) {
@@ -445,10 +529,7 @@ impl Tunnel {
                     let (t, wait) = (self.clone(), self.0.o.waits.restart);
                     thread::spawn(move || {
                         thread::sleep(wait);
-                        let wanted = lock(&t.0.st).wanted;
-                        if wanted {
-                            t.start();
-                        }
+                        t.open();
                     });
                 }
             }
@@ -556,7 +637,7 @@ impl Tunnel {
             None => self.download(stops)?,
         };
         let port = self.0.o.port.as_ref().and_then(|p| p()).ok_or_else(|| Fail::Msg("the tunnel's own port is not open".into()))?;
-        let token = random_code()?;
+        let (token, pictures_token) = (random_code::<24>()?, random_code::<12>()?);
         let empty = self.0.tools.join("cloudflared-quick.yml"); // (not the config of a tunnel set up on this PC for something else)
         fs::create_dir_all(&self.0.tools).map_err(io_fail)?;
         fs::write(&empty, "").map_err(io_fail)?;
@@ -565,7 +646,7 @@ impl Tunnel {
             if st.stops != stops {
                 return Err(Fail::Stopped);
             }
-            st.token = Some(token);
+            (st.token, st.pictures_token) = (Some(token), Some(pictures_token));
             set(st, fx, "starting", "Opening a temporary address on trycloudflare.com…");
             // (no folder names in the log: they hold the Windows user's name)
             let which = if own { "its copy in data\\tools" } else { "the one installed on this PC" };
@@ -620,8 +701,9 @@ impl Tunnel {
                     _ => Err(Fail::Stopped),
                 };
             }
-            if st.base.is_some() {
-                return Ok(());
+            if let Some(base) = st.base.clone() {
+                drop(st);
+                return self.known(&proc, &base, stops);
             }
             let now = Instant::now();
             if now >= deadline {
@@ -633,6 +715,39 @@ impl Tunnel {
                 Err(e) => e.into_inner().0,
             };
         }
+    }
+
+    // Cloudflare gives the address some seconds before anyone can reach it (24 Dec 2026, measured: 4 to 18). A phone that asks
+    // for it too early is told there is no such name, and it and its network remember that for a minute: a QR code scanned at
+    // once led nowhere. So the tunnel is open once the address is there (names.rs says who is asked, and why no other).
+    fn known(&self, proc: &Proc, base: &str, stops: u64) -> Result<(), Fail> {
+        let same = |st: &St| st.stops == stops && is_current(st, proc);
+        if let Some(names) = &self.0.o.names {
+            let (name, from, mut said) = (base.trim_start_matches("https://"), Instant::now(), false);
+            loop {
+                match names(name) {
+                    Some(true) => break,
+                    Some(false) => said = true,
+                    None => {}
+                }
+                if from.elapsed() >= if said { self.0.o.waits.known } else { self.0.o.waits.unasked } {
+                    break;
+                }
+                // (stopped or dropped meanwhile: at once)
+                let st = lock(&self.0.st);
+                let r = self.0.changed.wait_timeout_while(st, Duration::from_millis(400), |st| same(st));
+                if r.is_ok_and(|(st, _)| !same(&st)) {
+                    break;
+                }
+            }
+        }
+        self.section(|st, fx| {
+            if !same(st) {
+                return Err(Fail::Stopped);
+            }
+            set(st, fx, "on", "");
+            Ok(())
+        })
     }
 
     // what cloudflared writes (stdout and stderr): its address, once
@@ -653,7 +768,6 @@ impl Tunnel {
                     if let Some(base) = address_in(&st.seen) {
                         st.base = Some(base.clone());
                         st.restarts = 0;
-                        set(st, fx, "on", "");
                         fx.push(Fx::Log(format!("Tunnel: {base}")));
                     }
                 });
@@ -697,7 +811,7 @@ impl Tunnel {
             }
             fx.push(Fx::Log(format!("Tunnel: cloudflared stopped ({code})")));
             close_in(st, fx);
-            let again = st.wanted && {
+            let again = (st.wanted || st.pictures) && {
                 st.restarts += 1;
                 st.restarts <= 3
             };
@@ -761,6 +875,6 @@ impl Module for Tunnel {
     }
 
     fn stop(&self) {
-        Tunnel::stop(self);
+        self.close();
     }
 }

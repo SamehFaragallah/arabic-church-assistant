@@ -181,6 +181,7 @@ fn every_call_and_event_of_the_pages() {
     for (p, ct, by) in [("/", "text/html", "server (web-dev/index.html)"), ("/settings", "text/html", "server (web-dev/settings.html)"),
         ("/display", "text/html", "server (web/display.html)"), ("/remote", "text/html", "server (web/remote.html)"),
         ("/viewer", "text/html", "server (web/remote.html as viewer)"), ("/cast", "text/html", "server (web/cast.html)"),
+        ("/add", "text/html", "server (web/add.html)"),
         ("/app.js", "text/javascript", "server (web-dev)"), ("/engine.js", "text/javascript", "server (web-dev)"),
         ("/welcome.js", "text/javascript", "server (web-dev)"), ("/i18n.js", "text/javascript", "server (web)"),
         ("/qr.js", "text/javascript", "server (web)"), ("/fonts.js", "text/javascript", "server (web)"), ("/styles.css", "text/css", "server (web)")] {
@@ -261,7 +262,13 @@ fn every_call_and_event_of_the_pages() {
     w.check(C, "server", "POST", "/api/image", Some(json!({ "name": name, "zoom": 1, "x": 0, "y": 0 })), Want::Json(&[]));
     w.check(C, "server", "GET", "/api/links", None, Want::Json(&["links"]));
     w.check("console, settings", "server", "POST", "/api/links/show", Some(json!({ "kind": "viewer" })), Want::Json(&[]));
-    w.check(C, "server", "GET", "/api/remote/pictures-link", None, Want::Json(&["url", "web"]));
+    w.check(C, "server", "GET", "/api/pictures/link", None, Want::Json(&["state", "url", "lan"]));
+    w.check(C, "server", "POST", "/api/pictures/link", Some(json!({ "action": "open" })), Want::Json(&["state", "url", "lan"]));
+    w.check(C, "server", "POST", "/api/images/turn", Some(json!({ "name": name, "turn": 1, "zoom": 1, "x": 0.5, "y": 0.5 })), Want::Json(&[]));
+    // (the page that adds pictures from a phone)
+    w.check("add", "server", "GET", "/api/pictures/hello", None, Want::Json(&[]));
+    let a = call(port, "POST", "/api/pictures/add", Some(&png), &[("x-file-name", "added.jpg"), ("Content-Type", "image/jpeg")]);
+    w.judge("add", "server", "POST /api/pictures/add", a, Want::Json(&["name"]));
 
     // ---- videos (YouTube at the stand-in: refused) and the video on the screen
     w.check("console, settings", "media", "GET", "/api/videos", None, Want::Json(&["playlists"]));
@@ -406,7 +413,7 @@ fn every_call_and_event_of_the_pages() {
     let fails: Vec<&Row> = w.rows.iter().filter(|r| !r.ok).collect();
     let n = w.rows.len();
     println!("{} calls and events, {} OK, {} failing", n, n - fails.len(), fails.len());
-    assert_eq!(n, if dev { 145 } else { 140 }, "every call and event of the pages");
+    assert_eq!(n, if dev { 150 } else { 145 }, "every call and event of the pages");
     assert!(fails.is_empty(), "failing:\n{}", fails.iter().map(|r| format!("{} -> {}", r.call, r.result)).collect::<Vec<_>>().join("\n"));
     // nothing reached the internet: every service call went to the stand-in
     println!("asked of the stand-in: {:?}", net.asked.lock().unwrap());

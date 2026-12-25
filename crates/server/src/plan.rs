@@ -15,7 +15,7 @@ pub(crate) fn load(data: &Path) -> Value {
 fn clean_item(x: &Value) -> Value {
     let g = |k: &str| x.get(k);
     let kind = match g("kind").and_then(Value::as_str) {
-        Some(k @ ("video" | "message")) => k,
+        Some(k @ ("video" | "message" | "song")) => k,
         _ => "verse",
     };
     json!({

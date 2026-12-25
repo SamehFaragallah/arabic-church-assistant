@@ -20,6 +20,7 @@ mod remote;
 mod routes;
 mod screen;
 pub mod settings;
+mod shared;
 mod speechwire;
 
 pub use http::{Started, StartOptions, lan_addresses};
@@ -148,7 +149,11 @@ pub(crate) struct State {
     pub keyterms: Vec<String>,
     /// the paid speech service's key, as the engine was given it last
     pub cloud_key: String,
-    pub thumbs: HashMap<String, Arc<Vec<u8>>>,
+    pub thumbs: images::Made,
+    /// how the pictures were turned (images.rs, `TURNS`)
+    pub turns: Map<String, Value>,
+    /// the photos people add, for each other (shared.rs)
+    pub shared: shared::Shared,
 }
 
 pub struct Server {
@@ -218,7 +223,9 @@ impl Server {
             log_queue: Vec::new(),
             keyterms: Vec::new(),
             cloud_key: String::new(),
-            thumbs: HashMap::new(),
+            thumbs: images::Made::default(),
+            turns: images::load_turns(&data),
+            shared: shared::Shared::load(&data),
         };
         let server = Arc::new_cyclic(|me| Server {
             built_in_keys: settings::built_in_keys(&root),

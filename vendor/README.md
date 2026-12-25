@@ -30,6 +30,11 @@ a text that changed was drawn again where it would stand unscrolled, and the old
 - `src/engine.rs`, `draw_shadow`: a box's shadow is drawn only in the part being drawn again. The original drew all of it
   each time, over everything: with a countdown on its button the welcome's page went black, a little more each second (at
   200 %, 22 Dec 2026). And `src/layer.rs`: a box's part to draw again reaches as far as its shadow.
+- `src/raster.rs`, `blit` (new), used by `draw_image` in `src/engine.rs`: a picture that is not turned, rounded or see-through
+  (nearly every one) is put on the window by a loop of our own, a large one by up to four of the processor's cores at once (24 Dec
+  2026: a picture moved live on the projector). The same points as tiny-skia's (at most 1 of 255 apart), in a quarter of the
+  time: a 12-megapixel photograph on a 1080p screen took 21 to 25 ms a frame on this PC, now 5. Test: `crates/ui/tests/processor.rs`,
+  `a_picture_the_quick_way_is_the_same_picture`.
 - the same `present`: at another scaling everything is drawn again. The original compared the layers of two scalings, in
   logical pixels, and words went missing after a window came to another screen or the console's zoom changed.
 
@@ -88,3 +93,7 @@ in that moment was put in the queue for it too, and had no thread until some oth
 had no answer, for ten minutes at most: rare on a fast PC, seen on a slow Mac. Now a new thread is made unless more threads wait
 than there are connections in the queue. The test: `many_at_the_same_moment` (crates/server/tests/server.rs; without the change
 it failed each time here).
+
+And `src/util/equal_reader.rs`, `drop` (24 Dec 2026): the rest of a body that nobody read is thrown away 64 KB at a time. It was
+read into a buffer as large as the client said its body was: a length no computer has the memory for ended the program. The
+test: `a_body_that_only_says_it_is_large` (the same file).

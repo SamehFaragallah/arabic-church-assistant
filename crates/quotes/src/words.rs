@@ -607,6 +607,15 @@ pub fn is_quote_intro(w: &str) -> bool {
     RE.is_match(w)
 }
 
+/// Do these words, the last ones before a quote, bring it in as the Bible's: «مكتوب عنك …», «الكتاب بيقول …», «الرب يسوع قال …»?
+/// (Stricter than `is_quote_intro`: «قال لي» is in all talk.)
+pub fn is_written<S: AsRef<str>>(before: &[S]) -> bool {
+    let w: Vec<&str> = before.iter().map(AsRef::as_ref).collect();
+    let said = |x: &str| is_quote_intro(x);
+    w.iter().any(|x| matches!(*x, "مكتوب" | "الكتاب" | "الايه"))
+        || w.windows(2).any(|p| matches!(p[0], "المسيح" | "يسوع" | "الرب") && said(p[1]) || said(p[0]) && matches!(p[1], "المسيح" | "يسوع" | "الرب"))
+}
+
 /// A verse without the note after it, which five letters end with («-كتبت إلى أهل أفسس من رومية على يد تيخيكس-»): to name the
 /// letter is not to quote that («رسالة بولس الرسول إلى أهل أفسس الأصحاح السادس» put Ephesians 6:24 up. 23 Dec 2026)
 pub fn without_note(verse: &str) -> &str {

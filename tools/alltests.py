@@ -5,7 +5,7 @@ import json,os,subprocess,sys,time,re
 from concurrent.futures import ThreadPoolExecutor
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 WIN=os.name=='nt'; LOW={'creationflags':0x4000} if WIN else {}
-CARGO=os.path.join(os.path.expanduser('~'),'.cargo','bin','cargo.exe' if WIN else 'cargo')
+CARGO=os.path.join(os.environ.get('CARGO_HOME') or os.path.join(os.path.expanduser('~'),'.cargo'),'bin','cargo.exe' if WIN else 'cargo')
 env=dict(os.environ,PATH=os.environ['PATH']+os.pathsep+os.path.dirname(CARGO))
 if not WIN:
     import resource

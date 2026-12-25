@@ -410,6 +410,9 @@ impl Platform for Windows {
             unsafe { RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_INTERNALPAINT) };
         }
     }
+    fn draw_while_moving(&self, long: std::time::Duration) {
+        fair::for_now(long);
+    }
     fn screen_messages(&self, on: Arc<dyn Fn(String) + Send + Sync>) -> bool {
         static SAID: OnceLock<Arc<dyn Fn(String) + Send + Sync>> = OnceLock::new();
         if SAID.set(on).is_err() {
@@ -564,6 +567,51 @@ mod keys {
             });
             SetWindowSubclass(h, Some(sub), 1, 0);
             hooked && SetPropW(h, prop().as_ptr(), 1usize as HANDLE) != 0
+        }
+    }
+}
+
+// ------------------------------------------------------------------ every window drawn while the mouse moves
+
+/// Windows hands out a paint last, when nothing else waits for the thread, and to the window that lies on top. While
+/// something is dragged in the console it asks to be drawn again with each move of the mouse, so the display's window
+/// under it was not drawn until the mouse rested (24 Dec 2026, the user: "the main screen does not show it until I let
+/// go"; measured: 4 s without a draw while the console was drawn 240 times a second). Here, before a move is read, the
+/// windows that wait to be drawn are drawn, every 15 ms at most, as long as one of them has something new to show (`until`:
+/// a list scrolled in the console is not held up by a display that stays as it is).
+mod fair {
+    use super::*;
+    use std::time::{Duration, Instant};
+    const EVERY: Duration = Duration::from_millis(15);
+    thread_local! {
+        static HOOKED: Cell<bool> = const { Cell::new(false) };
+        static UNTIL: Cell<Option<Instant>> = const { Cell::new(None) };
+        static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
+        static DRAWING: Cell<bool> = const { Cell::new(false) };
+    }
+    unsafe extern "system" fn each(h: HWND, _data: LPARAM) -> windows_sys::core::BOOL {
+        // (a window that does not wait for a paint gets none; a web view inside one is another process's)
+        unsafe { RedrawWindow(h, null(), null_mut(), RDW_UPDATENOW | RDW_NOCHILDREN) };
+        1
+    }
+    unsafe extern "system" fn read(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        if code >= 0 && wp as u32 == PM_REMOVE && lp != 0 {
+            let m = unsafe { (*(lp as *const MSG)).message };
+            let moves = matches!(m, WM_MOUSEMOVE | WM_INPUT | WM_POINTERUPDATE | WM_TOUCH | WM_MOUSEWHEEL | WM_MOUSEHWHEEL);
+            if moves && !DRAWING.get() && UNTIL.get().is_some_and(|u| Instant::now() < u) && LAST.get().is_none_or(|t| t.elapsed() >= EVERY) {
+                DRAWING.set(true);
+                unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(each), 0) };
+                DRAWING.set(false);
+                LAST.set(Some(Instant::now()));
+            }
+        }
+        unsafe { CallNextHookEx(null_mut(), code, wp, lp) }
+    }
+    /// On the interface thread: for so long from now.
+    pub fn for_now(long: Duration) {
+        UNTIL.set(Some(Instant::now() + long));
+        if !HOOKED.get() {
+            HOOKED.set(!unsafe { SetWindowsHookExW(WH_GETMESSAGE, Some(read), null_mut(), GetCurrentThreadId()) }.is_null());
         }
     }
 }

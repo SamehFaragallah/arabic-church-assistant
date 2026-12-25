@@ -3,7 +3,7 @@
 mod common;
 
 use aca_host::{Body, Host, Module, Request, Response};
-use aca_net::tunnel::{EXE, RELEASES, Tunnel, TunnelOptions, TunnelWaits};
+use aca_net::tunnel::{EXE, NamesFn, RELEASES, Tunnel, TunnelOptions, TunnelWaits};
 use aca_net::updater::{CmdOut, RunFn};
 use common::{Reply, StandIn, TestHost, scratch};
 use serde_json::{Value, json};
@@ -172,10 +172,13 @@ impl Setup {
         TunnelOptions {
             port: Some(Arc::new(|| Some(PORT))),
             releases: "http://127.0.0.1:9/".into(), // (never the real one: nothing answers there)
+            names: None,
             system: false,
             program: Some(fake_exe()),
             waits: TunnelWaits {
                 address: Duration::from_secs(20),
+                known: Duration::from_secs(20),
+                unasked: Duration::from_secs(20),
                 restart: Duration::from_millis(300),
                 auto_start: Duration::from_millis(200),
             },
@@ -239,12 +242,15 @@ fn body(r: &Response) -> Value {
 fn what_it_is_made_with() {
     assert_eq!(TunnelWaits::default(), TunnelWaits {
         address: Duration::from_secs(45),
+        known: Duration::from_secs(40),
+        unasked: Duration::from_secs(20),
         restart: Duration::from_secs(3),
         auto_start: Duration::from_secs(5)
     });
     let o = TunnelOptions::default();
     assert_eq!(o.releases, RELEASES);
     assert_eq!(RELEASES, "https://github.com/cloudflare/cloudflared/releases/latest/download/");
+    assert!(o.names.is_some());
     assert!(o.system && o.program.is_none() && o.port.is_none() && o.tools.is_none());
     assert_eq!(EXE, if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" });
     let s = setup("made");
@@ -663,4 +669,152 @@ fn a_download_refused() {
     assert_eq!(ok.start()["state"], "on");
     ok.stop();
     assert!(s.watch.run(0).gone_within(Duration::from_secs(5)));
+}
+
+/// One cloudflared for the phone remote and for the page that adds pictures (24 Dec 2026): each with its own switch and its
+/// own code.
+#[test]
+fn one_tunnel_for_the_remote_and_the_pictures() {
+    let s = setup("pictures");
+    s.orders("stay");
+    let t = s.tunnel(s.options());
+    let off = json!({ "state": "off", "message": "", "url": null });
+    let link = |st: &Value| {
+        let url = st["url"].as_str().unwrap_or_else(|| panic!("no address in {st}"));
+        let (base, code) = url.split_once("/add#").expect("…/add#…");
+        (base.to_string(), code.to_string())
+    };
+    // for the pictures alone: nothing of the remote's
+    let p = t.open_pictures();
+    assert_eq!(p["state"], "on", "{p}");
+    let (base, pic) = link(&p);
+    assert_eq!((base.as_str(), pic.len()), (s.watch.run(0).address.as_str(), 16));
+    assert!(t.is_pictures_code(&pic) && !t.is_token(&pic) && !t.is_pictures_code("") && !t.is_pictures_code(&pic[1..]));
+    assert_eq!(t.status(), off);
+    // the remote turned on: at once, at the same address, with a code of its own
+    let (b2, tok) = parts(&t.start());
+    assert_eq!(b2, base);
+    assert!(t.is_token(&tok) && !t.is_pictures_code(&tok) && !t.is_token(&pic));
+    assert_eq!((t.pictures(), s.watch.count()), (p.clone(), 1));
+    assert_eq!(s.events(), [change("starting", OPENING), change("on", ""), change("on", "")]);
+    // off again: the pictures' link stays; the remote's old one is of no use, nor once it is turned on again
+    assert_eq!(t.stop(), off);
+    assert_eq!(s.events().last(), Some(&change("off", "")));
+    assert!(!t.is_token(&tok) && t.is_pictures_code(&pic) && t.pictures() == p && s.watch.run(0).alive());
+    let (_, tok2) = parts(&t.start());
+    assert!(tok2 != tok && !t.is_token(&tok) && t.is_token(&tok2));
+    // "New link": a new address, for both
+    let (b3, _) = parts(&t.renew());
+    let (b4, pic2) = link(&t.pictures());
+    assert!(b3 != base && b4 == b3 && t.is_pictures_code(&pic2) && !t.is_pictures_code(&pic));
+    assert!(s.watch.run(0).gone_within(Duration::from_secs(5)));
+    // the app closes
+    Module::stop(&t);
+    assert_eq!((t.status(), t.pictures()), (off.clone(), off.clone()));
+    assert!(s.watch.run(1).gone_within(Duration::from_secs(5)) && !t.is_pictures_code(&pic2));
+    assert_eq!(s.watch.count(), 2);
+}
+
+/// A new address as the servers that hold its zone know it: from the `there`-th time they are asked. And the names asked for.
+fn names(there: usize) -> (NamesFn, Arc<Mutex<Vec<String>>>) {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let a = asked.clone();
+    (Arc::new(move |name: &str| {
+        let mut a = a.lock().unwrap();
+        a.push(name.to_string());
+        Some(a.len() >= there)
+    }), asked)
+}
+
+/// Told once a phone can reach it (24 Dec 2026: the QR code was there 4 to 18 seconds before its address was known; scanned at
+/// once it led nowhere, for a minute).
+#[test]
+fn open_once_its_address_is_known() {
+    let s = setup("known");
+    s.orders("stay");
+    let (known, asked) = names(4);
+    let count = || asked.lock().unwrap().len();
+    let t = s.tunnel(TunnelOptions { names: Some(known), ..s.options() });
+    let u = t.clone();
+    let opening = thread::spawn(move || u.open_pictures());
+    assert!(wait_until(Duration::from_secs(10), || count() >= 2));
+    assert_eq!(t.pictures(), json!({ "state": "starting", "message": OPENING, "url": null }), "cloudflared has its address, no phone could reach it yet");
+    let p = opening.join().unwrap();
+    assert_eq!((p["state"].clone(), count()), (json!("on"), 4), "{p}");
+    let address = s.watch.run(0).address.clone();
+    assert!(p["url"].as_str().is_some_and(|u| u.starts_with(&address)));
+    assert_eq!(asked.lock().unwrap()[0], address.trim_start_matches("https://"));
+    assert_eq!(s.events(), [change("starting", OPENING), change("on", "")]);
+    // the remote, on the same address: at once
+    assert_eq!((t.start()["state"].clone(), count()), (json!("on"), 4));
+    t.close();
+}
+
+/// It cannot be asked from here, or it is never there: open after a while all the same.
+#[test]
+fn open_when_nobody_can_say() {
+    let (short, long) = (Duration::from_millis(500), Duration::from_millis(1500));
+    let nobody: NamesFn = Arc::new(|_| None);
+    for (name, known, wait) in [("nobody", nobody, short), ("never", names(usize::MAX).0, long)] {
+        let s = setup(name);
+        s.orders("stay");
+        let o = s.options();
+        let t = s.tunnel(TunnelOptions { names: Some(known), waits: TunnelWaits { known: long, unasked: short, ..o.waits.clone() }, ..o });
+        let t0 = Instant::now();
+        assert_eq!(t.open_pictures()["state"], "on");
+        assert!((wait..Duration::from_secs(15)).contains(&t0.elapsed()), "{name}: {:?}", t0.elapsed());
+        t.close();
+    }
+}
+
+/// Closed, or cloudflared gone, while its address is not known yet.
+#[test]
+fn stopped_or_dropped_before_it_is_known() {
+    let s = setup("known-stop");
+    s.orders("stay");
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    let (there, asked) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+    let (h, a) = (there.clone(), asked.clone());
+    let known: NamesFn = Arc::new(move |_| {
+        a.fetch_add(1, SeqCst);
+        Some(h.load(SeqCst))
+    });
+    let t = s.tunnel(TunnelOptions { names: Some(known), ..s.options() });
+    let u = t.clone();
+    let opening = thread::spawn(move || u.start());
+    assert!(wait_until(Duration::from_secs(10), || asked.load(SeqCst) >= 1));
+    let t0 = Instant::now();
+    assert_eq!(t.stop()["state"], "off");
+    assert_eq!(opening.join().unwrap()["state"], "off");
+    assert!(t0.elapsed() < Duration::from_secs(5) && s.watch.run(0).gone_within(Duration::from_secs(5)));
+    // it drops by itself, and opens again with another address
+    s.orders("die 300");
+    let u = t.clone();
+    let opening = thread::spawn(move || u.start());
+    let n = asked.load(SeqCst);
+    assert!(wait_until(Duration::from_secs(10), || asked.load(SeqCst) > n));
+    s.orders("stay");
+    let next = s.watch.run(2);
+    there.store(true, SeqCst);
+    let st = opening.join().unwrap();
+    assert!(wait_until(Duration::from_secs(10), || t.status()["state"] == "on"), "{st}");
+    assert_eq!(parts(&t.status()).0, next.address);
+    t.stop();
+    assert!(next.gone_within(Duration::from_secs(5)));
+}
+
+#[test]
+fn the_pictures_link_opens_again_when_it_drops() {
+    let s = setup("pictures-dropped");
+    s.orders("die 400");
+    let t = s.tunnel(s.options());
+    let first = t.open_pictures();
+    assert_eq!(first["state"], "on", "{first}");
+    s.orders("stay");
+    let second = s.watch.run(1);
+    assert!(wait_until(Duration::from_secs(10), || t.pictures()["state"] == "on"));
+    assert!(t.pictures()["url"].as_str().is_some_and(|u| u.starts_with(&second.address)) && t.pictures() != first);
+    assert_eq!(t.status()["state"], "off", "the remote stays off");
+    t.close();
+    assert!(second.gone_within(Duration::from_secs(5)));
 }

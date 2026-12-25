@@ -15,7 +15,7 @@
 use crate::index::nearest_title;
 use crate::quote_words::{align_words, joins, quote_eq, soft, spoken};
 use crate::util::{jmin, js_exp, js_log, to_fixed};
-use crate::words::{TITLE_COMMON, is_after_cue, is_connect, prefix_dist, u16s};
+use crate::words::{TITLE_COMMON, is_after_cue, is_connect, plain_name, prefix_dist, u16s};
 use aca_text::util::{jlen, strip_al};
 use aca_text::{normalize, qtokens};
 use indexmap::IndexMap;
@@ -646,6 +646,25 @@ impl<I: SlideIndex> SongLines<I> {
             }
         }
         None
+    }
+
+    /// The song whose title these words are, or begin with, when no word for a hymn is there to say so: as
+    /// `SongIndex::begins`, three words or more from its start, every one as it is written, or a title of two and no more.
+    /// -> the song, and how many of the words are its title
+    pub fn begins<S: AsRef<str>>(&self, words: &[S]) -> Option<(SongHit, usize)> {
+        let normed: Vec<String> = words.iter().map(|x| normalize(x.as_ref())).filter(|x| !x.is_empty()).collect();
+        let w = spoken(&normed);
+        let s: Vec<String> = w.iter().map(|x| soft(x)).collect();
+        let mut best: Option<(usize, bool, usize)> = None; // (words, all of the title, song)
+        for (si, t) in self.titles.get(s.first()?)? {
+            let n = t.iter().zip(&s).take_while(|(a, b)| quote_eq(a, b)).count();
+            let whole = n == t.len();
+            // (a title that goes on with other words than the ones said is another song's)
+            if (whole || n == s.len()) && plain_name(&w[..n], whole && n == s.len()) && best.is_none_or(|b| (n, whole) > (b.0, b.1)) {
+                best = Some((n, whole, *si));
+            }
+        }
+        best.map(|(n, _, si)| (SongHit { song: si as i64, slide: 0, how: Some("title"), ..Default::default() }, n))
     }
 
     /// The title whose letters are what was said, run together: its first word the same, then at most one letter in six

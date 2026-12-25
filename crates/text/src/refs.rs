@@ -45,10 +45,13 @@ pub struct Ref {
     pub up_to: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psalm_guess: Option<bool>,
+    /// «لوقا 2 و10»: chapter and verse with «و» between them (two chapters, perhaps)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anded: Option<bool>,
 }
 impl Ref {
     fn new(book: Option<u8>, chapter: Option<i64>, verse: Option<i64>, verse_end: Option<i64>, start: usize, end: usize, kind: RefKind) -> Ref {
-        Ref { book, chapter, verse, verse_end, start, end, kind, from: None, strict: None, probable: None, named: None, up_to: None, psalm_guess: None }
+        Ref { book, chapter, verse, verse_end, start, end, kind, from: None, strict: None, probable: None, named: None, up_to: None, psalm_guess: None, anded: None }
     }
 }
 
@@ -80,6 +83,18 @@ struct Raw {
     up_to: bool,
     psalm: i64,
     unsure: bool,
+    anded: bool,
+}
+
+/// A book's name with no place in it after it (`find_refs_said`)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BookNamed {
+    pub book: u8,
+    /// where its name begins and ends
+    pub start: usize,
+    pub end: usize,
+    /// a word for a book right before it: «إنجيل يوحنا» (a bare «يعقوب» is often the man)
+    pub cue: bool,
 }
 
 pub fn skip(t: &[String], mut j: usize, set: &[&str], max: usize) -> usize {
@@ -169,7 +184,9 @@ struct FuzzyBook {
 // certain (the third value); with a chapter alone it is a guess like the others.
 // «في فيلبي ٤ عدد ١» has been written «في ليبيا 4 عدد واحد»: with chapter and verse straight after, it is the letter.
 // «فليمون ١: ٥» has been written «في لمون 1:5» (18 Nov 2026): the same way, only with chapter and verse straight after.
-const HEARD_AS: &[(&str, u8, bool)] = &[("مضمون", 19, false), ("جون", 43, true), ("ليبيا", 50, true), ("لمون", 57, true)];
+// «لوقا» has been written «لوكا 2 و10» and «لو جا واحد خمسة وتلاتين» (24 Dec 2026, children saying their verses; the second only makes
+// a card: «لو جا» is "if he came").
+const HEARD_AS: &[(&str, u8, bool)] = &[("مضمون", 19, false), ("جون", 43, true), ("ليبيا", 50, true), ("لمون", 57, true), ("لوكا", 42, true), ("لوجا", 42, false)];
 static FUZZY_BOOKS: LazyLock<Vec<FuzzyBook>> = LazyLock::new(|| {
     let mut v = Vec::new();
     let split = |a: &str| -> Vec<String> { normalize(a).split(' ').filter(|w| !w.is_empty()).map(String::from).collect() };
@@ -492,8 +509,8 @@ fn num_raw(chapter: Option<i64>, n: NumParse, start: usize) -> Raw {
 }
 
 /// chapter/verse after the book name. opts (a misheard name): the chapter word (or a book word before the name,
-/// opts.cued) is required.
-fn parse_after(t: &[String], j0: usize, book: u8, opts: Option<&BookMatch>) -> Option<Raw> {
+/// opts.cued) is required. said: see `find_refs_said`.
+fn parse_after(t: &[String], j0: usize, book: u8, opts: Option<&BookMatch>, said: bool) -> Option<Raw> {
     let single = SINGLE_CHAPTER.contains(&book);
     let mut j = skip(t, j0, FILLER, 2);
     let (mut chap_kw, mut strict, mut guess) = (false, false, false);
@@ -504,15 +521,20 @@ fn parse_after(t: &[String], j0: usize, book: u8, opts: Option<&BookMatch>) -> O
         }
         chap_kw = true;
         j = skip(t, j + 1, FILLER, 1);
+        // («كورنثوس الثاني اصحاح اصحاح 8 عدد 9», 24 Dec 2026: the word said twice)
+        while said && is_chapter_word(at(t, j)) {
+            j = skip(t, j + 1, FILLER, 1);
+        }
     } else if let Some(o) = fz.filter(|o| !o.cued) {
         // no book word before, no chapter word after: chapter and verse must follow at once ("لحبقوك 3 17",
         // "ليبيا 4 عدد واحد"), or, for a psalm, its number ("مزمون 46"). The caller then checks that the verse exists.
         let a = parse_number(t, j)?;
         let kv = skip(t, a.end, FILLER, 2);
-        if !(book == 19 || parse_number(t, a.end).is_some() || (has(V_KW, at(t, kv)) && parse_number(t, skip(t, kv + 1, FILLER, 1)).is_some())) {
+        let and = said && at(t, a.end) == "و" && parse_number(t, a.end + 1).is_some_and(|n| n.value > a.value + 1); // («لوكا 2 و10»)
+        if !(book == 19 || and || parse_number(t, a.end).is_some() || (has(V_KW, at(t, kv)) && parse_number(t, skip(t, kv + 1, FILLER, 1)).is_some())) {
             return None;
         }
-        if o.heard && !o.plain && a.value == 1 {
+        if o.heard && !o.plain && a.value == 1 && book == 19 {
             return None; // «مضمون واحد» is said every day
         }
         strict = true;
@@ -554,6 +576,12 @@ fn parse_after(t: &[String], j0: usize, book: u8, opts: Option<&BookMatch>) -> O
             r.end = n3.end;
             r.from = true;
         }
+    } else if let Some(n2) = (said && !chap_kw && book != 19 && at(t, k) == "و").then(|| parse_number(t, k + 1)).flatten().filter(|n| n.value > n1.value + 1 || n.value < n1.value) {
+        // «لوقا واحد وواحد وتلاتين», «لوقا 2 و10» (24 Dec 2026, the children's verses: a card for the chapter only). Not «متى 5 و6»,
+        // two chapters one after the other, nor the Psalms, whose numbers are all chapters.
+        r.verse = Some(n2.value);
+        r.end = n2.end;
+        r.anded = true;
     } else if is_verse_word_loose(at(t, k2)) {
         // "العدد" misheard ("عدده", "اعدد") — believable only because a number follows straight away
         if let Some(n3) = parse_number(t, k2 + 1) {
@@ -723,7 +751,25 @@ fn parse_context_at(t: &[String], i: usize) -> Option<Raw> {
 
 /// Find references in a token array (sorted by start).
 pub fn find_refs(t: &[String]) -> Vec<Ref> {
+    find(t, false).0
+}
+/// … as people say them (24 Dec 2026, the Christmas Eve service): a word said twice («اصحاح اصحاح 8»), «و» between chapter and
+/// verse, and a book's name, then what it does, then the chapter («ميخا بيتكلم في اصحاح خمسة وعدد اثنين»: Isaiah 5:2 went up, the
+/// book on the screen). And the books named with no place in them.
+pub fn find_refs_said(t: &[String]) -> (Vec<Ref>, Vec<BookNamed>) {
+    find(t, true)
+}
+/// what a book does, between its name and the chapter
+fn says(w: &str) -> bool {
+    const SAYS: &[&str] = &[
+        "بيتكلم", "يتكلم", "اتكلم", "تكلم", "بيقول", "يقول", "قال", "بيقولنا", "كتب", "يكتب", "بيكتب", "بيعلمنا", "يعلمنا", "بيوضح", "بيشرح", "بيكلمنا", "كلمنا", "اتنبا",
+        "بيتنبا", "تنبا", "ذكر", "بيذكر", "اتقال", "عن", "لنا", "لينا", "لكم", "النبي", "الرسول", "البشير", "الانجيلي", "كمان", "برضه", "برده", "كده", "الكلام", "ده", "دي",
+    ];
+    has(SAYS, w) || has(FILLER, w)
+}
+fn find(t: &[String], said: bool) -> (Vec<Ref>, Vec<BookNamed>) {
     let mut refs: Vec<Ref> = Vec::new();
+    let mut names: Vec<BookNamed> = Vec::new();
     let mut consumed = 0usize;
     let mut occupied: Vec<(usize, usize)> = Vec::new();
     let mut named: Vec<BookMatch> = Vec::new(); // books named for reading with no chapter after them (READ_CUES)
@@ -739,7 +785,7 @@ pub fn find_refs(t: &[String]) -> Vec<Ref> {
             // «غلاطية ٥: ١»: the model on an Intel laptop, 1 Dec 2026): read as one word, with the same rule as a misheard
             // name (chapter and verse straight after, and that verse must exist)
             let (a, b) = (at(t, i), at(t, i + 1));
-            if !(jlen(a) >= 3 && all_ar(a)) || !((1..=2).contains(&jlen(b)) && all_ar(b)) {
+            if !(jlen(a) >= 3 && all_ar(a) || said && a == "لو" && b == "جا") || !((1..=2).contains(&jlen(b)) && all_ar(b)) {
                 i += 1;
                 continue;
             }
@@ -748,13 +794,16 @@ pub fn find_refs(t: &[String]) -> Vec<Ref> {
             j.extend_from_slice(&t[i + 2..]);
             let m2 = fuzzy_book_at(&j, i, consumed);
             let r2 = match &m2 {
-                Some(m2) if m2.end == i + 1 && !m2.cued => parse_after(&j, m2.end, m2.book, Some(m2)),
+                Some(m2) if m2.end == i + 1 && !m2.cued => parse_after(&j, m2.end, m2.book, Some(m2), said),
                 _ => None,
             };
             match (m2, r2) {
                 (Some(m2), Some(r2)) if r2.strict && r2.verse.is_some() => {
                     let mut rf = Ref::new(Some(m2.book), r2.chapter, r2.verse, r2.verse_end, i, r2.end + 1, RefKind::Reference);
                     rf.strict = Some(true);
+                    if m2.heard && !m2.plain {
+                        rf.probable = Some(true);
+                    }
                     refs.push(rf);
                     consumed = r2.end + 1;
                     occupied.push((i, r2.end + 1));
@@ -765,7 +814,7 @@ pub fn find_refs(t: &[String]) -> Vec<Ref> {
             continue;
         };
         let en_risky = EN_RISKY.contains(&m.book) && at(t, m.start).starts_with(|c: char| c.is_ascii_lowercase());
-        let mut r = parse_after(t, m.end, m.book, if m.fuzzy { Some(&m) } else { None });
+        let mut r = parse_after(t, m.end, m.book, if m.fuzzy { Some(&m) } else { None }, said);
         if r.as_ref().is_some_and(|r| en_risky && r.verse.is_none()) {
             r = None;
         }
@@ -779,6 +828,9 @@ pub fn find_refs(t: &[String]) -> Vec<Ref> {
             }
             if r.strict {
                 rf.strict = Some(true); // (the verse must exist)
+            }
+            if r.anded {
+                rf.anded = Some(true);
             }
             if m.probable || (m.heard && !(m.plain && r.verse.is_some())) || r.guess || (r.strict && r.verse.is_none()) {
                 rf.probable = Some(true); // (a guess: a card to check)
@@ -802,6 +854,10 @@ pub fn find_refs(t: &[String]) -> Vec<Ref> {
         {
             named.push(m);
         }
+        if !m.fuzzy && !m.probable && !en_risky {
+            let cue = |w: &String| has(BOOK_CUES, w) || w.strip_prefix('و').is_some_and(|w| has(BOOK_CUES, w));
+            names.push(BookNamed { book: m.book, start: m.start, end: m.end, cue: t[m.start.saturating_sub(3)..m.start].iter().any(cue) });
+        }
         i = m.end;
     }
     // context refs in the gaps
@@ -817,10 +873,14 @@ pub fn find_refs(t: &[String]) -> Vec<Ref> {
         let nb = if r.psalm != 0 {
             None
         } else {
-            named.iter().rfind(|m| m.end <= r.start && r.start - m.end <= 4 && !in_occ(&occupied, m.end, r.start))
+            named.iter().rfind(|m| m.end <= r.start && r.start - m.end <= 4 && !in_occ(&occupied, m.end, r.start)).map(|m| m.book).or_else(|| {
+                // (the chapter said too: «ميخا. بيتكلم في اصحاح خمسه وعدد اثنين»)
+                let near = |m: &&BookNamed| said && r.chapter.is_some() && !r.unsure && m.end <= r.start && r.start - m.end <= 6 && t[m.end..r.start].iter().all(|w| says(w));
+                names.iter().rev().find(near).map(|m| m.book)
+            })
         };
         if let Some(nb) = nb {
-            rf.book = Some(nb.book);
+            rf.book = Some(nb);
             rf.kind = RefKind::Reference;
             rf.named = Some(true);
         }
@@ -847,5 +907,5 @@ pub fn find_refs(t: &[String]) -> Vec<Ref> {
         i = r.end;
     }
     refs.sort_by_key(|r| r.start); // (stable, as JS sort)
-    refs
+    (refs, names)
 }

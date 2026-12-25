@@ -65,11 +65,13 @@ where
 {
     fn drop(&mut self) {
         let mut remaining_to_read = self.size;
+        // (a piece at a time: the length is only what the client says it is)
+        let mut buf = vec![0; remaining_to_read.min(64 * 1024)];
 
         while remaining_to_read > 0 {
-            let mut buf = vec![0; remaining_to_read];
+            let most = remaining_to_read.min(buf.len());
 
-            match self.reader.read(&mut buf) {
+            match self.reader.read(&mut buf[..most]) {
                 Err(e) => {
                     self.last_read_signal.send(Err(e)).ok();
                     break;

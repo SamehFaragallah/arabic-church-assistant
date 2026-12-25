@@ -166,6 +166,9 @@ pub struct AutoBrain {
     /// when each of our videos was last mentioned (the Videos tab marks them)
     pub mentioned: HashMap<String, f64>,
     pub(crate) hymn_prev: String,
+    /// the hymn that the words still being said announce, and when hymns were spoken of last
+    pub(crate) hymn_live: Option<hymns::HymnLive>,
+    pub(crate) hymn_talk: f64,
 
     // ---- Detected, as far as these rules know it (the console does not say when a card is closed)
     /// the card at the top: "c" a verse card, "v:<id>", "h:<key>", "l:<song id>"
@@ -247,6 +250,8 @@ impl AutoBrain {
             auto_played: HashSet::new(),
             mentioned: HashMap::new(),
             hymn_prev: String::new(),
+            hymn_live: None,
+            hymn_talk: 0.0,
             top: None,
             video_notes: HashMap::new(),
             hymns: Vec::new(),
@@ -525,7 +530,7 @@ impl AutoBrain {
         self.set_now(now);
         let n0 = self.timers.len();
         let mut out = Vec::new();
-        let (found, named) = self.handle_videos(text, &mut out);
+        let (found, named) = self.handle_videos(text, None, &mut out);
         for (_, t) in &self.timers[n0..] {
             if let Timer::HymnYoutube(k) = t {
                 out.push(Act::Post("timer".into(), Value::String(format!("h:{k}"))));
@@ -691,7 +696,7 @@ impl Brain for AutoBrain {
         }
         // (hymns first: a hymn named in the sentence makes its verse-like words its name, not a verse quoted)
         let mut hymn = Vec::new();
-        let (videos, named) = self.handle_videos(text, &mut hymn);
+        let (videos, named) = self.handle_videos(text, seg, &mut hymn);
         let top = self.top.clone();
         // (and the song these words are a line of, before the verse rules look at them: a verse that is being sung stays a card)
         let line = if late || self.ly_on.is_some() { None } else { self.lines.as_mut().and_then(|l| l.heard(text, now, false)) };
@@ -748,6 +753,7 @@ impl Brain for AutoBrain {
         self.effects(&mut out);
         self.card_seg = None;
         self.song_words(text, &mut out);
+        self.hymn_early(text, seg, &mut out);
         self.song_card_early(text, seg, &mut out);
         self.sing_heard(text, seg, false, &mut out);
         self.flush(out)

@@ -7,6 +7,7 @@ description = "The operator's main window of Arabic Church Assistant, native (a 
 
 [dependencies]
 aca-ui = { path = "../ui" }
+aca-picture = { path = "../picture" }
 aca-client = { path = "../client" }
 aca-text = { path = "../text" }
 aca-quotes = { path = "../quotes" }

@@ -74,7 +74,7 @@ fn list(l: &[String]) -> Value {
 }
 
 /// the parts of a line kept for the server only
-const OWN: [&str; 4] = ["trs", "trErr", "ask", "prev"];
+const OWN: [&str; 6] = ["trs", "trErr", "ask", "prev", "name", "turn"];
 
 /// a line for a phone, with its translation in the phone's language (as tr and trError, the names before 7 Dec 2026)
 pub(crate) fn live_for_phone(l: &Map<String, Value>, lang: &str) -> Value {
@@ -152,6 +152,21 @@ impl Server {
             st.live.lines.remove(0);
         }
         id
+    }
+    /// a picture put on the screen is a line of the Live view too (24 Dec 2026, the user: "Live tab should also show the
+    /// image"). still: it was up already, and may have been turned
+    pub(crate) fn live_picture(st: &mut State, still: bool) {
+        let Some(i) = st.screen.get("image").and_then(Value::as_object).filter(|_| st.screen.get("type").and_then(Value::as_str) == Some("image")) else { return };
+        let (k, name, turn, now) = (text_of(i, "k").to_string(), text_of(i, "name").to_string(), i.get("turn").cloned().unwrap_or(json!(0)), disk::now_ms());
+        let last = st.live.lines.iter_mut().rev().find(|l| kind(l) == "image" && text_of(l, "name") == name);
+        if let Some(l) = last.filter(|l| still || now.saturating_sub(l.get("t").and_then(Value::as_u64).unwrap_or(0)) < 60_000) {
+            if text_of(l, "k") != k {
+                st.live.seq += 1;
+                l.extend(plan::obj(json!({ "seq": st.live.seq, "k": k, "turn": turn })));
+            }
+            return;
+        }
+        Self::live_push(st, "image", json!({ "t": now, "kind": "image", "k": k, "name": name, "turn": turn, "text": "", "lang": "" }));
     }
     /// a line taken back: the pages that have it are told (`gone`)
     fn live_back(st: &mut State, id: &str) {
@@ -439,7 +454,7 @@ impl Server {
             let todo: Vec<&Map<String, Value>> = (0..lines.len()).filter(|&j| {
                 let l = &lines[j];
                 let verse = kind(l) == "verse";
-                !has(l, "trs", lang) && !has(l, "trErr", lang) && (lang != "en" || text_of(l, "text").chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)))
+                kind(l) != "image" && !has(l, "trs", lang) && !has(l, "trErr", lang) && (lang != "en" || text_of(l, "text").chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)))
                     && (asks(l, lang) || (wants && j >= newest && (!verse || lang != "en" || now < st.tr.ro_until) && (kind(l) != "song" || Some(j) == sung)))
             }).map(|j| &lines[j]).collect();
             let id = |l: &Map<String, Value>| text_of(l, "id").to_string();

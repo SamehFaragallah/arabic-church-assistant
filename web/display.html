@@ -115,9 +115,9 @@
 <div class="link" id="link" hidden><div class="lk-card">
   <div class="lk-qr" id="linkQr"></div>
   <div class="lk-text">
-    <div class="lk-ar">امسح الرمز بكاميرا موبايلك وتابع معنا</div>
-    <div class="lk-en">Scan with your phone’s camera to follow along</div>
-    <div class="lk-sub">In English and 20 other languages</div>
+    <div class="lk-ar" id="linkAr"></div>
+    <div class="lk-en" id="linkEn"></div>
+    <div class="lk-sub" id="linkSub"></div>
     <div class="lk-url" id="linkUrl"></div>
   </div>
 </div></div>
@@ -490,6 +490,7 @@
     if (playerId === v.id) return;
     stopVideo();
     playerId = v.id;
+    wanted = !paused;
     ytSays = null; failed = null;
     const mySeq = ++showSeq;
     videoBox.hidden = false;
@@ -514,7 +515,7 @@
         onReady: e => {
           noCaptions(e.target);
           if (mirrorOn) { try { e.target.mute(); } catch { /* not ready */ } } else applyAudio(e.target, v.volume, v.muted);
-          if (!paused) e.target.playVideo();
+          if (wanted) e.target.playVideo(); else e.target.pauseVideo();
         },
         onStateChange: e => {
           if (e.data === YTref.PlayerState.ENDED) { report('ended'); }
@@ -554,7 +555,9 @@
         // (its words came without its number, as on a Mac: 24 Dec 2026)
         failed = { id: v.id, n: 150, told: '' };
         sayWhy();
-      } else if (!failed && Date.now() - startedAt > 6000 && st !== YTref.PlayerState.ENDED && st !== YTref.PlayerState.BUFFERING) {
+      } else if (!failed && wanted && Date.now() - startedAt > 2500 && Date.now() - startedAt <= 9000 && st !== YTref.PlayerState.ENDED && st !== YTref.PlayerState.BUFFERING) {
+        player.playVideo();             // (asked again, before a person is)
+      } else if (!failed && wanted && Date.now() - startedAt > 9000 && st !== YTref.PlayerState.ENDED && st !== YTref.PlayerState.BUFFERING) {
         report('blocked', { message: 'The display did not start the video by itself — click once on the display window, then press Play again.' });
         startedAt = Date.now() + 60000;
       }
@@ -594,8 +597,13 @@
     }, 50);
   }
   const volumeNow = () => (under < 1 && ownVolume !== null ? ownVolume : player.getVolume ? player.getVolume() : undefined);
+  // Whether the video is meant to play. Paused before YouTube had begun (24 Dec 2026 at church, twice: held until the leader had
+  // finished speaking), it stays so, and nobody is told that it «did not start by itself».
+  let wanted = true;
   function videoControl(d) {
     if (d.action === 'under') return underSound(d.to >= 0 ? Math.min(1, d.to) : 1);
+    if (d.action === 'pause') wanted = false;
+    else if (d.action === 'resume' || d.action === 'restart') { wanted = true; startedAt = Date.now(); }
     if (!player || !player.playVideo) return;
     const action = d.action;
     if (action === 'pause') player.pauseVideo();
@@ -619,22 +627,26 @@
 
   // ------------------------------------------------------------------ a picture, whole or zoomed in on a part of it
   // zoom 1: the whole picture, as large as the screen holds; more: that much larger, with the point x, y of the picture
-  // (0 to 1 across and down) in the middle of the screen, as far as the picture reaches.
+  // (0 to 1 across and down) in the middle of the screen, as far as the picture reaches. turn: quarter turns clockwise.
   const picBox = document.getElementById('picture'), picImg = document.getElementById('pictureImg');
   let pic = null;
   function placePicture() {
     if (!pic || !picImg.naturalWidth) return;
-    const W = window.innerWidth, H = window.innerHeight, iw = picImg.naturalWidth, ih = picImg.naturalHeight;
+    const turn = pic.turn || 0, side = turn % 2 === 1, W = window.innerWidth, H = window.innerHeight;
+    const iw = side ? picImg.naturalHeight : picImg.naturalWidth, ih = side ? picImg.naturalWidth : picImg.naturalHeight;
     const s = Math.min(W / iw, H / ih) * (pic.zoom || 1), w = iw * s, h = ih * s;
     const at = (size, view, c) => (size <= view ? (view - size) / 2 : Math.min(0, Math.max(view - size, view / 2 - c * size)));
-    picImg.style.transform = `translate(${at(w, W, pic.x == null ? 0.5 : pic.x)}px, ${at(h, H, pic.y == null ? 0.5 : pic.y)}px) scale(${s})`;
+    // (turned about its corner: moved back to where it stood by its width, its height or both)
+    const back = [[0, 0], [w, 0], [w, h], [0, h]][turn];
+    picImg.style.transform = `translate(${at(w, W, pic.x == null ? 0.5 : pic.x) + back[0]}px, ${at(h, H, pic.y == null ? 0.5 : pic.y) + back[1]}px) rotate(${turn * 90}deg) scale(${s})`;
   }
   function showPicture(p) {
     slide.classList.remove('on');
     if (effective().layout === 'lower' && !inFrame) { hidePicture(); return; }      // (overlays stay empty, as for videos)
-    const same = pic && pic.name === p.name;
+    const same = pic && pic.name === p.name, turned = same && (pic.turn || 0) !== (p.turn || 0);
     pic = p;
     picBox.hidden = false;
+    if (turned) { picImg.style.transition = 'none'; placePicture(); void picImg.offsetWidth; picImg.style.transition = ''; return; }
     if (same) return placePicture();
     picImg.style.transition = 'none';
     picImg.onload = () => { placePicture(); void picImg.offsetWidth; picImg.style.transition = ''; };
@@ -643,9 +655,16 @@
   function hidePicture() { pic = null; picBox.hidden = true; picImg.removeAttribute('src'); }
   // a display link: its QR code (made here, from the address) and the address for anyone who types it
   const linkBox = document.getElementById('link');
+  // (the same words as the program's own display: crates/display, view.rs)
+  const LINK = {
+    viewer: ['امسح الرمز بكاميرا موبايلك وتابع معنا', 'Scan with your phone’s camera to follow along', 'In English and 20 other languages'],
+    pictures: ['امسح الرمز بكاميرا موبايلك وشاركنا صورك', 'Scan with your phone’s camera to add photos', 'Choose them from your photo library'],
+    'pictures-seen': ['امسح الرمز بكاميرا موبايلك وشاركنا صورك', 'Scan with your phone’s camera to add photos', 'And see and download everyone’s'],
+  };
   function showLink(l) {
     slide.classList.remove('on');
     linkBox.hidden = false;
+    (LINK[l.kind + (l.see ? '-seen' : '')] || LINK.viewer).forEach((t, i) => { document.getElementById(['linkAr', 'linkEn', 'linkSub'][i]).textContent = t; });
     if (linkBox.dataset.url === l.url) return;
     linkBox.dataset.url = l.url;
     document.getElementById('linkQr').innerHTML = window.QR ? QR.svg(l.url, { border: 2 }) : '';

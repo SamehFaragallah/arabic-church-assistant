@@ -834,3 +834,88 @@ fn on_a_mac() {
     let _ = a.update(Msg::Cmd(Cmd::QuitAnswer(true)));
     assert!(a.quit.quitting);
 }
+
+/// A picture moved in the console: the display shows it so at once, and what the server says of it, a step behind, does not
+/// put it back (24 Dec 2026, the user: "I want the main screen to also show as I move it live").
+#[test]
+fn the_display_follows_a_picture_as_it_is_moved() {
+    use aca_console::Framing;
+    use aca_display::Screen as Up;
+    let mut a = app(Arc::new(Fake::with(vec![laptop(), projector()])), scratch("framing"));
+    let up = |a: &App| match &a.display.st.screen {
+        Some(Up::Image { name, zoom, x, y, turn, .. }) => (name.clone(), *zoom, *x, *y, *turn, a.display.st.still),
+        s => panic!("not a picture: {s:?}"),
+    };
+    let said = |name: &str, x: f64| json!({ "type": "image", "image": { "name": name, "zoom": 2, "x": x, "y": 0.5 } });
+    let f = |x: f64, held: bool| Framing { name: "a.png".into(), turn: 1, zoom: 2.0, x, y: 0.5, held };
+    // (one that reads no pictures: its state is looked at, and what is read is shared with the other tests)
+    a.display = Default::default();
+    ev(&mut a, "screen", said("a.png", 0.5));
+    assert_eq!(up(&a), ("a.png".into(), 2.0, 0.5, 0.5, 0, false));
+    let t = Instant::now();
+    a.display.framing(&f(0.7, true), t);
+    assert_eq!(up(&a), ("a.png".into(), 2.0, 0.7, 0.5, 1, true));
+    // the server, a step behind
+    a.display.screen(&said("a.png", 0.6), t + Duration::from_millis(100));
+    assert_eq!(up(&a), ("a.png".into(), 2.0, 0.7, 0.5, 1, true));
+    // let go: it is where it is; a second later whoever moves it is followed again (the phone, another window)
+    a.display.framing(&f(0.7, false), t + Duration::from_millis(200));
+    assert!(!up(&a).5);
+    a.display.screen(&said("a.png", 0.2), t + Duration::from_millis(1200));
+    assert_eq!(up(&a), ("a.png".into(), 2.0, 0.2, 0.5, 0, false));
+    // another picture is up: this one's framing is not its
+    a.display.framing(&f(0.9, true), t + Duration::from_millis(1300));
+    a.display.screen(&said("b.png", 0.4), t + Duration::from_millis(1350));
+    assert_eq!(up(&a), ("b.png".into(), 2.0, 0.4, 0.5, 0, false));
+    a.display.framing(&f(0.9, true), t + Duration::from_millis(1400));
+    assert_eq!(up(&a).2, 0.4);
+}
+
+/// A picture goes up once it is read, aside: what was on the screen stays until then, nothing stands still (24 Dec 2026: a
+/// phone's photograph takes a tenth of a second and more to read).
+#[test]
+fn a_picture_goes_up_once_it_is_read() {
+    use aca_display::Screen as Up;
+    let data = scratch("aside");
+    std::fs::create_dir_all(data.join("images")).unwrap();
+    for (n, c) in [("one.png", [200, 0, 0]), ("two.png", [0, 200, 0])] {
+        image::RgbImage::from_pixel(2400, 1200, image::Rgb(c)).save(data.join("images").join(n)).unwrap();
+    }
+    std::fs::write(data.join("images").join("broken.jpg"), b"no picture at all").unwrap();
+    let mut a = app(Arc::new(Fake::with(vec![laptop(), projector()])), data);
+    let picture = |n: &str| json!({ "type": "image", "image": { "name": n, "zoom": 1, "x": 0.5, "y": 0.5 } });
+    let up = |a: &App| match &a.display.st.screen {
+        Some(Up::Image { name, zoom, .. }) => format!("{name} {zoom}"),
+        Some(Up::Show { label_en, .. }) => label_en.clone(),
+        s => format!("{s:?}"),
+    };
+    // (its reader tells the program, whose messages no window takes here: told by the test)
+    let wait = |a: &mut App, want: &str| {
+        let t = Instant::now();
+        while up(a) != want && t.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(5));
+            let _ = a.update(Msg::Cmd(Cmd::PreviewPicture));
+        }
+        assert_eq!(up(a), want);
+    };
+    ev(&mut a, "screen", json!({ "type": "show", "labelEn": "John 3:16", "verses": [{ "n": 16, "text": "كلمة" }] }));
+    let t = Instant::now();
+    ev(&mut a, "screen", picture("one.png"));
+    let took = t.elapsed();
+    assert!(took < Duration::from_millis(30), "it stood still for {took:?}");
+    assert_eq!(up(&a), "John 3:16");
+    // (framed in the console meanwhile)
+    a.display.framing(&aca_console::Framing { name: "one.png".into(), turn: 0, zoom: 2.0, x: 0.5, y: 0.5, held: false }, Instant::now());
+    wait(&mut a, "one.png 2");
+    // two pressed quickly: the last one; and a verse in between is not covered by a picture that was still on its way
+    ev(&mut a, "screen", picture("two.png"));
+    ev(&mut a, "screen", json!({ "type": "show", "labelEn": "John 3:17", "verses": [] }));
+    std::thread::sleep(Duration::from_millis(400));
+    let _ = a.update(Msg::Cmd(Cmd::PreviewPicture));
+    assert_eq!(up(&a), "John 3:17");
+    ev(&mut a, "screen", picture("two.png"));
+    wait(&mut a, "two.png 1");
+    // one that cannot be read does not keep the old one up for ever
+    ev(&mut a, "screen", picture("broken.jpg"));
+    wait(&mut a, "broken.jpg 1");
+}

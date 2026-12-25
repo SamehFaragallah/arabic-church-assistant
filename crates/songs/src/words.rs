@@ -451,3 +451,55 @@ pub fn herald_after<S: AsRef<str>>(words: &[S], e: usize) -> Option<&'static str
 pub fn words_of_text(text: &str) -> Vec<String> {
     words_of(text)
 }
+
+// ---- names with less to announce them, or none (24 Dec 2026 at church, the user: "there were a few times we tried getting
+// a song and it did not understand it")
+
+/// «نقول», «ونقول», «هنقول»: what follows may be a hymn's name («تعالوا نقول نعيد لك نحتفل بك»)
+fn is_we_say(w: &str) -> bool {
+    matches!(bare(w), "نقول" | "بنقول" | "هنقول" | "حنقول" | "نقولوا")
+}
+/// Are these words of a title enough to know it by, with no word for a hymn before them? Three or more, or the two that are
+/// all of it and all that was said (`whole`), and two that are the song's own.
+pub(crate) fn plain_name(said: &[String], whole: bool) -> bool {
+    let own = said.iter().filter(|w| jlen(w) >= 3 && !TITLE_COMMON.contains(w.as_str()) && !TITLE_COMMON.contains(strip_al(w))).count();
+    (said.len() >= 3 || (whole && said.len() == 2)) && own >= 2 && said.iter().map(|w| jlen(w)).sum::<usize>() >= 8
+}
+/// The words that may be a hymn's name although no word for a hymn is there: those after «نقول …» (true), and a short
+/// sentence of its own (false: «في الليل الساكت والضلمة»)
+pub fn names_in(text: &str) -> Vec<(bool, Vec<String>)> {
+    let words = split_ya(&words_of(text));
+    let greeting = |q: &[String]| at(q, 0) == "كل" && at(q, 1) == "سنه"; // («كل سنة وأنت طيب», the name of songs as well)
+    let mut out = Vec::new();
+    for i in 0..words.len() {
+        if is_we_say(&words[i]) {
+            let q: Vec<String> = words[i + 1..].iter().skip_while(|w| is_said_to(w) || is_hmm(w) || is_after_cue(w)).take(10).cloned().collect();
+            if q.len() >= 2 && !greeting(&q) {
+                out.push((true, q));
+            }
+        }
+    }
+    let own: Vec<String> = words.iter().skip_while(|w| is_hmm(w) || matches!(w.as_str(), "يعني" | "طب" | "طيب" | "اه")).cloned().collect();
+    if (3..=8).contains(&own.len()) && !greeting(&own) {
+        out.push((false, own));
+    }
+    out
+}
+/// Do the words from q0 on look like a name said after the word for a hymn at `cu`? Asked when no song has them: a real
+/// announcement of a song that is not here keeps its card (YouTube is asked); talk has none. («من خلال الترنيمة لكن خلي الرب
+/// …», «نعلي أصواتنا بالترنيم يعني مش مش المرنم بس», «تسبيحنا بنرفع ذبيحة للرب», «هنرنم ترنيمة ختامية ولا؟», all 24 Dec 2026.)
+pub(crate) fn is_name_like(words: &[String], from: usize, cu: usize, q0: usize) -> bool {
+    let k = un_bfl(strip_al(&words[cu]));
+    // («تسبيح», «الترنيم», «فيديو»: praise, singing, a video, of no song in particular)
+    let one = matches!(k, "ترنيمه" | "ترنيمتنا" | "ترنيمتي" | "ترنيمت" | "اغنيه" | "song" | "hymn") || is_we_sing(&words[cu]) || is_misheard_hymn(&words[cu]);
+    // announced; or named with no more said than its name: «ترنيمة على حس حبك الأبدي.»
+    one && !is_talk(&words[q0]) && (herald(words, q0) == Some("invite") || (cu < from + 3 && words.len() - q0 <= 7))
+}
+/// a word that goes on with the talk, after a word for a hymn, more likely than it begins a hymn's name
+pub fn is_talk(w: &str) -> bool {
+    const TALK: &[&str] = &[
+        "لكن", "بس", "يعني", "ولا", "او", "ام", "عشان", "علشان", "لان", "لانه", "لانك", "لاننا", "اللي", "وقت", "رغم", "بعد", "قبل", "كل", "ختاميه", "ختامي", "جديده",
+        "حلوه", "جميله", "رايعه", "الرايع", "الرايعه", "تانيه", "ثانيه", "اخيره", "الاخيره", "واحده", "سريع", "سريعه", "خلاص", "طبعا", "ايه", "فين", "مين",
+    ];
+    TALK.contains(&w) || (w.starts_with('و') && jlen(w) > 4)
+}

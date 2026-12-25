@@ -57,6 +57,7 @@ impl AutoBrain {
         if let Some(w) = was {
             if Some(&w) != self.playing.as_ref() {
                 self.last_played.insert(w, now);
+                self.hymn_talk = now; // (after one hymn the next is often only named)
             }
         }
     }

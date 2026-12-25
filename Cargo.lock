@@ -20,7 +20,7 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
 name = "aca-app"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-brain",
  "aca-client",
@@ -80,6 +80,7 @@ dependencies = [
  "aca-brain",
  "aca-client",
  "aca-display",
+ "aca-picture",
  "aca-quotes",
  "aca-songs",
  "aca-text",
@@ -101,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "aca-detect"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-speech",
  "serde_json",
@@ -110,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "aca-director"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-quotes",
  "aca-songs",
@@ -124,6 +125,7 @@ dependencies = [
 name = "aca-display"
 version = "0.1.0"
 dependencies = [
+ "aca-picture",
  "aca-ui",
  "iced",
  "iced_graphics",
@@ -138,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "aca-host"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-speech-api",
  "serde_json",
@@ -146,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "aca-media"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-host",
  "aca-speech-api",
@@ -164,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "aca-net"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-host",
  "aca-speech-api",
@@ -179,6 +181,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "aca-picture"
+version = "0.1.0"
+dependencies = [
+ "image",
+]
+
+[[package]]
 name = "aca-qa"
 version = "0.1.0"
 dependencies = [
@@ -189,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "aca-quotes"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-text",
  "indexmap",
@@ -200,9 +209,10 @@ dependencies = [
 
 [[package]]
 name = "aca-server"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-host",
+ "aca-picture",
  "aca-quotes",
  "aca-speech-api",
  "aca-text",
@@ -273,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "aca-songs"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-text",
  "indexmap",
@@ -297,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "aca-speech"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "aca-detect",
  "aca-speech-api",
@@ -324,14 +334,14 @@ dependencies = [
 
 [[package]]
 name = "aca-speech-api"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "aca-text"
-version = "4.0.3"
+version = "4.0.4"
 dependencies = [
  "regex",
  "serde",

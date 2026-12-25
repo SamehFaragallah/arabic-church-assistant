@@ -12,6 +12,7 @@ use aca_text::util::jlen;
 use aca_text::{Bible, lev_max, parse_number};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -46,6 +47,13 @@ pub struct SearchHit {
     pub order: f64,
 }
 
+/// A word without the particle joined to it in front, «و» or «ف», and an «ل» or «ب» after that: «فليس» is «ليس», «ولطيور» is
+/// «طيور». None: it has none, or hardly a word is left.
+fn without_particle(w: &str) -> Option<&str> {
+    let r = w.strip_prefix(['و', 'ف']).filter(|r| jlen(r) >= 3)?;
+    Some(r.strip_prefix(['ل', 'ب']).filter(|x| jlen(x) >= 4).unwrap_or(r))
+}
+
 /// The words said, as the index asks with them (`FuzzyQuoteIndex::hear`)
 #[derive(Debug, Clone)]
 pub struct Heard {
@@ -58,8 +66,13 @@ pub struct Heard {
     joined: Vec<[String; 2]>,
     /// each without its «و» or «ف» in front, "" when it has none (AlignOpts.bare)
     bare: Vec<String>,
+    /// a particle more or less makes no other word (`FuzzyQuoteIndex::suited`)
+    loose: bool,
 }
 impl Heard {
+    pub fn loosely(self) -> Heard {
+        Heard { loose: true, ..self }
+    }
     /// where word i was said again last (itself: it was not)
     fn again(&self, i: usize) -> usize {
         self.idle.as_ref().map_or(i, |x| x.again[i])
@@ -124,6 +137,8 @@ pub struct FuzzyQuoteIndex {
     words: Vec<String>,
     /// (each word) a number, «خمسة», «وعشرين», «مئة»: many verses are lists of them, and talk is full of them
     number: Vec<bool>,
+    /// (the Arabic Bible's) the words with a particle joined to them, without it, as they are written (`suited`)
+    plain: HashMap<u32, Vec<String>>,
     /// postings: number -> the items that have the word (each once)
     post: Vec<Vec<u32>>,
     ready: bool,
@@ -158,6 +173,7 @@ impl FuzzyQuoteIndex {
             word_id: HashMap::new(),
             words: Vec::new(),
             number: Vec::new(),
+            plain: HashMap::new(),
             post: Vec::new(),
             ready: false,
             n: 0,
@@ -244,6 +260,12 @@ impl FuzzyQuoteIndex {
                         k
                     }
                 };
+                if let Some(p) = without_particle(&raw).filter(|_| self.min_block_w > 0.0) {
+                    let list = self.plain.entry(k).or_default();
+                    if !list.iter().any(|x| x == p) {
+                        list.push(p.to_string());
+                    }
+                }
                 self.toks.push(k);
                 if !have.contains(&k) {
                     have.push(k);
@@ -446,6 +468,7 @@ impl FuzzyQuoteIndex {
             bare: words.iter().map(|x| if idle.is_some() && self.tokenize == Tokenizer::Arabic { bare(x) } else { String::new() }).collect(),
             words,
             idle,
+            loose: false,
         }
     }
     /// `query` for words heard (`hear`)
@@ -468,6 +491,28 @@ impl FuzzyQuoteIndex {
     /// what a soft word weighs in a quote, as verses are said (0: no verse has it)
     pub fn weight(&self, t: &str) -> f64 {
         self.word_id.get(t).map_or(0.0, |&k| self.weigh(k, true))
+    }
+    /// The words said, with a word of this verse that was said with another particle as the verse has it: «ليس له أين يسند رأسه»
+    /// for «فليس له …», «للثعالب أوجرة وطيور السما» for «ولطيور السماء» (24 Dec 2026 at church: Matthew 8:20 twice, and no card).
+    /// Not a word that is one of the verse's as it is («كان», in a verse with «وكان» too). Asked only when nothing was found
+    /// otherwise, for a card: with it always on, Genesis 16:11 went up again for Matthew 1:21, and 1 Timothy 6:15 kept
+    /// Revelation 19:16 off the screen.
+    fn suited<'a>(&self, h: &'a Heard, id: u32) -> Cow<'a, Heard> {
+        let mut out = Cow::Borrowed(h);
+        if !h.loose {
+            return out;
+        }
+        let toks = &self.toks[self.tok_at[id as usize] as usize..self.tok_at[id as usize + 1] as usize];
+        for &k in toks {
+            let Some(plain) = self.plain.get(&k) else { continue };
+            for i in 0..h.words.len() {
+                let (w, bare) = (h.words[i].as_str(), without_particle(&h.words[i]));
+                if plain.iter().any(|p| w == p || bare == Some(p.as_str())) && !toks.iter().any(|&t| quote_eq(&h.soft[i], &self.words[t as usize])) {
+                    out.to_mut().soft[i].clone_from(&self.words[k as usize]);
+                }
+            }
+        }
+        out
     }
     fn look(&self, h: &Heard, new_from: usize, prefer: Option<(i64, i64)>, o: Option<&QueryOpts>) -> Option<QuoteMatch> {
         let min_words = o.and_then(|o| o.min_words).filter(|&x| x != 0).unwrap_or(self.min_words);
@@ -548,6 +593,8 @@ impl FuzzyQuoteIndex {
         while k < cands.len() {
             let id = cands[k].0;
             k += 1;
+            let suited = self.suited(h, id);
+            let (h, w) = (&*suited, &suited.soft);
             let (v, wv) = self.item(id, idle.is_some());
             let opts = h.opts(self.little);
             let (mut a, mut steps) = self.line_up(h, &v, &wv, new_from, &opts);

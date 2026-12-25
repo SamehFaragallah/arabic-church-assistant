@@ -1,10 +1,11 @@
 [package]
 name = "aca-server"
-version = "4.0.3"
+version = "4.0.4"
 edition = "2024"
 
 [dependencies]
 aca-host = { path = "../host" }
+aca-picture = { path = "../picture" }
 aca-speech-api = { path = "../speech-api" }
 aca-text = { path = "../text" }
 # the set prayers built in (DEFAULT_PHRASES)

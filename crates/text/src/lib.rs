@@ -18,6 +18,6 @@ pub use lang::{en_common, lang_runs};
 pub use nav::{NavDetail, NavDir, detect_bare_nav, detect_nav, detect_nav_detail};
 pub use normalize::{VERSE_PATCHES, clean_verse, normalize, strip_tashkeel, to_arabic_digits};
 pub use numbers::{NumParse, parse_number};
-pub use refs::{Ref, RefKind, find_refs};
+pub use refs::{BookNamed, Ref, RefKind, find_refs, find_refs_said};
 pub use tokenize::tokenize;
 pub use util::{edit_dist, en_stem, lev_max, lev1, qtokens, skel};

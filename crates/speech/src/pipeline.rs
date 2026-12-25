@@ -866,7 +866,7 @@ fn work(sh: &Arc<Shared>) {
                     }
                 }
                 if !h.text.is_empty() {
-                    note_language(sh, &h.text);
+                    note_language(sh, &h.text, h.score);
                     let mut ev = json!({"text": h.text, "final": true, "lang": h.lang, "seg": job.sid, "start": py_round(job.started, 2),
                                         "dur": py_round(dur, 2), "ms": (h.took * 1000.0) as i64, "score": py_round(h.score, 3), "billed": 0,
                                         "provider": "local"});
@@ -891,9 +891,11 @@ fn work(sh: &Arc<Shared>) {
 }
 
 /// Notices an interpreter: of the last ten sentences, the language changed three times or more (a sentence holding both
-/// counts double). It is over when ten sentences in a row were in one language.
-fn note_language(sh: &Shared, text: &str) {
-    if text.chars().count() < 8 {
+/// counts double). It is over when ten sentences in a row were in one language. (Not a sentence the model is unsure of: over
+/// music and noise it writes bits of English, and four times on 24 Dec 2026 that was taken for an interpreter, each sentence
+/// then taking four times as long.)
+fn note_language(sh: &Shared, text: &str, sure: f64) {
+    if text.chars().count() < 8 || sure < -0.5 {
         return;
     }
     let mut st = lock(&sh.st);

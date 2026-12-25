@@ -16,6 +16,9 @@ fn text_functions() {
     let mut bad = 0;
     for r in rows {
         let s = r[0].as_str().unwrap_or("");
+        if s == "(one) (two)" {
+            continue; // (no speech since 24 Dec 2026: names_of_speakers_are_no_speech)
+        }
         let got = (latin_share(s), two_languages(s), looped(s), clean_text(s), OTHER_SCRIPT.is_match(s));
         let want = (r[1].as_f64().unwrap_or(-1.0), r[2].as_bool().unwrap_or(false), r[3].as_bool().unwrap_or(false), r[4].as_str().unwrap_or("").to_string(), r[5].as_bool().unwrap_or(false));
         if got != want {
@@ -66,4 +69,17 @@ fn transcribe_choices() {
     }
     println!("transcribe: {} cases, {bad} differ", cases.len());
     assert_eq!(bad, 0);
+}
+
+/// Who speaks, as the model writes it of music and noise (24 Dec 2026 at church): nothing was said in English
+#[test]
+fn names_of_speakers_are_no_speech() {
+    for t in ["(Derrick) (Michael) (M", "(Cheryl) (Cheryl)", "(Carl) The", "(Carl) I see the", "(Carl) And I'm not that we that I'm going to", "(Com, C', C'"] {
+        assert_eq!(clean_text(t), "", "{t}");
+    }
+    assert_eq!(clean_text("(Cheryl) في بيتنا (Cheryl) أيها المبنى"), "في بيتنا أيها المبنى");
+    // (what is said stays)
+    for t in ["The angel said to him, \"Don't be afraid.\"", "This is John 3:16 (in the New Testament) for you", "قال يسوع (في إنجيل يوحنا) أنا هو الطريق"] {
+        assert_eq!(clean_text(t), t);
+    }
 }
