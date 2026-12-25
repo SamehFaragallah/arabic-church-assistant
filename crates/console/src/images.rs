@@ -774,7 +774,7 @@ impl Console {
                 // (25 Dec 2026, the user: "the option to see all images and an option to view all images from today or since the QR
                 // code was shown, this way people can see each other's images only")
                 let since = p.shown.map(|ms| chrono::DateTime::from_timestamp_millis(ms as i64).unwrap_or_default().with_timezone(&chrono::Local).format("%-I:%M %p").to_string());
-                let since = since.map_or_else(|| t("People see: photos added since the code was shown"), |at| either(format!("People see: photos added since {at}"), format!("يرى الناس: الصور المضافة منذ {at}")));
+                let since = since.map_or_else(|| t("People see: photos added since the code was shown"), |at| either(format!("People see: photos added since {at}"), format!("يرى الناس: الصور المضافة منذ \u{2066}{at}\u{2069}")));
                 let opts: Vec<PickOpt> = [("since", since), ("today", t("People see: today’s pictures")), ("all", t("People see: all pictures")), ("none", t("People see no pictures: they only add"))]
                     .map(|(v, l)| PickOpt(v.into(), l)).into();
                 let now = opts.iter().find(|o| o.0 == self.ss("picturesSeen")).or(opts.first()).cloned();
