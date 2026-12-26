@@ -1,6 +1,6 @@
 [package]
 name = "aca-net"
-version = "4.0.4"
+version = "4.0.5"
 edition = "2024"
 
 [dependencies]
@@ -13,6 +13,10 @@ ureq = { version = "3", default-features = false, features = ["rustls-no-provide
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "0.10"
 flate2 = "1"
+
+# cloudflared ends with the program, however that ends: a job of Windows' (src/tunnel.rs)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tiny_http = "0.12"

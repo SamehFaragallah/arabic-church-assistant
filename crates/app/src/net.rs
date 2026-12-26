@@ -21,10 +21,14 @@ pub struct NetServices {
     pub releases: String,
     /// where cloudflared is downloaded from (Cloudflare's releases; the file's name is added)
     pub cloudflared_download: String,
-    /// the program run as cloudflared (`None`: data\tools, one installed on this PC, else downloaded); tests: a stand-in
+    /// the program run as cloudflared (`None`: the one that comes with the app, data\tools, one installed on this PC, else
+    /// downloaded); tests: a stand-in
     pub cloudflared: Option<PathBuf>,
     /// a cloudflared installed on this PC may be used (Program Files, the PATH)
     pub cloudflared_installed: bool,
+    /// the tunnel opens by itself after the start and stays open (not in tests; not with `--offline`, nor with
+    /// `--host 127.0.0.1`: main.rs)
+    pub tunnel_at_start: bool,
     /// the program started to send the reports (`None`: this program, with `--send-reports`)
     pub sender: Option<PathBuf>,
     /// `--offline`: nothing is asked of them, no checks by the clock, no sender, no cloudflared
@@ -40,6 +44,7 @@ impl Default for NetServices {
             cloudflared_download: aca_net::tunnel::RELEASES.into(),
             cloudflared: None,
             cloudflared_installed: true,
+            tunnel_at_start: true,
             sender: None,
             offline: false,
         }
@@ -57,6 +62,7 @@ impl NetServices {
             cloudflared_download: format!("{b}/cloudflared/"),
             cloudflared: None,
             cloudflared_installed: false,
+            tunnel_at_start: false,
             sender: None,
             offline: false,
         }
@@ -104,10 +110,13 @@ impl Net {
                 }
             })),
             releases: s.cloudflared_download.clone(),
-            // (a stand-in's address is known to no name server)
+            // (a stand-in's address is known to no name server, and it needs no internet)
             names: TunnelOptions::default().names.filter(|_| s.cloudflared.is_none()),
+            answers: TunnelOptions::default().answers.filter(|_| s.cloudflared.is_none()),
+            reach: s.cloudflared.is_some().then(|| Arc::new(|| true) as aca_net::tunnel::ReachFn),
             system: s.cloudflared_installed,
             program: s.cloudflared.clone(),
+            at_start: s.tunnel_at_start,
             ..Default::default()
         });
         let updater = Updater::new(host, UpdaterOptions {
@@ -156,7 +165,7 @@ impl Module for Net {
         self.updater.handle(req).or_else(|| self.reporter.handle(req)).or_else(|| Module::handle(&self.tunnel, req))
     }
     /// Once listening has begun (as server.js's `start`): what was not sent is looked for half a minute later, GitHub
-    /// asked 8 s later and then every two hours, the tunnel opened 5 s later when it was on.
+    /// asked 8 s later and then every two hours, the tunnel opened 5 s later.
     fn start(&self) {
         if self.offline {
             return;
@@ -234,6 +243,17 @@ impl aca_server::Tunnel for NetTunnel {
     fn is_pictures_code(&self, code: &str) -> bool {
         self.t.is_pictures_code(code)
     }
+    fn mic(&self) -> Value {
+        if self.offline { json!({ "state": "error", "message": NOT_OFFLINE, "url": null }) } else { self.t.mic() }
+    }
+    fn open_mic(&self) {
+        if !self.offline {
+            self.t.open_mic();
+        }
+    }
+    fn is_mic_code(&self, code: &str) -> bool {
+        self.t.is_mic_code(code)
+    }
 }
 
 /// The old reporter's `info()`: what the app knows of its speech and settings, kept with each report (never a key, never
@@ -242,6 +262,8 @@ fn report_info(s: &Server) -> Value {
     let mut settings = s.settings();
     if let Some(o) = settings.as_object_mut() {
         o.remove("remotePin");
+        // (where somebody's recordings are, with the Windows user's name in it)
+        o.remove("testFiles");
     }
     let set = |k: &str| settings.get(k).cloned().unwrap_or(Value::Null);
     let sp = Host::speech(s);

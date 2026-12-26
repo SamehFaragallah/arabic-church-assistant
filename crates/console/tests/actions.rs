@@ -58,7 +58,7 @@ fn top_bar_listen_hold_language_input() {
     act(&mut c, Message::Frame(FrameMsg::MenuToggle(Menu::Input)));
     assert_eq!(st.posts("/api/speech/devices"), vec![json!({})]);
     event(&mut c, "devices", json!({ "mics": [{ "name": "USB Mic", "default": true }], "speakers": [{ "name": "Speakers", "default": true }] }));
-    assert_eq!(p(&c)["inputs"], json!(["mic:", "mic:USB Mic", "-", "loop:", "file"]));
+    assert_eq!(p(&c)["inputs"], json!(["mic:", "mic:USB Mic", "-", "loop:", "phone", "file"]));
     act(&mut c, Message::Frame(FrameMsg::Input("loop:".into())));
     assert_eq!(st.posts("/api/speech/input"), vec![json!({ "kind": "loopback", "name": "" })]);
     assert_eq!(p(&c)["menu"], Value::Null);
@@ -258,6 +258,117 @@ fn server_events_change_the_window() {
     assert!(c.banner_text().unwrap_or_default().starts_with("Lost the connection"));
     event(&mut c, "open", Value::Null);
     assert_eq!(c.banner_text(), None);
+}
+
+/// 26 Dec 2026, the user: "Allow me to select text as it is being written by the AI": the words chosen stay the same words
+/// while the sentence is written on, or a little otherwise, and when it is finished
+#[test]
+fn words_chosen_while_they_are_written() {
+    use aca_ui::Picking;
+    let st = stand(no_extra());
+    let mut c = console(&st);
+    let said = |c: &mut Console, seg: i64, text: &str, last: bool| event(c, "transcript", json!({ "seg": seg, "text": text, "final": last }));
+    let pick = |c: &mut Console, p: Picking| {
+        let id = self::p(c)["writing"].as_u64().unwrap();
+        act(c, Message::Live(LiveMsg::Pick(id, p)))
+    };
+    said(&mut c, 1, "one two three four", false);
+    pick(&mut c, Picking::From { word: 1, words: 4, clicks: 1 });
+    assert_eq!(p(&c)["chosen"], "", "a press alone chooses nothing");
+    pick(&mut c, Picking::To { word: 2 });
+    // it is written on while the button is held, and a word before the chosen ones is heard otherwise
+    said(&mut c, 1, "one two three four five", false);
+    assert_eq!(p(&c)["chosen"], "two three");
+    said(&mut c, 1, "it is two three four five", false);
+    assert_eq!(p(&c)["chosen"], "two three");
+    pick(&mut c, Picking::To { word: 4 });
+    pick(&mut c, Picking::LetGo);
+    assert_eq!(p(&c)["chosen"], "two three four");
+    // finished: the same words of the sentence in the transcript, the next one written under it
+    said(&mut c, 1, "It is two three four, five.", true);
+    assert_eq!((p(&c)["segs"].as_array().unwrap().len(), p(&c)["interim"].clone(), p(&c)["chosen"].clone()), (1, json!(""), json!("two three four,")));
+    said(&mut c, 2, "six seven", false);
+    assert_eq!(p(&c)["chosen"], "two three four,");
+    act(&mut c, Message::Live(LiveMsg::PickFind));
+    assert_eq!((p(&c)["chosen"].clone(), p(&c)["interim"].clone()), (json!(""), json!("six seven")));
+    // from the sentence before into the one being written
+    let first = p(&c)["writing"].as_u64().unwrap();
+    said(&mut c, 2, "six seven eight", true);
+    said(&mut c, 3, "nine ten", false);
+    act(&mut c, Message::Live(LiveMsg::Pick(first, Picking::From { word: 2, words: 3, clicks: 1 })));
+    pick(&mut c, Picking::To { word: 0 });
+    pick(&mut c, Picking::LetGo);
+    assert_eq!(p(&c)["chosen"], "eight nine");
+    // words that come after the next sentence has begun: that one goes on being written
+    act(&mut c, Message::Live(LiveMsg::PickNone));
+    said(&mut c, 4, "eleven", false);
+    said(&mut c, 3, "nine ten!", true);
+    assert_eq!((p(&c)["interim"].clone(), p(&c)["segs"].as_array().unwrap().len()), (json!("eleven"), 3));
+    // one that comes to nothing takes its chosen words with it
+    pick(&mut c, Picking::From { word: 0, words: 1, clicks: 3 });
+    assert_eq!(p(&c)["chosen"], "eleven");
+    said(&mut c, 4, "", false);
+    said(&mut c, 5, "twelve", false);
+    assert_eq!(p(&c)["chosen"], "");
+}
+
+/// 26 Dec 2026, the user: "I want to listen to these recordings live on the program with the ability to skip through and to see
+/// what it would get while it listens to it live": a recording dropped on the window, the last ones in the list, ten seconds
+/// back and thirty on, and a sentence played again from where it was said
+#[test]
+fn a_recording_to_test_with() {
+    let st = stand(no_extra());
+    let mut c = console(&st);
+    act(&mut c, Message::Frame(FrameMsg::View(View::Bible)));
+    let (a, b) = ("C:/x/Sunday service.m4a", "C:/x/livestream.mp4");
+    act(&mut c, Message::Dropped(a.into()));
+    assert_eq!(st.posts("/api/speech/input"), vec![json!({ "kind": "file", "path": a, "t": 0.0 })]);
+    assert_eq!((st.posts("/api/settings").last(), p(&c)["view"].clone()), (Some(&json!({ "testFiles": [a] })), json!("Live")));
+    // the last ones, one press away, the newest first
+    act(&mut c, Message::Dropped(b.into()));
+    assert_eq!(st.posts("/api/settings").last(), Some(&json!({ "testFiles": [b, a] })));
+    act(&mut c, Message::Frame(FrameMsg::MenuToggle(Menu::Input)));
+    event(&mut c, "devices", json!({ "mics": [], "speakers": [] }));
+    let inputs = p(&c)["inputs"].clone();
+    assert!(inputs.as_array().is_some_and(|l| l.ends_with(&[json!("file"), json!(format!("file:{b}")), json!(format!("file:{a}"))])), "{inputs}");
+    act(&mut c, Message::Frame(FrameMsg::Input(format!("file:{a}"))));
+    assert_eq!(st.posts("/api/speech/input").last(), Some(&json!({ "kind": "file", "path": a, "t": 0.0 })));
+    assert_eq!(st.posts("/api/settings").last(), Some(&json!({ "testFiles": [a, b] })));
+    // back and on; pressed again before it is there: on from there; never past either end
+    let at = |c: &mut Console, t: f64, state: &str| event(c, "file", json!({ "state": state, "name": "Sunday service.m4a", "t": t, "dur": 1000 }));
+    let sought = || st.posts("/api/speech/file").iter().filter(|x| x["action"] == "seek").filter_map(|x| x["t"].as_f64()).map(f64::round).collect::<Vec<_>>();
+    at(&mut c, 100.0, "playing");
+    for by in [30.0, 30.0, -10.0] {
+        act(&mut c, Message::Frame(FrameMsg::TestSkip(by)));
+    }
+    assert_eq!(sought(), [130.0, 160.0, 150.0]);
+    timers(&mut c);
+    at(&mut c, 4.0, "playing");
+    act(&mut c, Message::Frame(FrameMsg::TestSkip(-10.0)));
+    timers(&mut c);
+    at(&mut c, 990.0, "playing");
+    act(&mut c, Message::Frame(FrameMsg::TestSkip(30.0)));
+    assert_eq!(sought()[3..], [0.0, 999.0]);
+    // a sentence says where it was; it is played from there, also when the recording is paused, or over
+    event(&mut c, "transcript", json!({ "text": "يقول الكتاب", "final": true, "rec": "Sunday service.m4a", "at": 349.2 }));
+    event(&mut c, "transcript", json!({ "text": "في يوحنا", "final": true, "rec": "2026-12-26 01.10.ogg", "at": 5 }));
+    assert_eq!(p(&c)["places"], json!([349.2, null]), "(the service's own recording is another thing)");
+    timers(&mut c);
+    at(&mut c, 500.0, "paused");
+    act(&mut c, Message::Frame(FrameMsg::TestAt("Sunday service.m4a".into(), 349.2)));
+    let last = st.posts("/api/speech/file");
+    // (either may be there first)
+    assert!([json!({ "action": "seek", "t": 349.2 - 0.3 }), json!({ "action": "resume" })].iter().all(|x| last[last.len() - 2..].contains(x)), "{last:?}");
+    event(&mut c, "file", json!({ "state": "ended" }));
+    act(&mut c, Message::Frame(FrameMsg::TestAt("Sunday service.m4a".into(), 349.2)));
+    assert_eq!(st.posts("/api/speech/input").last(), Some(&json!({ "kind": "file", "path": a, "t": 349.2 - 0.3 })));
+    // on the Sounds tab a sound is added there, and a picture goes where pictures go
+    let n = st.posts("/api/speech/input").len();
+    act(&mut c, Message::Frame(FrameMsg::View(View::Sounds)));
+    act(&mut c, Message::Dropped("C:/x/bell.mp3".into()));
+    act(&mut c, Message::Frame(FrameMsg::View(View::Live)));
+    act(&mut c, Message::Dropped("C:/x/slide.png".into()));
+    assert_eq!(st.posts("/api/speech/input").len(), n);
 }
 
 #[test]

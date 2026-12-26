@@ -153,8 +153,10 @@ impl Server {
         let p = Self::provider(st);
         if PAID.contains(&p) { st.settings.secret(&format!("{p}Key")).to_string() } else { String::new() }
     }
-    fn live_input(st: &State) -> Value {
-        if st.settings.str("inputKind") == "loopback" {
+    pub(crate) fn live_input(st: &State) -> Value {
+        if st.phone_in {
+            json!({ "kind": "phone", "name": "" }) // (mic.rs: for as long as a phone is the microphone)
+        } else if st.settings.str("inputKind") == "loopback" {
             json!({ "kind": "loopback", "name": st.settings.str("speakerName") })
         } else {
             json!({ "kind": "mic", "name": st.settings.str("micName") })
@@ -331,7 +333,8 @@ impl Server {
             if p.is_empty() || !std::path::Path::new(&p).exists() {
                 return Err("That file could not be found.".into());
             }
-            sp.set_input(json!({ "kind": "file", "path": p, "play": b.get("play") != Some(&json!(false)), "realtime": true, "t": 0 }));
+            let t = js::number(b.get("t"));
+            sp.set_input(json!({ "kind": "file", "path": p, "play": b.get("play") != Some(&json!(false)), "realtime": true, "t": if t.is_finite() { js::num(t.max(0.0)) } else { json!(0) } }));
             if !sp.listening() {
                 sp.set_listening(true);
             }
@@ -354,6 +357,7 @@ impl Server {
                 st.settings = st.settings.with(&p);
                 let _ = self.save_settings(st);
                 self.clear_notice_in(st, "inputGone");
+                self.mic_let_go(st);
                 if sp.input().get("kind").and_then(Value::as_str) == Some("file") {
                     sp.file_control("stop", None);
                 }
@@ -646,6 +650,7 @@ impl Server {
             return;
         }
         let fin = js::truthy(t.get("final"));
+        self.mic_heard(&text);
         self.locked(|st, fx| self.live_heard(st, fx, &t, &text, fin));
         let seg = match t.get("seg") {
             None | Some(Value::Null) => "-".to_string(),

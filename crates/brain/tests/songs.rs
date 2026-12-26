@@ -192,8 +192,8 @@ fn a_song_heard_with_no_announcement() {
     sing(&mut k, BLESS, 3, 6, &mut seg);
     c.ok("heard again under another card: back at the top", k.acts[after..].iter().any(|a| matches!(a, aca_console::Act::SongCard(v) if v["key"] == format!("l:{BLESS}") && v["op"] == "again")));
     c.ok("… the log says again", k.posts("/api/card").iter().any(|b| b["again"] == true));
-    // the rule over the whole service: a song's card comes back only from under another card, at most every 30 s, and a
-    // song gets one new card in ten minutes
+    // the rule over the whole service: a song's card comes back only from under another card, at most every 30 s (8 s when it is
+    // another song's card that lies on it, since 26 Dec 2026), and a song gets one new card in ten minutes
     let (mut last_key, mut ok, mut news) = (String::new(), true, std::collections::HashMap::<String, usize>::new());
     let mut again_at = std::collections::HashMap::<String, f64>::new();
     for a in &k.acts {
@@ -205,7 +205,8 @@ fn a_song_heard_with_no_announcement() {
             _ => continue,
         };
         if op == "again" {
-            ok &= last_key != key && again_at.get(&key).is_none_or(|p| t - p >= 30000.0);
+            let least = if last_key.starts_with("l:") || last_key.starts_with("h:") { 8000.0 } else { 30000.0 };
+            ok &= last_key != key && again_at.get(&key).is_none_or(|p| t - p >= least);
             again_at.insert(key.clone(), t);
         }
         if op == "new" {
@@ -215,7 +216,7 @@ fn a_song_heard_with_no_announcement() {
             last_key = key;
         }
     }
-    c.ok("… back at the top only from under another card, at most every 30 s", ok);
+    c.ok("… back at the top only from under another card, at most every 30 s, or 8 s from under another song's", ok);
     c.ok("… one new card a song", news.values().all(|&n| n == 1));
     c.done("a song heard with no announcement");
 }

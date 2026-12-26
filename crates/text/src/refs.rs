@@ -186,7 +186,19 @@ struct FuzzyBook {
 // «فليمون ١: ٥» has been written «في لمون 1:5» (18 Nov 2026): the same way, only with chapter and verse straight after.
 // «لوقا» has been written «لوكا 2 و10» and «لو جا واحد خمسة وتلاتين» (24 Dec 2026, children saying their verses; the second only makes
 // a card: «لو جا» is "if he came").
-const HEARD_AS: &[(&str, u8, bool)] = &[("مضمون", 19, false), ("جون", 43, true), ("ليبيا", 50, true), ("لمون", 57, true), ("لوكا", 42, true), ("لوجا", 42, false)];
+// «مزمور» has been written «مضبوط» and «موضوع» (Dec 2026; the verse went up in the chapter that was open then): two words said every
+// day, so only with the psalm's number and the verse both (`EVERY_DAY`).
+const HEARD_AS: &[(&str, u8, bool)] = &[
+    ("مضمون", 19, false),
+    ("مضبوط", 19, true),
+    ("موضوع", 19, true),
+    ("جون", 43, true),
+    ("ليبيا", 50, true),
+    ("لمون", 57, true),
+    ("لوكا", 42, true),
+    ("لوجا", 42, false),
+];
+const EVERY_DAY: &[&str] = &["مضبوط", "موضوع"];
 static FUZZY_BOOKS: LazyLock<Vec<FuzzyBook>> = LazyLock::new(|| {
     let mut v = Vec::new();
     let split = |a: &str| -> Vec<String> { normalize(a).split(' ').filter(|w| !w.is_empty()).map(String::from).collect() };
@@ -531,7 +543,17 @@ fn parse_after(t: &[String], j0: usize, book: u8, opts: Option<&BookMatch>, said
         let a = parse_number(t, j)?;
         let kv = skip(t, a.end, FILLER, 2);
         let and = said && at(t, a.end) == "و" && parse_number(t, a.end + 1).is_some_and(|n| n.value > a.value + 1); // («لوكا 2 و10»)
-        if !(book == 19 || and || parse_number(t, a.end).is_some() || (has(V_KW, at(t, kv)) && parse_number(t, skip(t, kv + 1, FILLER, 1)).is_some())) {
+        // («عمال 412»: Acts 4:12, its chapter and verse written as one number. 26 Dec 2026)
+        let joined = said && a.value >= 100 && is_digits(at(t, j));
+        // («مضبوط 118 من عدد واحد» is a psalm; «موضوع 40:8» a guess: «موضوع 7 8 دقايق» has two numbers too; «موضوع 3», «مضبوط 100» are neither)
+        let every_day = o.heard && has(EVERY_DAY, bare_name(at(t, o.start)));
+        if every_day {
+            let verse_word = has(V_KW, at(t, kv)) && parse_number(t, skip(t, kv + 1, FILLER, 1)).is_some();
+            if !said || !(verse_word || parse_number(t, a.end).is_some()) {
+                return None;
+            }
+            guess = !verse_word;
+        } else if !(book == 19 || and || joined || parse_number(t, a.end).is_some() || (has(V_KW, at(t, kv)) && parse_number(t, skip(t, kv + 1, FILLER, 1)).is_some())) {
             return None;
         }
         if o.heard && !o.plain && a.value == 1 && book == 19 {
@@ -698,7 +720,7 @@ fn parse_before(t: &[String], book_start: usize, min_idx: usize, book: u8) -> Op
 }
 
 /// Context-only references (no book named): "الاصحاح الخامس عدد ٣", "عدد ٢٨"
-fn parse_context_at(t: &[String], i: usize) -> Option<Raw> {
+fn parse_context_at(t: &[String], i: usize, said: bool) -> Option<Raw> {
     let ti = at(t, i);
     if is_chapter_word(ti) && (has(CH_KW, ti) || is_digits(at(t, i + 1)) || lex(at(t, i + 1)).is_some()) {
         let n = parse_number(t, i + 1)?;
@@ -729,9 +751,14 @@ fn parse_context_at(t: &[String], i: usize) -> Option<Raw> {
         // «103 عدد 3» with no book named: only the Psalms have a chapter 103 (the word «مزمور» was missed)
         let before = if is_num_1_3(prev) { prev.parse::<i64>().unwrap_or(0) } else { 0 };
         let p2 = ati(t, i as isize - 2);
+        // (… «118 من عدد واحد لعدد تسعة»)
+        let from = if said && prev == "من" && is_num_1_3(p2) { p2.parse::<i64>().unwrap_or(0) } else { 0 };
         if before > 66 && before <= 150 {
             r.psalm = before;
             r.start = i - 1;
+        } else if from > 66 && from <= 150 {
+            r.psalm = from;
+            r.start = i - 2;
         }
         // «… 13 عدد 8» after a word that is no book's name (a name misheard): chapter 13 of the book being read, and only a
         // card to check (12 Dec 2026: «برانين 13 عدد 8», Hebrews 13:8, put up verse 8 of the chapter named before, John 7:8).
@@ -818,7 +845,7 @@ fn find(t: &[String], said: bool) -> (Vec<Ref>, Vec<BookNamed>) {
         if r.as_ref().is_some_and(|r| en_risky && r.verse.is_none()) {
             r = None;
         }
-        if r.as_ref().is_some_and(|r| r.strict && r.verse.is_none() && m.book != 19) {
+        if r.as_ref().is_some_and(|r| r.strict && r.verse.is_none() && m.book != 19 && !(said && r.chapter.is_some_and(|c| c >= 100))) {
             r = None;
         }
         if let Some(r) = r {
@@ -864,7 +891,7 @@ fn find(t: &[String], said: bool) -> (Vec<Ref>, Vec<BookNamed>) {
     let in_occ = |occupied: &[(usize, usize)], s: usize, e: usize| occupied.iter().any(|&(a, b)| s < b && e > a);
     let mut i = 0usize;
     while i < t.len() {
-        let Some(r) = parse_context_at(t, i).filter(|r| !in_occ(&occupied, r.start, r.end)) else {
+        let Some(r) = parse_context_at(t, i, said).filter(|r| !in_occ(&occupied, r.start, r.end)) else {
             i += 1;
             continue;
         };
@@ -908,4 +935,97 @@ fn find(t: &[String], said: bool) -> (Vec<Ref>, Vec<BookNamed>) {
     }
     refs.sort_by_key(|r| r.start); // (stable, as JS sort)
     (refs, names)
+}
+
+/// A chapter and verse said with no book's name that was understood («اصحاح 34 عدد 6», «12 وعدد واحد», «1:8»). Whose they are, the
+/// words said with them may tell (aca-quotes' `SecondLook::among`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlaceAlone {
+    pub chapter: i64,
+    pub verse: i64,
+    pub verse_end: Option<i64>,
+    /// where its words end
+    pub end: usize,
+}
+/// «الساعة 9:30», «9:30 صباحا»
+const TIME_WORDS: &[&str] = &[
+    "الساعه", "ساعه", "الساعات", "ساعات", "صباحا", "مساء", "الصبح", "بالليل", "الليل", "الظهر", "الضهر", "العصر", "المغرب", "دقيقه", "دقايق", "دقائق", "ثانيه", "ثواني", "am", "pm", "clock",
+];
+/// The places alone in these words. refs: the references found in them (`find_refs_said`); text: the words as they were written, for «1:8»
+/// and «27/7».
+pub fn places_alone(t: &[String], refs: &[Ref], text: &str) -> Vec<PlaceAlone> {
+    let taken = |s: usize, e: usize| refs.iter().any(|r| r.book.is_some() && s < r.end && e > r.start);
+    let ok = |c: i64, v: i64| (1..=150).contains(&c) && (1..=176).contains(&v);
+    let place = |chapter: i64, verse: i64, end: usize| {
+        let rg = parse_range(t, end).filter(|rg| rg.value > verse && !rg.consecutive_only);
+        PlaceAlone { chapter, verse, verse_end: rg.map(|x| x.value), end: rg.map_or(end, |x| x.end) }
+    };
+    let pairs = written_pairs(text);
+    let mut out: Vec<PlaceAlone> = Vec::new();
+    let mut i = 0;
+    while i < t.len() {
+        let (at0, before) = (i, ati(t, i as isize - 1));
+        i += 1;
+        // (not the verse before in a reading, «عدد 15 عدد 16», nor a range's end)
+        if has(V_KW, before) || has(RANGE_KW, before) {
+            continue;
+        }
+        let Some(a) = parse_number(t, at0) else { continue };
+        let k = skip(t, a.end, FILLER, 2);
+        let v = skip(t, k, V_KW, 2);
+        let with_word = (v > k).then(|| parse_number(t, skip(t, v, FILLER, 1))).flatten();
+        let written = is_digits(at(t, at0)) && is_digits(at(t, at0 + 1)) && pairs.iter().any(|p| p.0 == a.value && at(t, at0 + 1).parse() == Ok(p.1));
+        let timed = || (at0.saturating_sub(3)..(at0 + 5).min(t.len())).any(|x| has(TIME_WORDS, &t[x]));
+        let b = match (with_word, written) {
+            (Some(b), _) => b,
+            (None, true) if !timed() => NumParse { end: at0 + 2, ..parse_number(t, at0 + 1).unwrap_or(a) },
+            // («الاصحاح السابع ايه 37»: «ايه» was taken for "what")
+            (None, false) if is_chapter_word(before) => match parse_number(t, a.end) {
+                Some(b) => b,
+                None => continue,
+            },
+            _ => continue,
+        };
+        if ok(a.value, b.value) && !taken(at0, b.end) {
+            let p = place(a.value, b.value, b.end);
+            i = p.end.max(i);
+            out.push(p);
+        }
+    }
+    out
+}
+/// two numbers written with a colon or a stroke between them: «7:14», «27 / 7»
+fn written_pairs(text: &str) -> Vec<(i64, i64)> {
+    let c: Vec<char> = text
+        .chars()
+        .map(|c| match c {
+            '٠'..='٩' => char::from(b'0' + (c as u32 - 0x660) as u8),
+            '：' | '/' => ':',
+            c => c,
+        })
+        .collect();
+    let number = |mut i: usize| {
+        let from = i;
+        while i < c.len() && c[i].is_ascii_digit() {
+            i += 1;
+        }
+        (i > from && i - from <= 3).then(|| (c[from..i].iter().collect::<String>().parse::<i64>().unwrap_or(0), i))
+    };
+    let blank = |mut i: usize| {
+        while i < c.len() && c[i] == ' ' {
+            i += 1;
+        }
+        i
+    };
+    let mut out = Vec::new();
+    for i in (0..c.len()).filter(|&i| c[i].is_ascii_digit() && (i == 0 || !c[i - 1].is_ascii_digit())) {
+        let Some((a, e)) = number(i) else { continue };
+        let e = blank(e);
+        if c.get(e) == Some(&':') {
+            if let Some((b, _)) = number(blank(e + 1)) {
+                out.push((a, b));
+            }
+        }
+    }
+    out
 }

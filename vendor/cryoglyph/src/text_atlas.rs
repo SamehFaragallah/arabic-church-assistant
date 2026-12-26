@@ -4,7 +4,11 @@ use crate::{
 use etagere::{Allocation, BucketedAtlasAllocator, size2};
 use lru::LruCache;
 use rustc_hash::FxHasher;
-use std::{collections::HashSet, hash::BuildHasherDefault};
+use std::{
+    collections::HashSet,
+    hash::BuildHasherDefault,
+    time::{Duration, Instant},
+};
 use wgpu::{
     BindGroup, DepthStencilState, Device, Extent3d, MultisampleState, Origin3d, Queue,
     RenderPipeline, TexelCopyBufferLayout, TexelCopyTextureInfo, Texture, TextureAspect,
@@ -148,7 +152,7 @@ impl InnerAtlas {
                 GpuCacheStatus::SkipRasterization => continue,
             };
 
-            let image = cache.get_image_uncached(font_system, cache_key).unwrap();
+            let image = aca_heavy::image(font_system, cache, cache_key).unwrap();
 
             let width = image.placement.width as usize;
             let height = image.placement.height as usize;
@@ -185,6 +189,13 @@ impl InnerAtlas {
     }
 
     fn trim(&mut self) {
+        self.glyphs_in_use.clear();
+    }
+
+    /// Every place given back at once.
+    fn clear(&mut self) {
+        self.packer.clear();
+        self.glyph_cache.clear();
         self.glyphs_in_use.clear();
     }
 }
@@ -248,9 +259,17 @@ pub struct TextAtlas {
     pub(crate) mask_atlas: InnerAtlas,
     pub(crate) format: TextureFormat,
     pub(crate) color_mode: ColorMode,
+    /// Emptied in this frame: what finds no room now needs a larger memory.
+    pub(crate) emptied: bool,
+    last_emptied: Option<Instant>,
 }
 
 impl TextAtlas {
+    /// Up to this size it simply grows.
+    const SMALL: u32 = 1024;
+    /// No room again this soon after it was emptied: it is too small for what the windows show.
+    const SOON: Duration = Duration::from_secs(10);
+
     /// Creates a new [`TextAtlas`].
     pub fn new(device: &Device, queue: &Queue, cache: &Cache, format: TextureFormat) -> Self {
         Self::with_color_mode(device, queue, cache, format, ColorMode::Accurate)
@@ -289,12 +308,24 @@ impl TextAtlas {
             mask_atlas,
             format,
             color_mode,
+            emptied: false,
+            last_emptied: None,
         }
     }
 
     pub fn trim(&mut self) {
         self.mask_atlas.trim();
         self.color_atlas.trim();
+        self.emptied = false;
+    }
+
+    /// Empties the memory. For after `PrepareError::AtlasFull`: every text of the frame is then to be prepared again, as
+    /// the places it was given before are other letters' now.
+    pub fn clear(&mut self) {
+        self.mask_atlas.clear();
+        self.color_atlas.clear();
+        self.emptied = true;
+        self.last_emptied = Some(Instant::now());
     }
 
     pub(crate) fn grow(
@@ -305,6 +336,17 @@ impl TextAtlas {
         cache: &mut SwashCache,
         content_type: ContentType,
     ) -> bool {
+        // Letters stand in rows, a row keeps its height, and small letters take every row there is before one of them is
+        // given back: in time nothing is high enough for a letter larger than any before it, however little of the memory
+        // is in use. So room is made by emptying it (the caller does, and prepares the frame again); it grows only when
+        // that did not help.
+        if self.inner_for_content_mut(content_type).size >= Self::SMALL
+            && !self.emptied
+            && self.last_emptied.is_none_or(|t| t.elapsed() > Self::SOON)
+        {
+            return false;
+        }
+
         let did_grow = match content_type {
             ContentType::Mask => self.mask_atlas.grow(device, queue, font_system, cache),
             ContentType::Color => self.color_atlas.grow(device, queue, font_system, cache),

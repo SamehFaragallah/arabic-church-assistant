@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111215">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Phone microphone — Arabic Church Assistant</title>
+<script src="i18n.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<style>
+  /* 26 Dec 2026, the user: "Scan this QR code to use your phone's microphone. This should take them to a unique dashboard where
+     they can stream their microphone live to the program and it uses that". The colours, corners and buttons of web/add.html. */
+  :root {
+    --bg: #0d0e10; --bar: #111215; --panel: #141518; --panel2: #1b1d21; --line: #24272c; --line2: #2e3238;
+    --text: #e8eaed; --muted: #9aa0a9; --dim: #80868f; --faint: #5b6069;
+    --gold: #d9b26a; --gold2: #e8c98c; --ink: #1a1408; --green: #3fb27f; --red: #e5484d; --red2: #f08a8d;
+    --ui: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --top: calc(56px + env(safe-area-inset-top));
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html { background: var(--bg); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  body { margin: 0 auto; max-width: 560px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.45 var(--ui); }
+  html[data-ui="ar"] body { direction: rtl; }
+  svg { flex: none; display: block; }
+  .top { position: sticky; top: 0; z-index: 2; height: var(--top); padding: env(safe-area-inset-top) 16px 0; display: flex; align-items: center; gap: 10px;
+    background: var(--bar); border-bottom: 1px solid var(--line); }
+  .bt { display: flex; flex-direction: column; min-width: 0; }
+  .bt b { font-size: 15px; font-weight: 600; }
+  .pill { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+  .pill i { flex: none; width: 6px; height: 6px; border-radius: 1px; background: var(--faint); }
+  .pill.on i { background: var(--green); }
+  .pill.bad { color: var(--red2); }
+  .pill.bad i { background: var(--red); }
+
+  main { flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 28px 20px 24px; }
+  h1 { margin: 0 0 8px; font-size: 25px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+  p { margin: 0; color: var(--muted); }
+  .btn { height: 54px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 16px; border-radius: 4px; font: 600 16px/1.2 var(--ui);
+    color: var(--text); background: var(--panel2); border: 1px solid var(--line2); cursor: pointer; }
+  .btn.gold { height: 84px; font-size: 18px; color: var(--ink); background: var(--gold); border-color: var(--gold); }
+  .btn:active { border-color: var(--gold); }
+  .btn.gold:active { background: var(--gold2); }
+  .btn:focus-visible { outline: 2px solid var(--gold2); outline-offset: 2px; }
+  .btn[disabled] { opacity: .4; pointer-events: none; }
+  .note { padding: 12px 14px; border-radius: 4px; border: 1px solid rgba(229, 72, 77, .4); background: rgba(229, 72, 77, .08); color: var(--red2); font-size: 14px; }
+  .note.calm { border-color: rgba(217, 178, 106, .4); background: rgba(217, 178, 106, .08); color: var(--gold2); }
+
+  /* while it is the microphone: how loud it is, whether the computer listens, what it understood last */
+  .live { display: flex; flex-direction: column; gap: 18px; }
+  .how { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 600; }
+  .how svg { color: var(--green); }
+  .level { height: 14px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .level i { display: block; width: 100%; height: 100%; background: var(--green); transform: scaleX(0); transform-origin: left; transition: transform .08s linear; }
+  html[data-ui="ar"] .level i { transform-origin: right; }
+  .heard { min-height: 116px; padding: 12px 14px; border-radius: 4px; border: 1px solid var(--line2); background: var(--panel); }
+  .heard small { display: block; margin-bottom: 4px; font-size: 12px; color: var(--dim); }
+  .heard div { font-size: 19px; line-height: 1.55; overflow-wrap: anywhere; }
+  /* the screen made black here, for a phone that mutes its microphone when its screen goes off */
+  #dark { position: fixed; inset: 0; z-index: 9; background: #000; display: flex; align-items: center; justify-content: center; text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #dark p { padding: 0 40px; color: #73787f; transition: opacity 1s; }
+  #dark.still p { opacity: 0; }
+  .credit { padding: 0 20px calc(18px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--dim); text-align: center; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+  <header class="top">
+    <svg width="28" height="28" aria-hidden="true" viewBox="0 0 24 24"><defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2=".6"><stop offset="0" stop-color="#f3d897"/><stop offset=".5" stop-color="#d9b26a"/><stop offset="1" stop-color="#b98f4b"/></linearGradient><linearGradient id="logoD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f2129"/><stop offset="1" stop-color="#08080a"/></linearGradient></defs><rect width="24" height="24" rx="5.16" fill="url(#logoD)"/><g fill="url(#logoG)"><rect x="10" y="5" width="4" height="14.5"/><rect x="1" y="7" width="22" height="9" rx="0.56"/><rect x="8" y="19" width="8" height="1"/></g><g fill="#131419"><rect x="11" y="6" width="2" height="13"/><rect x="8" y="9" width="8" height="2"/></g></svg>
+    <div class="bt"><b>Phone microphone</b><span class="pill" id="pill"><i></i><span id="pillText">Connecting…</span></span></div>
+  </header>
+
+  <main>
+    <div>
+      <h1>This phone as the church’s microphone</h1>
+      <p>The computer listens to it, and finds the verses and the songs.</p>
+    </div>
+    <div class="note" id="note" role="alert" hidden></div>
+    <button class="btn gold" id="go" type="button"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/></svg><span id="goText">Use this phone’s microphone</span></button>
+    <section class="live" id="live" hidden>
+      <div class="how" aria-live="polite"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/></svg><span id="state"></span></div>
+      <div class="level" id="level" role="img" aria-label="Sound level: it moves when someone speaks"><i></i></div>
+      <div class="heard"><small>What it understood last</small><div id="said" dir="auto" data-no-i18n></div></div>
+      <p>Keep this page open, and the phone near whoever speaks.</p>
+      <p id="screen" hidden></p>
+      <button class="btn" id="black" type="button" hidden>Make the screen black</button>
+      <button class="btn" id="stop" type="button">Stop</button>
+    </section>
+  </main>
+  <div id="dark" hidden><p>The microphone is on. Tap twice to see the page.</p></div>
+  <div class="credit">Arabic Church Assistant · by Sameh Welson Faragallah</div>
+
+<script>
+// ---- the sound: from the phone's own rate to 16,000 samples a second, then packed (crates/server/src/mic.rs reads it)
+// (a low-pass filter on the way: nothing over 8 kHz may fold back into the voice)
+function to16k(rate) {
+  const gcd = (a, b) => b ? gcd(b, a % b) : a, d = gcd(rate, 16000), up = 16000 / d, down = rate / d;
+  const cut = Math.min(1, 16000 / rate) * .92, half = Math.ceil(32 / Math.min(1, 16000 / rate)), taps = [];
+  const bessel = x => { let s = 1, t = 1; for (let k = 1; k < 30; k++) { t *= (x / 2 / k) ** 2; s += t; } return s; };
+  for (let p = 0; p < up; p++) {
+    const h = new Float32Array(2 * half);
+    let sum = 0;
+    for (let k = 0; k < 2 * half; k++) {
+      const x = k - half + 1 - p / up, w = x / half;
+      sum += h[k] = Math.abs(w) >= 1 ? 0 : (x ? Math.sin(Math.PI * cut * x) / (Math.PI * x) : cut) * bessel(8 * Math.sqrt(1 - w * w));
+    }
+    taps.push(h.map(v => v / sum));
+  }
+  let rest = new Float32Array(half - 1), at = half - 1, phase = 0;
+  return x => {
+    const b = new Float32Array(rest.length + x.length), out = [];
+    b.set(rest); b.set(x, rest.length);
+    for (; at + half < b.length; phase += down, at += Math.floor(phase / up), phase %= up) {
+      const h = taps[phase], from = at - half + 1;
+      let s = 0;
+      for (let k = 0; k < h.length; k++) s += h[k] * b[from + k];
+      out.push(s);
+    }
+    const keep = Math.max(0, Math.min(at - half + 1, b.length));
+    rest = b.slice(keep); at -= keep;
+    return out;
+  };
+}
+// pieces: where each begins in the phone's sound, the phone's clock, the two samples before it; then blocks of 40 samples, each
+// sample guessed from the last two (the guess that fits the block best), and what is left in 6 bits, in the smallest step that
+// holds the block's largest: 45 MB an hour, and the speech model hears no difference
+const GUESS = [[0, 0], [60, 0], [115, -52], [98, -55]], BLOCK = 40;
+function packer() {
+  let last = 0, before = 0, at = 0;
+  const cut = v => v < -32768 ? -32768 : v > 32767 ? 32767 : v, code = new Int32Array(BLOCK);
+  return (x, ms) => {
+    const b = new Uint8Array(16 + x.length / BLOCK * 31), v = new DataView(b.buffer), pcm = Int16Array.from(x, s => cut(Math.round(s * 32768)));
+    v.setUint32(0, at, true); v.setFloat64(4, ms, true); v.setInt16(12, last, true); v.setInt16(14, before, true);
+    for (let i = 0, o = 16; i < pcm.length; i += BLOCK, o += 31) {
+      let least = Infinity, l = 0, f = 0;
+      GUESS.forEach(([g, h], n) => {
+        for (let step = 0; step < 13; step++) {
+          let p = last, q = before, off = 0, k = 0;
+          for (; k < BLOCK; k++) {
+            const w = p * g + q * h >> 6, c = pcm[i + k] - w + (1 << step >> 1) >> step;
+            if (c < -32 || c > 31) break;
+            q = p; p = cut(w + (c << step)); off += (p - pcm[i + k]) ** 2; code[k] = c & 63;
+          }
+          if (k < BLOCK) continue;
+          if (off < least) {
+            least = off; l = p; f = q; b[o] = n << 4 | step;
+            for (let j = 0, t = o + 1; j < BLOCK; j += 4) { const four = code[j] | code[j + 1] << 6 | code[j + 2] << 12 | code[j + 3] << 18; b[t++] = four; b[t++] = four >> 8; b[t++] = four >> 16; }
+          }
+          break;
+        }
+      });
+      last = l; before = f;
+    }
+    const piece = { from: at, to: at + x.length, b };
+    at += x.length;
+    return piece;
+  };
+}
+</script>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  // the code from the QR code, after the #: kept in the address, so that the page can be opened again
+  const code = location.hash.slice(1).split('.')[0];
+  // this phone, by a number it makes up here (kept while its tab is open): the computer takes one phone's sound at a time
+  const number = () => [...crypto.getRandomValues(new Uint32Array(3))].map(n => n.toString(36)).join('');
+  let by = '';
+  try { by = sessionStorage.phoneMic || (sessionStorage.phoneMic = number()); } catch { by = number(); }
+  const at = what => '/api/mic/' + what + '?' + new URLSearchParams({ c: code, by, page });
+  const page = number();
+  const PIECE = 1600, KEEP = 120, MANY = 38000;    // (100 ms; the last 12 s are kept for a connection that comes back; 3 s on their way at once)
+  const LONG = 30 * 60000;                         // (gone for good: the phone does not listen all night)
+  let on = false, ended = false;                   // Stop was not pressed; the link is no longer good
+  let mic = null, ws = null, there = false, wake = null;
+  let kept = [], next = 0, tries = 0, asked = 0;   // the last pieces, where the next to send begins; since when nothing was answered
+  let since = 0;                                   // when it was connected last
+
+  function pill(s, text) { $('#pill').className = 'pill ' + s; $('#pillText').textContent = text; }
+  function note(text, calm) { clearTimeout(note.t); $('#note').hidden = !text; $('#note').textContent = text || ''; $('#note').classList.toggle('calm', !!calm); }
+  function show() {
+    $('#go').hidden = on || ended; $('#live').hidden = !on;
+    if (!on) $('#said').textContent = '';
+  }
+  const STATES = { listening: 'The computer is listening', ready: 'The computer is not listening now', starting: 'The computer is getting ready…', loading: 'The computer is getting ready…',
+    error: 'The computer’s speech engine has a problem', 'no-model': 'The computer’s speech engine has a problem' };
+
+  // ---- the link: before the button is pressed, whether it is good at all; after, a connection that comes back by itself
+  async function hello() {
+    if (ended) return 'ended';
+    let j = null;
+    try { j = await (await fetch(at('hello'), { cache: 'no-store' })).json(); } catch { /* no connection */ }
+    if (j && j.ended) {
+      ended = true; stop(true);
+      pill('bad', 'Link ended'); note('This link has ended. Scan the QR code on the computer again.');
+      return 'ended';
+    }
+    return !j || !j.ok ? 'lost' : j.busy ? 'busy' : 'ok';
+  }
+  async function look() {
+    if (on || ended) return;
+    const s = await hello();
+    if (on || s === 'ended') return;
+    if (s === 'lost') pill('bad', 'Not connected'); else pill('on', 'Connected');
+    clearTimeout(look.t); look.t = setTimeout(look, s === 'lost' ? 2500 : 20000);
+  }
+  function again(ms) { clearTimeout(again.t); again.t = setTimeout(connect, ms); }
+  async function connect() {
+    if (!on || ws) return;
+    const w = ws = new WebSocket(location.origin.replace(/^http/, 'ws') + at('live'));
+    w.binaryType = 'arraybuffer';
+    let said = false;
+    // (a network that takes everything and answers nothing)
+    const wait = setTimeout(() => w.close(), 8000);
+    w.onmessage = e => {
+      if (w !== ws) return;
+      asked = 0;
+      const j = JSON.parse(e.data);
+      if (j.on) {
+        clearTimeout(wait);
+        said = there = true; busy.now = false; tries = 0; since = Date.now();
+        // (from where it was cut off; a new one from now on)
+        next = j.next == null ? (kept.length ? kept[kept.length - 1].from : 0) : j.next;
+        pill('on', 'Connected'); note(''); $('#state').textContent = STATES.loading;
+        if (muted) { muted = false; nothing = 0; }
+        send();
+      }
+      if (j.state) $('#state').textContent = STATES[j.state] || STATES.loading;
+      if (j.said != null) $('#said').textContent = j.said;
+      if (j.busy) { said = true; busy(); }
+      if (j.off) { stop(true); note('The computer listens to something else now. Press the button to use this phone again.', true); }
+      if (j.closed) { stop(true); note('The program on the computer was closed. When it is open again, scan its QR code.', true); }
+    };
+    w.onclose = async () => {
+      clearTimeout(wait);
+      if (w !== ws) return;
+      ws = null;
+      if (!on) return;
+      if (there) since = Date.now();
+      there = false;
+      if (said && busy.now) return again(3000);
+      if (Date.now() - since > LONG) { stop(true); note('There was no connection for half an hour. Press the button to try again, or scan the QR code on the computer.'); return; }
+      pill('bad', 'Not connected'); $('#state').textContent = 'No connection. Trying again…';
+      // (why: a link that has ended is not tried again)
+      if (++tries > 1 && await hello() === 'busy') return busy(), again(3000);
+      again(Math.min(4000, 400 * tries));
+    };
+  }
+  function busy() {
+    busy.now = true;
+    pill('', 'Waiting'); $('#state').textContent = 'Waiting for the other phone';
+    note('Another phone is the microphone now. This one takes over when it stops, or 10 seconds after it is gone.', true);
+  }
+  function send() {
+    const left = () => there && kept.find(p => p.to > next);
+    for (let p; ws && ws.readyState === 1 && ws.bufferedAmount < MANY && (p = left()); next = p.to) { ws.send(p.b); asked = asked || Date.now(); }
+    // (the computer answers every 2 s while the sound arrives. Nothing gets through any more, and no error says so, as when a phone
+    // goes from Wi-Fi to mobile data: another connection, on the network there is now)
+    if (there && asked && Date.now() - asked > 6000) {
+      const w = ws;
+      ws = null; there = false; since = Date.now(); w.onclose = w.onmessage = null; w.close();
+      pill('bad', 'Not connected'); again(0);
+    }
+  }
+
+  // ---- the microphone: its sound as it is, where the phone allows that
+  const WANT = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } };
+  const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
+    constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }
+    process(i) { const x = i[0][0]; if (x) for (const v of x) { this.b[this.n++] = v; if (this.n === 2048) { this.port.postMessage(this.b.slice()); this.n = 0; } } return true; }
+  });`;
+  let pack = null, part = [], heard = 0;
+  // (never joined to the speaker, ctx.destination: only so an iPhone lets the page's sound engine run on with the screen off.
+  // WebKit, AudioContext::shouldOverrideBackgroundPlaybackRestriction, since iOS 16)
+  async function open(ctx) {
+    const stream = await navigator.mediaDevices.getUserMedia(WANT);
+    ctx.onstatechange = () => { if (on && mic && mic.ctx === ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+    try {
+      await ctx.resume();
+      const down = to16k(ctx.sampleRate), from = ctx.createMediaStreamSource(stream);
+      const take = x => { if (mic && mic.ctx === ctx) hear(x, down); };
+      let tap;
+      try {
+        const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
+        await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+        tap = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0 }); tap.port.onmessage = e => take(e.data);
+      } catch {                                    // (an older phone: it runs only when joined to something)
+        tap = ctx.createScriptProcessor(2048, 1, 1); tap.onaudioprocess = e => take(e.inputBuffer.getChannelData(0).slice());
+        tap.connect(ctx.createMediaStreamDestination());
+      }
+      from.connect(tap);
+      return { ctx, stream, from, tap };
+    } catch (e) { stream.getTracks().forEach(t => t.stop()); throw e; }
+  }
+  let level = 0;
+  function hear(x, down) {
+    if (Date.now() - heard > 1000) asked = 0;      // (nothing was sent meanwhile)
+    heard = Date.now();
+    let sum = 0;
+    for (const v of x) sum += v * v;
+    // (a microphone that is on nearly always has some noise; some phones give plain zeros while nobody speaks)
+    nothing = sum ? 0 : nothing + x.length;
+    silent(nothing > (muted ? 0 : (document.hidden ? 1 : 8) * mic.ctx.sampleRate));
+    if (sum && off) { sounded = heard; if (heard - off > 8000) learn(true); }
+    const db = 10 * Math.log10(sum / x.length + 1e-10), l = Math.max(0, Math.min(1, (db + 62) / 50));
+    level = l > level ? l : level * .8 + l * .2;
+    $('#level i').style.transform = `scaleX(${level.toFixed(3)})`;
+    part.push(...down(x));
+    while (part.length >= PIECE) { kept.push(pack(part.splice(0, PIECE), Date.now())); if (kept.length > KEEP) kept.shift(); }
+    send();
+  }
+  function shut() {
+    const m = mic;
+    mic = null;
+    if (m) { m.stream.getTracks().forEach(t => t.stop()); try { m.from.disconnect(); m.tap.disconnect(); } catch { /* gone already */ } m.ctx.close().catch(() => {}); }
+  }
+  // ---- the screen (26 Dec 2026, the user: "I need this to continue working even with the phone's screen turned off"). An iPhone
+  // goes on with it off. Android gives a page nothing but silence then (a page's microphone would need Chrome's switch
+  // AndroidEnableBackgroundMediaCapturing, off in Chrome 159): there the screen stays on, and the page can make it black. Which of
+  // the two a phone does is learnt the first time its screen was off, and remembered; until then it is not let go dark by itself.
+  const UA = navigator.userAgent, APPLE = /iP(hone|ad|od)/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const SAFARI = APPLE && !/(CriOS|FxiOS|EdgiOS|GSA)/.test(UA) && +(/Version\/(\d+)/.exec(UA) || [])[1] >= 16;
+  let goes = null, off = 0, sounded = 0;           // 'on' or 'mute' with the screen off; since when it is off; when it heard something then
+  try { goes = localStorage.micScreenOff || null; } catch { /* not kept */ }
+  function learn(yes) {
+    const now = yes ? 'on' : goes === 'on' ? 'on' : 'mute';
+    if (now !== goes) { goes = now; try { localStorage.micScreenOff = now; } catch { /* not kept */ } }
+    screen();
+  }
+  function screen() {
+    const may = goes ? goes === 'on' : SAFARI, phone = APPLE || /Android/.test(UA);
+    $('#screen').hidden = !phone; $('#black').hidden = !phone || may;
+    $('#screen').textContent = may ? 'You can turn this phone’s screen off. The microphone goes on.' : 'Leave this phone’s screen on: when it goes off, the microphone stops.';
+  }
+  async function awake() { try { if (on && !document.hidden && goes !== 'on' && (!wake || wake.released)) wake = await navigator.wakeLock.request('screen'); } catch { /* the phone may sleep */ } }
+  function black(to) {
+    if (to !== $('#dark').hidden) return;
+    $('#dark').hidden = !to; $('meta[name=theme-color]').content = to ? '#000000' : '#111215';
+    if (to) { hint(); awake(); if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  function hint() { $('#dark').classList.remove('still'); clearTimeout(hint.t); hint.t = setTimeout(() => $('#dark').classList.add('still'), 4000); }
+  // the phone gives nothing at all: said here, and on the computer
+  let nothing = 0, muted = false;
+  function silent(is) {
+    if (is === muted) return;
+    muted = is; tellMuted();
+    if (is && !document.hidden) { note('No sound comes from this phone’s microphone. It may be turned off in the phone’s settings, or in use by another app.'); silent.said = true; }
+    else if (silent.said) { note(''); silent.said = false; }
+  }
+  function tellMuted() { if (there && ws && ws.readyState === 1) ws.send(JSON.stringify({ muted, off: document.hidden })); }
+
+  async function start() {
+    if (on || start.now) return;
+    note(''); busy.now = false;
+    if (!navigator.mediaDevices || !(window.AudioContext || window.webkitAudioContext)) return note('This browser cannot use the microphone. Open the page in Safari or Chrome.');
+    start.now = true; $('#go').disabled = true; $('#goText').textContent = 'Allow the microphone…';
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* an older Safari */ }
+    // (made while the button is pressed: a phone lets nothing sound otherwise)
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx.resume().catch(() => {});
+    try {
+      mic = await open(ctx);
+      [pack, part, kept, next, tries, level, heard] = [pack || packer(), [], [], 0, 0, 0, Date.now()];
+      on = true; nothing = off = sounded = 0; muted = false; since = Date.now(); clearTimeout(look.t); show(); screen();
+      $('#state').textContent = 'Connecting to the computer…';
+      ws = null; connect(); awake();
+    } catch (e) {
+      ctx.close().catch(() => {});
+      note(e.name === 'NotAllowedError' || e.name === 'SecurityError' ? refused() : e.name === 'NotFoundError' ? 'This phone has no microphone that a page can use.'
+        : 'The microphone did not start. Close other apps that use it, and press the button again.');
+    }
+    start.now = false; $('#go').disabled = false; $('#goText').textContent = 'Use this phone’s microphone';
+  }
+  // one sentence: how to allow it, on this phone
+  function refused() {
+    const u = navigator.userAgent, apple = /iP(hone|ad|od)/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return apple && /(CriOS|FxiOS|EdgiOS|GSA)/.test(u) ? 'The microphone is not allowed: turn it on in the iPhone’s Settings, under Apps, for this browser, then press the button again.'
+      : apple ? 'The microphone is not allowed: press the button beside the address, then Website Settings, set Microphone to Allow, and press the button here again.'
+      : /Android/.test(u) ? 'The microphone is not allowed: press the icon before the address, then Permissions, allow Microphone, and press the button here again.'
+      : 'The microphone is not allowed: allow it for this page beside the address, and press the button here again.';
+  }
+  function stop(told) {
+    if (ws && !told) try { ws.send('stop'); } catch { /* gone */ }
+    const w = ws, was = on;
+    on = false; there = false; ws = null; busy.now = false;
+    clearTimeout(again.t);
+    if (w) { w.onclose = w.onmessage = null; w.close(); }
+    shut(); show(); black(false);
+    try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch { /* an older Safari */ }
+    if (wake) { wake.release().catch(() => {}); wake = null; }
+    if (was && !ended) { note(''); look(); }
+  }
+
+  // ---- a phone call, another app, a phone that slept: the microphone is opened again
+  let opening = false;
+  setInterval(async () => {
+    if (!on || opening || Date.now() - heard < 2500) return;
+    if (document.hidden) { if (mic) mic.ctx.resume().catch(() => {}); return; }   // (the microphone itself is opened only with the screen on)
+    opening = true;
+    try {
+      if (mic && mic.ctx.state !== 'running') await Promise.race([mic.ctx.resume(), new Promise(r => setTimeout(r, 800))]);
+      await new Promise(r => setTimeout(r, 700));
+      if (on && Date.now() - heard > 2500) {
+        shut();
+        const m = await open(new (window.AudioContext || window.webkitAudioContext)());
+        if (on) { mic = m; heard = Date.now(); } else { mic = m; shut(); }
+      }
+    } catch { heard = Date.now(); /* asked again a little later */ }
+    opening = false;
+  }, 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { [off, sounded] = [Date.now(), 0]; return; }
+    const dark = off ? Date.now() - off : 0, went = !!sounded && Date.now() - sounded < 4000;
+    off = 0;
+    if (on && dark > 3000 && !went) { note('The microphone was silent while the screen was off.'); note.t = setTimeout(note, 60000); if (dark > 8000) learn(false); }
+    if (on && muted) setTimeout(() => { if (muted && !document.hidden) tellMuted(); }, 1500);   // (its sound is back a moment later)
+    awake();
+    if (on) { if (!ws) again(0); } else look();
+  });
+  $('#black').onclick = () => black(true);
+  let tapped = 0;
+  $('#dark').addEventListener('pointerdown', e => { e.preventDefault(); if (Date.now() - tapped < 600) black(false); else hint(); tapped = Date.now(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) black(false); });
+  addEventListener('online', () => { if (on && !there) again(0); });
+  addEventListener('pagehide', () => { if (on) stop(); });
+  $('#go').onclick = start;
+  $('#stop').onclick = () => stop();
+  pill('', 'Connecting…'); show(); look();
+})();
+</script>
+</body>
+</html>

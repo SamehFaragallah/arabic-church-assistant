@@ -44,10 +44,10 @@ fn the_old_defaults_fill_every_control() {
         ("speechPhrases", "on"), ("showEnglish", "on"), ("tashkeel", "on"), ("videoDetect", "on"), ("videoAutoPlay", "on"),
         ("videoPlayOnce", "on"), ("englishForEnglish", "on"), ("navFollow", "on"), ("readAlong", "on"), ("readEnd", "on"),
         ("songFollow", "off"), ("recordService", "on"), ("autoGain", "on"), ("micRaw", "on"), ("sendReports", "on"), ("autoUpdate", "on"),
-        ("displayAutoOpen", "on"), ("showReference", "on"),
+        ("displayAutoOpen", "on"), ("showReference", "on"), ("textBold", "0 | 0%"), ("showSongName", "on"),
         ("speechBoost", "1.5 | 1.5"), ("pause", "0.5 | 0.50 s"), ("sensitivity", "0.5 | 50%"), ("readLead", "1 | 1 s before the end"),
         ("songEarly", "1 | as its words begin"), ("quoteMatch", "3 | Normal"), ("textSize", "1 | 100%"), ("lineSpacing", "1 | 100%"), ("transitionMs", "450 | 0.45 s"),
-        ("font", "naskh"), ("layout", "full"), ("background", "dark"), ("transition", "none"), ("listenLang", "ar"), ("uiLang", "en"),
+        ("font", "naskh"), ("slideLook", "own"), ("layout", "full"), ("background", "dark"), ("transition", "none"), ("listenLang", "ar"), ("uiLang", "en"),
         ("speechProvider", "auto"), ("recordKeepWeeks", "8 weeks"), ("displayId", "Automatic: the second screen (projector)"),
         ("englishVersion", "NKJV · New King James Version"), ("modelGroup", "shown"), ("sttBox", "hidden"), ("cardOnly", ""), ("noRaw", "hidden"),
     ];
@@ -57,6 +57,40 @@ fn the_old_defaults_fill_every_control() {
         assert_eq!(g, Some(v), "{k}");
     }
     assert_eq!(got.len(), want.len(), "every control is checked");
+}
+
+#[test]
+fn a_phone_in_the_list_of_microphones() {
+    let s = stand();
+    let (mut st, _) = boot(&s);
+    let tell = |st: &mut aca_settings::Settings, name: &str, data: Value| send(st, Message::Event(Event { name: name.into(), data }));
+    tell(&mut st, "speech", json!({ "state": "listening", "listening": true, "input": { "kind": "mic", "name": "" } }));
+    let url = "https://quiet-river.trycloudflare.com/mic#abcdefghijklmnop";
+    s.take();
+    // pressed: its page's link is asked for, and looked at again when the tunnel changes
+    s.answer("POST /api/mic/link", 200, json!({ "state": "starting", "message": "", "url": null, "phone": false }));
+    s.answer("GET /api/mic/link", 200, json!({ "state": "on", "message": "", "url": url, "phone": false }));
+    send(&mut st, Message::PhoneMic);
+    assert_eq!(posts(&s.take(), "/api/mic/link"), vec![json!({ "action": "open" })]);
+    assert_eq!(st.phone(), (true, "starting", ""));
+    tell(&mut st, "tunnel", json!({ "state": "on" }));
+    assert_eq!(st.phone(), (true, "on", url));
+    // muted, or sound again: not a phone that began; one that did closes it, and the computer's own input is chosen no more
+    tell(&mut st, "mic", json!({ "phone": true, "muted": true, "off": true }));
+    assert!(st.phone().0);
+    tell(&mut st, "mic", json!({ "phone": true }));
+    assert!(!st.phone().0);
+    s.take();
+    tell(&mut st, "tunnel", json!({ "state": "on" }));
+    assert!(!routes(&s.take()).contains(&"GET /api/mic/link".to_string()), "closed: not asked for");
+    // opened and closed by hand; no internet: tried again
+    s.answer("POST /api/mic/link", 200, json!({ "state": "error", "message": "x", "url": null, "phone": true }));
+    send(&mut st, Message::PhoneMic);
+    assert_eq!(st.phone(), (true, "error", ""));
+    send(&mut st, Message::PhoneAgain);
+    assert_eq!(posts(&s.take(), "/api/mic/link").len(), 2);
+    send(&mut st, Message::PhoneMic);
+    assert!(!st.phone().0 && s.take().is_empty());
 }
 
 #[test]
@@ -97,6 +131,7 @@ fn switches_sliders_and_choices_save_as_the_page_did() {
         ("quoteMatch", 5.0, json!(5)),
         ("textSize", 1.15, json!(1.15)),
         ("lineSpacing", 0.8999999, json!(0.9)),
+        ("textBold", 0.7000001, json!(0.7)),
         ("transitionMs", 1234.0, json!(1250)),
     ] {
         send(&mut st, Message::Range(k, raw));
@@ -108,7 +143,7 @@ fn switches_sliders_and_choices_save_as_the_page_did() {
     assert_eq!(control(&st, "transitionMs"), "1250 | 1.25 s");
     // one of a few
     for (k, v) in [
-        ("font", "kufi"), ("layout", "lower"), ("background", "green"), ("transition", "slideup"), ("listenLang", "auto"), ("speechProvider", "soniox"),
+        ("font", "kufi"), ("slideLook", "tasbe7na"), ("layout", "lower"), ("background", "green"), ("transition", "slideup"), ("listenLang", "auto"), ("speechProvider", "soniox"),
     ] {
         send(&mut st, Message::Choose(k, v.into()));
         after_wait(&mut st);
@@ -410,7 +445,7 @@ fn a_microphone_without_raw_sound() {
 #[test]
 fn the_rows_table_is_whole() {
     let all = rows();
-    assert_eq!(all.len(), 65);
+    assert_eq!(all.len(), 69);
     assert!(all.iter().any(|r| r.part == "engine" && r.key == "micRaw"));
     assert!(all.iter().any(|r| r.part == "videos" && r.label == "YouTube account"));
     for k in aca_settings::logic::TOGGLES {

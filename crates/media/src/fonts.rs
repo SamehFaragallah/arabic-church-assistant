@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, Weak};
 
-pub const FONT_FAMILIES: [(&str, &str); 9] = [
+pub const FONT_FAMILIES: [(&str, &str); 10] = [
     ("naskh", "family=Noto+Naskh+Arabic:wght@400;700"),
     ("amiri", "family=Amiri:wght@400;700"),
     ("scheherazade", "family=Scheherazade+New:wght@400;700"),
@@ -15,6 +15,7 @@ pub const FONT_FAMILIES: [(&str, &str); 9] = [
     ("tajawal", "family=Tajawal:wght@400;700"),
     ("readex", "family=Readex+Pro:wght@400;600"),
     ("kufi", "family=Noto+Kufi+Arabic:wght@400;700"),
+    ("jomhuria", "family=Jomhuria"),
     ("ui", "family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600"),
     ("en", "family=EB+Garamond:ital@0;1"),
 ];

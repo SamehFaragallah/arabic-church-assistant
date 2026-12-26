@@ -73,7 +73,7 @@ fn lyrics_search_choose_show_and_step() {
     assert_eq!(
         last(&st, "/api/lyrics/show"),
         json!({ "id": 101, "title": "اشتياق قلبي", "slide": 2, "total": 5, "lines": ["هللويا هللويا", "لك المجد ×2"],
-            "next": ["أنت الراعي الصالح", "تقود خطواتي"], "all": all, "tag": "القرار", "why": "operator" })
+            "next": ["أنت الراعي الصالح", "تقود خطواتي"], "all": all, "tag": "القرار", "why": "operator", "look": { "lead": "ق", "chorus": true, "marks": [] } })
     );
     act(&mut c, Message::Lyrics(LyMsg::Start));
     let l = last(&st, "/api/lyrics/show");

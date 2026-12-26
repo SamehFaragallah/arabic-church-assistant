@@ -3,7 +3,7 @@
 //! own; what it gives is taken in at the brain's next call (every call looks; the console calls `tick` every 250 ms).
 use crate::source::{Source, uri_component};
 use aca_console::model::truthy;
-use aca_quotes::{FuzzyQuoteIndex, QuoteIndex, Tokenizer};
+use aca_quotes::{FuzzyQuoteIndex, QuoteIndex, SecondLook, Tokenizer};
 use aca_songs::SongIndex;
 use aca_text::Bible;
 use serde_json::{Value, json};
@@ -18,7 +18,7 @@ pub enum Yt {
 }
 
 pub enum Loaded {
-    Quotes { era: u64, qi: Arc<QuoteIndex> },
+    Quotes { era: u64, qi: Arc<QuoteIndex>, second: Option<Arc<SecondLook>> },
     Phrases { era: u64, list: Value },
     English { era: u64, qe: Arc<QuoteIndex>, fe: Arc<FuzzyQuoteIndex>, kept: Vec<Arc<Bible>>, asked: usize },
     Db { era: u64, idx: Box<SongIndex> },
@@ -30,11 +30,11 @@ pub enum Loaded {
 /// the built-in translations, in the order they go into the index (BUILT_IN_EN)
 pub const BUILT_IN_EN: [&str; 4] = ["kjv", "bsb", "web", "asv"];
 
-/// qi.build(bible): the Arabic quote index
+/// qi.build(bible): the Arabic quote index; and the second look's
 pub fn quotes(era: u64, ar: Arc<Bible>) -> Loaded {
     let mut qi = QuoteIndex::new(Tokenizer::Arabic);
     qi.build(&[&ar]);
-    Loaded::Quotes { era, qi: Arc::new(qi) }
+    Loaded::Quotes { era, qi: Arc::new(qi), second: Some(Arc::new(SecondLook::new(&ar))) }
 }
 
 /// loadPhrases(): GET /api/phrases -> .phrases (nothing on a failure)

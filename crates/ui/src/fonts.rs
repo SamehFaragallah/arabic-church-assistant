@@ -18,12 +18,23 @@ pub struct ArabicFont {
     /// the line height on the display (1 Dec 2026: lowered by about a seventh, so the verse can be larger;
     /// Settings → Display → Line spacing changes it)
     pub lh: f32,
+    /// how much thicker the strokes of its bold are than its own, in em (measured: the alef's and the kashida's)
+    pub bolder: f32,
+    /// it comes in a bold of its own
+    pub bold: bool,
     pub label: &'static str,
     pub note: &'static str,
 }
 
-const fn af(key: &'static str, family: &'static str, scale: f32, lh: f32, label: &'static str, note: &'static str) -> ArabicFont {
-    ArabicFont { key, family, scale, lh, label, note }
+const fn af(key: &'static str, family: &'static str, (scale, lh, bolder): (f32, f32, f32), label: &'static str, note: &'static str) -> ArabicFont {
+    ArabicFont { key, family, scale, lh, bolder, bold: true, label, note }
+}
+impl ArabicFont {
+    /// Its letters at a boldness (Settings -> Display -> Boldness: 0 as the font is, 1 its bold, more: heavier still): the
+    /// weight, and how much thicker the strokes are drawn, in em.
+    pub fn at(&self, boldness: f32) -> (u16, f32) {
+        if boldness < 0.995 || !self.bold { (400, boldness.max(0.0) * self.bolder) } else { (700, (boldness - 1.0) * self.bolder) }
+    }
 }
 
 pub const NASKH: &str = "Noto Naskh Arabic";
@@ -32,6 +43,7 @@ pub const CAIRO: &str = "Cairo";
 pub const TAJAWAL: &str = "Tajawal";
 pub const READEX: &str = "Readex Pro";
 pub const KUFI: &str = "Noto Kufi Arabic";
+pub const JOMHURIA: &str = "Jomhuria";
 /// the English of the display
 pub const GARAMOND: &str = "EB Garamond";
 /// the console's letters (English first, Arabic after it)
@@ -39,18 +51,20 @@ pub const PLEX: &str = "IBM Plex Sans";
 pub const PLEX_ARABIC: &str = "IBM Plex Sans Arabic";
 
 /// fonts.js FONTS, in its order; `amiri` draws in Noto Naskh Arabic with Naskh's sizes.
-pub const ARABIC_FONTS: [ArabicFont; 7] = [
-    af("naskh", NASKH, 1.0, 1.55, "Noto Naskh", "Classic Naskh, very readable (default)"),
-    af("amiri", NASKH, 1.0, 1.55, "Noto Naskh", "Classic Naskh, very readable (Amiri is not in this version)"),
-    af("scheherazade", SCHEHERAZADE, 1.12, 1.5, "Scheherazade", "Traditional, large letters"),
-    af("cairo", CAIRO, 0.92, 1.5, "Cairo", "Modern, clean"),
-    af("tajawal", TAJAWAL, 1.0, 1.45, "Tajawal", "Modern, light"),
-    af("readex", READEX, 0.9, 1.5, "Readex Pro", "Modern, wide"),
-    af("kufi", KUFI, 0.88, 1.6, "Noto Kufi", "Geometric Kufi"),
+pub const ARABIC_FONTS: [ArabicFont; 8] = [
+    af("naskh", NASKH, (1.0, 1.55, 0.030), "Noto Naskh", "Classic Naskh, very readable (default)"),
+    af("amiri", NASKH, (1.0, 1.55, 0.030), "Noto Naskh", "Classic Naskh, very readable (Amiri is not in this version)"),
+    af("scheherazade", SCHEHERAZADE, (1.12, 1.5, 0.034), "Scheherazade", "Traditional, large letters"),
+    af("cairo", CAIRO, (0.92, 1.5, 0.050), "Cairo", "Modern, clean"),
+    af("tajawal", TAJAWAL, (1.0, 1.45, 0.059), "Tajawal", "Modern, light"),
+    af("readex", READEX, (0.9, 1.5, 0.038), "Readex Pro", "Modern, wide"),
+    af("kufi", KUFI, (0.88, 1.6, 0.050), "Noto Kufi", "Geometric Kufi"),
+    // (its letters are small for their size, and heavy)
+    ArabicFont { bold: false, ..af("jomhuria", JOMHURIA, (1.35, 1.15, 0.030), "Jomhuria", "Heavy; Tasbe7na’s slides") },
 ];
 
-/// The six fonts a church can choose (Amiri left out).
-pub const DISPLAY_FONT_KEYS: [&str; 6] = ["naskh", "scheherazade", "cairo", "tajawal", "readex", "kufi"];
+/// The fonts a church can choose (Amiri left out).
+pub const DISPLAY_FONT_KEYS: [&str; 7] = ["naskh", "scheherazade", "cairo", "tajawal", "readex", "kufi", "jomhuria"];
 
 /// The font a setting names; Noto Naskh for a name it does not know (as fonts.js loadFont).
 pub fn arabic_font(key: &str) -> &'static ArabicFont {

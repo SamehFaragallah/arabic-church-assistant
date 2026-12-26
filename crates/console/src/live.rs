@@ -1,6 +1,6 @@
 //! Live: what is said (the transcript, a box to type a sentence to test with) and what was found in it (the cards,
 //! the search for a verse); the phone's commands (remote actions, spoken commands).
-use crate::model::{self, Card, PlanItem, VRef, Vid, num, range_text, s, source_label};
+use crate::model::{self, Card, PlanItem, VRef, Vid, fmt_time, num, range_text, s, source_label};
 use crate::ui::*;
 use crate::{Console, Message, Peek, Timer, View, now_ms};
 use aca_text::{normalize, parse_query, strip_tashkeel};
@@ -22,6 +22,8 @@ pub(crate) struct Seg {
     pub en: bool,
     pub found: Vec<Card>,
     pub videos: Vec<Vid>,
+    /// (a test recording) its name, and where in it this was said, in seconds
+    pub place: Option<(String, f64)>,
 }
 
 /// Words of the transcript chosen with the mouse, or being chosen: from one word to another, each (its sentence, its place in it)
@@ -42,7 +44,11 @@ pub(crate) struct Chosen {
 pub(crate) struct LiveUi {
     pub segs: VecDeque<Seg>,
     pub chosen: Option<Chosen>,
+    /// the words being written, the number their sentence will have in the transcript (0: none begun; words chosen in it stay
+    /// chosen when it is finished) and the engine's own number for it
     pub interim: String,
+    pub writing: u64,
+    pub writing_seg: Option<f64>,
     pub sim: String,
     pub search: String,
     /// the search's verses (and whether each was found spelt otherwise), and what was searched
@@ -105,14 +111,36 @@ pub(crate) fn typed_english(q: &str) -> bool {
     q.chars().any(|c| c.is_ascii_alphabetic()) && !q.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
 }
 
+/// The place in `now` of the word that was at `at` in `was`, the same sentence a moment later: where it was, or the nearest
+/// place where the same word stands with the word before or after it, or the nearest where it stands.
+fn same_word(was: &[&str], now: &[&str], at: usize) -> usize {
+    let last = now.len().saturating_sub(1);
+    let Some(w) = was.get(at) else { return at.min(last) };
+    if now.get(at) == Some(w) {
+        return at;
+    }
+    let near = |ok: &dyn Fn(usize) -> bool| (0..now.len()).filter(|&i| now[i] == *w && ok(i)).min_by_key(|i| i.abs_diff(at));
+    let beside = |i: usize| (at > 0 && i > 0 && now[i - 1] == was[at - 1]) || (at + 1 < was.len() && now.get(i + 1) == Some(&was[at + 1]));
+    near(&beside).or_else(|| near(&|_| true)).unwrap_or(at.min(last))
+}
+
 impl Console {
     // ------------------------------------------------------------------ the transcript (app.js 196-254)
-    pub(crate) fn handle_final(&mut self, text: &str, lang: Option<String>, late: bool, seg: Option<f64>) -> Task<Message> {
+    pub(crate) fn handle_final(&mut self, text: &str, lang: Option<String>, late: bool, seg: Option<f64>, place: Option<(String, f64)>) -> Task<Message> {
         let text = text.trim().to_string();
         if text.is_empty() || self.bible.is_none() {
             return Task::none();
         }
-        self.live.interim.clear();
+        // (a sentence typed, or one whose words came after the next one had begun: that one goes on being written)
+        let writing = if seg == self.live.writing_seg { std::mem::take(&mut self.live.writing) } else { 0 };
+        if writing != 0 {
+            let was = std::mem::take(&mut self.live.interim);
+            self.follow_choice(writing, &was, &text);
+        }
+        if writing != 0 || seg.zip(self.live.writing_seg).is_some_and(|(this, old)| this > old) {
+            self.live.interim.clear();
+            (self.live.writing, self.live.writing_seg) = (0, None);
+        }
         let heard = self.brain.final_text(&text, late, seg, now_ms());
         let en = match lang.as_deref() {
             Some(l) => l == "en",
@@ -121,8 +149,8 @@ impl Console {
         // (our playlists' titles said: "Just mentioned" in Videos)
         let named: Vec<String> = heard.videos.iter().map(|v| v.id.clone()).collect();
         let m = if named.is_empty() { Task::none() } else { self.vid_heard(&named) };
-        let id = self.next_id();
-        self.live.segs.push_back(Seg { id, text, en, found: heard.found, videos: heard.videos });
+        let id = if writing != 0 { writing } else { self.next_id() };
+        self.live.segs.push_back(Seg { id, text, en, found: heard.found, videos: heard.videos, place });
         while self.live.segs.len() > 400 {
             self.live.segs.pop_front();
         }
@@ -137,8 +165,8 @@ impl Console {
     /// The words chosen in the sentence at `i`: the first and the last of them
     fn chosen_in(&self, i: usize) -> Option<(usize, usize)> {
         let c = self.live.chosen.filter(|c| c.any)?;
-        // (a sentence that has gone off the top of the list: from the first one there is)
-        let at = |id: u64| self.live.segs.iter().position(|s| s.id == id);
+        // (a sentence that has gone off the top of the list: from the first one there is; the one being written: after the last)
+        let at = |id: u64| self.live.segs.iter().position(|s| s.id == id).or_else(|| (id == self.live.writing && !self.live.interim.is_empty()).then_some(self.live.segs.len()));
         let (mut a, mut z) = ((at(c.from.0), c.from.1), (at(c.to.0), c.to.1));
         if a.0.is_none() && z.0.is_none() {
             return None;
@@ -151,9 +179,9 @@ impl Console {
     }
     pub(crate) fn chosen_text(&self) -> String {
         let mut out: Vec<&str> = Vec::new();
-        for (i, s) in self.live.segs.iter().enumerate() {
+        for (i, text) in self.live.segs.iter().map(|s| &s.text).chain([&self.live.interim]).enumerate() {
             if let Some((a, z)) = self.chosen_in(i) {
-                out.extend(s.text.split_whitespace().enumerate().filter(|(k, _)| *k >= a && *k <= z).map(|(_, w)| w));
+                out.extend(text.split_whitespace().enumerate().filter(|(k, _)| *k >= a && *k <= z).map(|(_, w)| w));
             }
         }
         out.join(" ")
@@ -184,7 +212,29 @@ impl Console {
         }
         Task::none()
     }
+    /// Words chosen in the sentence being written: they stay the same words when it is written otherwise
+    fn follow_choice(&mut self, id: u64, was: &str, now: &str) {
+        let Some(c) = &mut self.live.chosen else { return };
+        let (was, now): (Vec<&str>, Vec<&str>) = (was.split_whitespace().collect(), now.split_whitespace().collect());
+        for end in [&mut c.from, &mut c.to] {
+            if end.0 == id {
+                end.1 = same_word(&was, &now, end.1);
+            }
+        }
+    }
     pub(crate) fn handle_interim(&mut self, text: &str, seg: Option<f64>) -> Task<Message> {
+        if self.live.writing == 0 || seg != self.live.writing_seg {
+            // (another sentence: what was chosen in one that came to nothing goes with it)
+            let id = self.next_id();
+            let gone = std::mem::replace(&mut self.live.writing, id);
+            if self.live.chosen.is_some_and(|c| gone != 0 && (c.from.0 == gone || c.to.0 == gone)) {
+                self.live.chosen = None;
+            }
+            self.live.writing_seg = seg;
+        } else if !text.is_empty() {
+            let was = std::mem::take(&mut self.live.interim);
+            self.follow_choice(self.live.writing, &was, text);
+        }
         self.live.interim = text.to_string();
         if self.bible.is_none() || text.is_empty() {
             return Task::none();
@@ -210,6 +260,9 @@ impl Console {
             }
             if let Some(m) = m {
                 body["match"] = json!({ "hits": m.get("hits"), "fuzzy": model::truthy(m.get("fuzzy")), "fresh": m.get("fresh"), "block": m.get("block"), "coverage": m.get("coverage") });
+                if model::truthy(m.get("second")) {
+                    body["match"]["second"] = json!(true); // (found by the second look: for the log)
+                }
             }
             t = self.quiet("/api/card", body);
         }
@@ -365,7 +418,7 @@ impl Console {
         match a {
             "next" | "prev" => {
                 let dir = if a == "next" { 1 } else { -1 };
-                if self.scr.ly_on.is_some() { self.step_slide(dir, "phone") } else { self.step(dir, "phone") }
+                if self.scr.ly_on.is_some() { self.step_slide(dir, "phone") } else if self.decks.on.is_some() { self.step_deck(dir, "phone") } else { self.step(dir, "phone") }
             }
             "show-latest" => self.show_newest("phone"),
             "plan-next" => self.plan_update(crate::PlanMsg::Next),
@@ -375,6 +428,10 @@ impl Console {
             },
             "slide" => match (self.scr.ly_on.clone(), idx) {
                 (Some(on), Some(i)) if i >= 0 => self.show_slide_of(on.id, i as usize, "phone"),
+                (None, Some(i)) if i >= 0 && self.decks.on.is_some() => {
+                    let path = self.decks.on.as_ref().map(|o| o.path.clone()).unwrap_or_default();
+                    self.show_deck_slide(path, i as usize, "phone")
+                }
                 _ => Task::none(),
             },
             "plan-go" => match idx {
@@ -477,6 +534,7 @@ impl Console {
                 self.live.segs.clear();
                 self.live.chosen = None;
                 self.live.interim.clear();
+                (self.live.writing, self.live.writing_seg) = (0, None);
                 self.brain.reset();
                 Task::none()
             }
@@ -493,7 +551,7 @@ impl Console {
             }
             L::SimSend => {
                 let v = std::mem::take(&mut self.live.sim);
-                self.handle_final(&v, None, false, None)
+                self.handle_final(&v, None, false, None, None)
             }
             L::Search(v) => {
                 self.live.search = v;
@@ -594,16 +652,31 @@ impl Console {
             };
             c = column![
                 hint(&[("Press ", false), ("Start listening", true), (". What is said shows here.", false)]),
-                hint(&[("To test: the microphone menu → ", false), ("Test with a recording or video…", true), (", or type a sentence below.", false)]),
+                hint(&[("To test: the microphone menu → ", false), ("Test with a recording or video…", true), (", drop a recording on this window, or type a sentence below.", false)]),
             ];
         }
         for (i, sg) in self.live.segs.iter().enumerate() {
             let chosen = self.chosen_in(i);
             let copy = if chosen.is_some() { LiveMsg::PickCopy } else { LiveMsg::Copy(sg.text.clone()) };
-            c = c.push(iced::widget::mouse_area(self.seg_view(sg, chosen)).on_right_press(Message::Live(copy)));
+            let said = iced::widget::mouse_area(self.seg_view(sg, chosen)).on_right_press(Message::Live(copy));
+            c = c.push(match &sg.place {
+                None => El::from(said),
+                // (a test recording: where in it this was said; a press plays it again from there)
+                Some((name, at)) => {
+                    let at_ = fmt_time(*at);
+                    let one = |ink: Color| row![icon("play", 9.0, ink), words(at_.clone(), th::SMALL, 400, ink)].spacing(5).align_y(Alignment::Center);
+                    let b = button(hover(one(th::MUTED), one(th::GOLD))).padding(Padding { top: 11.0, ..Padding::ZERO }).style(|_, _| iced::widget::button::Style::default());
+                    let b = tip(b.on_press(Message::Frame(crate::FrameMsg::TestAt(name.clone(), *at))), "Play from here");
+                    row![container(b).width(if *at >= 3600.0 { 66.0 } else { 52.0 }), container(said).width(Length::Fill)].spacing(6).into()
+                }
+            });
         }
+        // (the words being written can be chosen too; 26 Dec 2026, the user: "allow me to select text as it is being written")
         if !self.live.interim.is_empty() {
-            c = c.push(arabic(self.live.interim.clone(), 20.0).line_height(1.9).color(INTERIM));
+            let chosen = self.chosen_in(self.live.segs.len());
+            let copy = if chosen.is_some() { LiveMsg::PickCopy } else { LiveMsg::Copy(self.live.interim.clone()) };
+            let said = self.words_of(self.live.writing, chosen, arabic(self.live.interim.clone(), 20.0).line_height(1.9).color(INTERIM));
+            c = c.push(iced::widget::mouse_area(said).on_right_press(Message::Live(copy)));
         }
         let typed = field_h("اكتب جملة للتجربة · type a sentence to test", &self.live.sim, |v| Message::Live(LiveMsg::Sim(v)), 32.0)
             .on_submit(Message::Live(LiveMsg::SimSend))
@@ -638,15 +711,18 @@ impl Console {
         let status = clamp(t(&self.status), 1, |x| muted(x).align(aca_ui::Align::Left).width(Length::Fill));
         panel(vec![h2("Transcript").into(), chip, tip(status, &self.status), gap(0.0), tbtn("Clear", Btn::Ghost, true, Some(Message::Live(LiveMsg::ClearTranscript)))], body.into())
     }
-    /// .seg: a sentence, with a box after it for each verse (gold) and each of our videos (coral) found in it
-    fn seg_view<'a>(&'a self, sg: &'a Seg, chosen: Option<(usize, usize)>) -> El<'a> {
+    /// A sentence's words, which the mouse can choose
+    fn words_of<'a>(&self, id: u64, chosen: Option<(usize, usize)>, p: aca_ui::Para) -> El<'a> {
         let held = match self.live.chosen {
-            Some(c) if c.held && c.from.0 == sg.id => Held::Here,
+            Some(c) if c.held && c.from.0 == id => Held::Here,
             Some(c) if c.held => Held::Elsewhere,
             _ => Held::No,
         };
-        let id = sg.id;
-        let words_of = move |p: aca_ui::Para| -> El<'a> { aca_ui::pick(p, chosen, held, Color { a: 0.3, ..th::GOLD }, move |x| Message::Live(LiveMsg::Pick(id, x))).into() };
+        aca_ui::pick(p, chosen, held, Color { a: 0.3, ..th::GOLD }, move |x| Message::Live(LiveMsg::Pick(id, x))).into()
+    }
+    /// .seg: a sentence, with a box after it for each verse (gold) and each of our videos (coral) found in it
+    fn seg_view<'a>(&'a self, sg: &'a Seg, chosen: Option<(usize, usize)>) -> El<'a> {
+        let words_of = |p: aca_ui::Para| self.words_of(sg.id, chosen, p);
         let chip = |label: String, ink: Color, m: Message, said: String| -> El<'a> {
             let (bg, line) = (Color { a: 0.1, ..ink }, Color { a: if ink == th::GOLD { 0.42 } else { 0.45 }, ..ink });
             let b = button(words(label, 13.0, 600, ink).font(plex_ar(600)).line_height(1.6)).padding([2, 8]).style(move |_, _| th::plain_button(bg, line, 3.0, ink)).on_press(m);

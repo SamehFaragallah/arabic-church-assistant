@@ -87,7 +87,7 @@ click 1550 23; typ "John 11:25"; sleep 1; key enter; check "5 top search: refere
 key k ctrl; key a ctrl; typ "زي العشار"; sleep 1.5; snap console 05-topsearch; key enter; check "5 Ctrl+K, a song" "lyrics زي العشار 1/7 by=search"; key esc
 
 # 6. plan and history
-click 33 435; click 613 173; typ "يوحنا ٣: ١٦"; key enter; typ "Romans 8:28-30"; click 138 241 "" "" 1
+click 33 494; click 613 173; typ "يوحنا ٣: ١٦"; key enter; typ "Romans 8:28-30"; click 138 241 "" "" 1
 ok "6 plan has 2 verses" "curl -s $A/api/plan | grep -q 'Romans 8:28-30'"
 click 233 241 "" "" 1; check "6 Next in plan (1)" "show John 3:16 by=plan"; click 33 1000; key n; check "6 N (2)" "show Romans 8:28-30 by=plan"
 python -c "import json;print(json.dumps({'action':'play','id':'qaLongTitle1','title':'ترنيمة طويلة الاسم جداً للتجربة | طبقة 2 | توزيع وكلمات ولحن من قائمة طويلة'},ensure_ascii=False))" > "$DATA/video.json"
@@ -97,7 +97,7 @@ ok "6 a video's preview shows its title, not black (gap 2)" "[ \"\$(blank consol
 # stopped, the banner goes and the layout is as measured again)
 curl -s -X POST -H "Content-Type: application/json" -d '{"action":"stop"}' "$A/api/video" >/dev/null; sleep 2
 check "6 the video stopped" "clear * by=*"
-click 33 495 "" "" 1.5; snap console 06-history; click 227 281 "" "" 1; check "6 a History row (the second: the newest is the video) back on the screen" "show * by=history"
+click 33 552 "" "" 1.5; snap console 06-history; click 227 281 "" "" 1; check "6 a History row (the second: the newest is the video) back on the screen" "show * by=history"
 
 # 7. a picture (added through the server's call, as the console's Upload sends it), shown, zoomed
 python -c "
@@ -159,14 +159,34 @@ w.writeframes(b''.join(struct.pack('<h',int(9000*math.sin(i*0.0576))) for i in r
 python -c "import json,sys;print(json.dumps({'paths':[sys.argv[1]]}))" "$RW\\${DATA//\//\\}\\qa-tone.wav" > "$DATA/sound.json"
 curl -s -X POST -H "Content-Type: application/json" --data-binary "@$DATA/sound.json" "$A/api/sounds/add" >/dev/null
 plays() { curl -s "$A/api/sounds" | python -c "import sys,json; print(len([p for p in json.load(sys.stdin)['playing'] if not p['going']]))"; }
-click 33 377 "" "" 1.5; ok "7b the sound added is in the list" "curl -s $A/api/sounds | grep -q '\"name\":\"qa-tone\"'"; snap console 07b-sounds
+click 33 435 "" "" 1.5; ok "7b the sound added is in the list" "curl -s $A/api/sounds | grep -q '\"name\":\"qa-tone\"'"; snap console 07b-sounds
 click 170 214; ok "7b a press on its tile plays it" "[ \$(plays) = 1 ]"; snap console 07b-playing
 click 170 214; ok "7b another press stops it" "[ \$(plays) = 0 ]"
 key 1; ok "7b its key plays it" "[ \$(plays) = 1 ]"; click 33 83 "" "" 1; ok "7b it goes on under another tab" "[ \$(plays) = 1 ]"
 curl -s -X POST -H "Content-Type: application/json" -d '{"over":0}' "$A/api/sounds/stop" >/dev/null
 
+# 7c. a presentation (26 Dec 2026; made here: red, green, a blue slide left out of the show, white): a slide on the screen, the
+# arrow, "See all the slides" (the PowerPoint tab), a slide pressed there
+python -c "
+import zipfile
+P='http://schemas.openxmlformats.org/'; R=P+'officeDocument/2006/relationships'; N='xmlns:a=\"%sdrawingml/2006/main\" xmlns:r=\"%s\" xmlns:p=\"%spresentationml/2006/main\"'%(P,R,P)
+rels=lambda l:'<Relationships xmlns=\"%spackage/2006/relationships\">'%P+''.join('<Relationship Id=\"r%d\" Type=\"%s/%s\" Target=\"%s\"/>'%(i,R,k,t) for i,k,t in l)+'</Relationships>'
+z=zipfile.ZipFile('$DATA/qa deck.pptx','w'); C=['DC2828','28C83C','2850DC','F0F0F0']
+z.writestr('_rels/.rels',rels([(1,'officeDocument','ppt/presentation.xml')]))
+z.writestr('ppt/presentation.xml','<p:presentation %s><p:sldIdLst>%s</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>'%(N,''.join('<p:sldId id=\"%d\" r:id=\"r%d\"/>'%(256+i,i+1) for i in range(4))))
+z.writestr('ppt/_rels/presentation.xml.rels',rels([(i+1,'slide','slides/slide%d.xml'%(i+1)) for i in range(4)]))
+for i,c in enumerate(C): z.writestr('ppt/slides/slide%d.xml'%(i+1),'<p:sld %s%s><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"%s\"/></a:solidFill></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr/><p:grpSpPr/></p:spTree></p:cSld></p:sld>'%(N,' show=\"0\"' if i==2 else '',c))
+z.close()"
+python -c "import json,sys;print(json.dumps({'path':sys.argv[1],'i':0}))" "$RW\\${DATA//\//\\}\\qa deck.pptx" > "$DATA/deck.json"
+curl -s -X POST -H "Content-Type: application/json" --data-binary "@$DATA/deck.json" "$A/api/decks/show" >/dev/null; sleep 1.2
+got=$(near display 960 540 220,40,40); ok "7c a slide of a presentation on the display ($got)" "[ '$got' = yes ]"
+key right; got=$(near display 960 540 40,200,60); ok "7c the arrow: the next slide ($got)" "[ '$got' = yes ]"
+click 2352 399 "" "" 2; snap console 07c-powerpoint; key right; got=$(near display 960 540 240,240,240); ok "7c the slide that is left out is passed over ($got)" "[ '$got' = yes ]"
+click 1271 322 "" "" 1.2; got=$(near display 960 540 40,200,60); ok "7c a slide pressed in the PowerPoint tab ($got)" "[ '$got' = yes ]"; snap console 07c-pressed
+rm -f "$DATA/qa deck.pptx" # (or it is the newest presentation in this computer's own list)
+
 # 8. Settings: font, background, interface language
-click 2527 23 "" "" 2.5; snap settings 08-settings 0.5; click 75 279 settings "" 1.2; click 373 320 settings; r "wheel?w=settings&x=500&y=600&d=3" 1.2; click 432 747 settings "" 1.5
+click 2527 23 "" "" 2.5; snap settings 08-settings 0.5; click 75 279 settings "" 1.2; click 373 396 settings; for i in 1 2 3; do r "wheel?w=settings&x=500&y=600&d=3" 0.8; done; click 432 697 settings "" 1.5
 ok "8 settings.json: Cairo, light" "grep -q '\"font\": *\"cairo\"' $DATA/settings.json && grep -q '\"background\": *\"light\"' $DATA/settings.json"
 click 33 83; click 1633 128; typ "John 3:16"; key enter; snap display 08-cairo-light 0.5
 click 80 88 settings "" 1.2; click 767 193 settings "" 2; ok "8 settings.json: Arabic" "grep -q '\"uiLang\": *\"ar\"' $DATA/settings.json"; snap console 08-console-arabic

@@ -42,6 +42,23 @@ if [ ! -f "$SRC/engine/models/$(json name)/$(json file)" ]; then
   unzip -q -o "$M/model.zip" 'models/*' -d "$SRC/engine"
   rm -rf "$M"
 fi
+# cloudflared (the phones' way in from any network), the version tools/cloudflared.json names, for this kind of Mac: from this
+# Mac's release kit, or fetched there once from Cloudflare's releases; checked against the SHA-256 they list
+if [ "$ARCH" = arm64 ]; then CF=darwin-arm64; else CF=darwin-amd64; fi
+cf() { sed -n "s/.*\"$CF\":.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$SRC/tools/cloudflared.json"; }
+top() { sed -n "s/^ *\"$1\": *\"\([^\"]*\)\".*/\1/p" "$SRC/tools/cloudflared.json"; }
+KIT="${ACA_KIT:-$HOME/Library/Application Support/ArabicChurchAssistant-ReleaseKit}/cloudflared/$(top version)/$CF"
+if [ ! -f "$KIT/cloudflared" ]; then
+  echo "-- cloudflared $(top version) from Cloudflare (once, about 20 MB)"
+  mkdir -p "$KIT"
+  curl -fL --retry 5 -o "$KIT/part.tgz" "$(top from)$(top version)/$(cf file)"
+  tar -xzf "$KIT/part.tgz" -C "$KIT" cloudflared; rm -f "$KIT/part.tgz"
+fi
+[ "$(shasum -a 256 "$KIT/cloudflared" | cut -d' ' -f1)" = "$(cf sha256)" ] || { rm -f "$KIT/cloudflared"; echo "cloudflared is not as Cloudflare released it: run this again." >&2; exit 1; }
+# (read whole before it is looked through: with pipefail, a grep that has seen enough ends codesign, and the check with it)
+SIGNED="$(codesign -dv --verbose=2 "$KIT/cloudflared" 2>&1 || true)"
+codesign --verify --strict "$KIT/cloudflared" && [[ "$SIGNED" == *'Authority=Developer ID Application: Cloudflare Inc.'* ]] ||
+  { echo "cloudflared's signature is not Cloudflare's." >&2; exit 1; }
 for f in web/remote.html engine/church-model.json data/en_kjv.json assets/fonts assets/icon-mac.png; do
   [ -e "$SRC/$f" ] || { echo "Missing from the workspace: $f" >&2; exit 1; }
 done
@@ -57,6 +74,9 @@ rustup target add "$TARGET" >/dev/null
 BIN="$SRC/target/mac/$TARGET/$PROFILE/arabic-church-assistant"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$NAME"
+# (beside the program: tools/mac-sign.sh keeps Cloudflare's own signature on it)
+cp "$KIT/cloudflared" "$APP/Contents/MacOS/cloudflared"
+chmod 755 "$APP/Contents/MacOS/cloudflared"
 
 # ---- Info.plist (the microphone line: macOS asks the person once, with these words, before the app hears anything)
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -113,6 +133,8 @@ R="$APP/Contents/Resources/app"
 mkdir -p "$R/data" "$R/assets"
 cp -R "$SRC/web" "$SRC/engine" "$R/"
 cp -R "$SRC/assets/fonts" "$R/assets/"
+mkdir -p "$R/engine/cloudflared"
+cp "$SRC/assets/licenses/cloudflared.txt" "$R/engine/cloudflared/LICENSE.txt"
 for f in songs.db songs-given.json songs.json apibible-bibles.json README.txt; do
   cp "$SRC/data/$f" "$R/data/"
 done

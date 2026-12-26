@@ -9,6 +9,9 @@ use aca_ui::i18n::{is_rtl, t};
 use aca_ui::theme::{self as th, Btn, Tone};
 use iced::widget::{Space, button, column, container, row, stack, text_editor};
 use iced::{Alignment, Color, Length, Padding, Task};
+
+/// A picture in the plan's rows is this wide (CSS px)
+const PIC: f32 = 118.0;
 use serde_json::{Value, json};
 use std::sync::{Arc, OnceLock};
 
@@ -290,12 +293,61 @@ impl Console {
                 let slides = model::song_slides(&song);
                 Task::batch([v, self.post_slide(&song, &slides, 0, "plan")])
             }
+            PlanItem::Deck { path, i, .. } => self.show_deck_slide(path, i, "plan"),
             PlanItem::Verse { r, .. } if r.verse.is_none() => {
                 self.picker_go(Some(r.book), Some(r.chapter));
                 self.select_view(View::Bible)
             }
             PlanItem::Verse { r, .. } => self.show(&VRef { lang: None, ..r }, "plan"),
         }
+    }
+    /// Pictures of what is in the plan (26 Dec 2026, the user: "if a video is saved, make it show the video thumbnail and name. If
+    /// it is a slide, show the slide preview for it"), while the tab is in view: a verse and a song's first slide drawn as the
+    /// screen draws them, a presentation's slide, a video's own picture.
+    pub(crate) fn plan_pictures(&mut self) -> Task<Message> {
+        if self.view != crate::View::Plan {
+            return Task::none();
+        }
+        let items = self.plan.items.clone();
+        let mut small = Vec::new();
+        for it in &items {
+            let state = match it {
+                PlanItem::Verse { r, .. } if r.verse.is_some() => self.verse_state(r),
+                PlanItem::Song { id, .. } => self.ly.lyrics.as_ref().and_then(|l| l.get(*id)).and_then(|s| {
+                    let slides = model::song_slides(s);
+                    let sl = slides.first()?;
+                    Some(json!({ "type": "lyrics", "song": { "id": s.id, "title": s.title, "slide": 0, "total": slides.len(),
+                        "tag": if sl.chorus { "القرار" } else { "" }, "look": model::slide_look(s, sl), "lines": sl.lines } }))
+                }),
+                _ => None,
+            };
+            small.extend(state.map(|s| (it.key(), s)));
+        }
+        let sv = self.settings_value();
+        self.preview.small(&small, &sv);
+        let videos = items.iter().filter_map(|it| if let PlanItem::Video { id, .. } = it { Some(id.clone()) } else { None }).collect();
+        let mut t = vec![self.want_thumbs(videos)];
+        for it in &items {
+            if let PlanItem::Deck { path, i, .. } = it {
+                t.push(self.want_slide(path, *i, PIC, false));
+            }
+        }
+        Task::batch(t)
+    }
+    fn plan_pic(&self, it: &PlanItem) -> El<'_> {
+        let h = (PIC * 9.0 / 16.0).round();
+        let pic: El = match it {
+            PlanItem::Video { id, .. } => match self.vid.thumbs.get(id) {
+                Some(x) => iced::widget::image(x.clone()).width(PIC).height(h).content_fit(iced::ContentFit::Cover).into(),
+                None => container(icon("video", 20.0, th::MUTED)).center_x(PIC).center_y(h).into(),
+            },
+            PlanItem::Deck { path, i, .. } => self.deck_pic(path, *i, PIC),
+            _ => match self.preview.small_view(&it.key(), PIC) {
+                Some(e) => e.map(|_| Message::Noop),
+                None => container(icon(if matches!(it, PlanItem::Song { .. }) { "lyrics" } else { "book" }, 20.0, th::MUTED)).center_x(PIC).center_y(h).into(),
+            },
+        };
+        container(container(pic).width(PIC).height(h).clip(true)).padding(1).style(|_| th::boxed(Color::BLACK, th::LINE_2, 5.0)).into()
     }
     /// markPlan: the plan's place follows the verse up
     pub(crate) fn mark_plan(&mut self) {
@@ -542,6 +594,7 @@ impl Console {
             let (main, sub, go) = match it {
                 PlanItem::Video { title, .. } => (title.clone(), t("Hymn"), "Play"),
                 PlanItem::Song { title, .. } => (title.clone(), t("Song lyrics"), "Show"),
+                PlanItem::Deck { name, i, n, .. } => (name.clone(), t(&format!("PowerPoint · slide {} of {n}", i + 1)), "Show"),
                 PlanItem::Verse { r, label, label_en } => {
                     let tx = self.bible.as_ref().filter(|_| r.verse.is_some()).and_then(|b| b.verse(r.book as i64, r.chapter, r.verse.unwrap_or(0))).map(plain).unwrap_or_default();
                     let short: String = tx.chars().take(80).collect();
@@ -551,10 +604,11 @@ impl Console {
             };
             let on = i as i64 == self.plan.pos;
             let ib = |ic: &'static str, said: &str, enabled: bool, m: PlanMsg| tip(icon_btn(ic, 35.0, th::SOFT, Tone::FULL, enabled.then_some(Message::Plan(m))), said);
-            // .plan-row: its number, what it is, up, down, out, Show
+            // .plan-row: its number, how it looks, what it is, up, down, out, Show
             let r = row![
                 muted((i + 1).to_string()).align(aca_ui::Align::Center).width(26),
-                column![aca_ui::para(main).font(ar_font(600)).size(17.0).line_height(1.5).color(th::TEXT).width(Length::Fill), clamp(sub, 1, |x| muted(x).dir(aca_ui::Dir::Auto).width(Length::Fill))].width(Length::Fill),
+                self.plan_pic(it),
+                column![aca_ui::para(main.trim().to_string()).font(ar_font(600)).size(17.0).line_height(1.5).color(th::TEXT).align(crate::decks::start_side()).width(Length::Fill), clamp(sub, 1, |x| muted(x).dir(aca_ui::Dir::Auto).width(Length::Fill))].width(Length::Fill),
                 ib("up", "Move up", i > 0, PlanMsg::Move(i, -1)),
                 ib("down", "Move down", i + 1 < n, PlanMsg::Move(i, 1)),
                 ib("x", "Remove", true, PlanMsg::Remove(i)),

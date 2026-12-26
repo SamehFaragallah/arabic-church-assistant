@@ -26,6 +26,7 @@ pub fn defaults() -> Map<String, Value> {
         "macModelAsked": false,       // a Mac listening with Google was moved to Automatic once
         "nanoSlow": 0,                // the model's 3-second test on this computer, in seconds, when it was too slow (0: not)
         "speechHints": true,          // the cloud services that take hints are told the Bible book names and hymn titles to expect
+        "testFiles": [],              // the recordings tested with last, newest first (their paths): in the list of what to listen to
         "speechPhrases": true,        // the model on this computer listens out for the words on the screen (phraseList; since 3.4.30)
         "speechBoost": 1.5,           // … how strongly (the user, 21 Dec 2026: on, at 1.5)
         // detection
@@ -57,9 +58,13 @@ pub fn defaults() -> Map<String, Value> {
         "showEnglish": true,          // the English translation under the Arabic
         "textSize": 1,
         "lineSpacing": 1,             // the space between the lines of a verse on the display, times the font's own (0.7 – 1.3)
+        "slideLook": "own",           // how slides look: 'own' | 'tasbe7na' (as the Tasbe7na app shows them)
+        "textBold": 0,                // how bold the Arabic words are: 0 as the font is, 1 its bold, 2 as much heavier again
+        "showSongName": true,         // the song's name and «القرار» small under a song's words (off: larger words)
         "transition": "none",         // instant: no animation
         "transitionMs": 450,
         "showReference": true,        // the reference (يوحنا ٣: ١٦) after the verse's last word
+        "deckAcross": 0,              // PowerPoint: slides side by side in the console's list (0: by the window's width)
         "displayId": "",              // which monitor the display opens on ('' = the projector / second screen)
         "consoleDisplayId": "",       // which monitor the console (the controls) opens on ('' = the main screen)
         "displayAutoOpen": true,      // open the display when the app starts
@@ -95,8 +100,9 @@ fn allowed(k: &str) -> Option<&'static [&'static str]> {
         "speechProvider" => &["auto", "local", "google", "soniox"],
         "localModel" => &["nano"],
         "englishVersion" => &["kjv", "bsb", "web", "asv", "esv", "apibible"],
-        "font" => &["naskh", "cairo", "tajawal", "kufi", "readex", "amiri", "scheherazade"],
+        "font" => &["naskh", "cairo", "tajawal", "kufi", "readex", "amiri", "scheherazade", "jomhuria"],
         "layout" => &["full", "lower"],
+        "slideLook" => &["own", "tasbe7na"],
         "transition" => &["rise", "fade", "slideup", "slide", "zoom", "none"],
         "background" => &["dark", "black", "light", "transparent", "green"],
         _ => return None,
@@ -106,6 +112,8 @@ fn range(k: &str) -> Option<(f64, f64, f64)> {
     Some(match k {
         "textSize" => (0.5, 2.0, 1.0),
         "lineSpacing" => (0.7, 1.3, 1.0),
+        "textBold" => (0.0, 2.0, 0.0),
+        "deckAcross" => (0.0, 8.0, 0.0),
         "transitionMs" => (0.0, 3000.0, 450.0),
         "pause" => (0.25, 1.5, 0.5),
         "sensitivity" => (0.1, 0.9, 0.5),
@@ -332,7 +340,12 @@ pub fn load(file: &Path) -> (Settings, Loaded) {
         };
         secrets.insert(k.into(), Value::String(v));
     }
+    // (until 4.0.4 one switch hid the reference after a verse and the name under a song's words)
+    let both_off = raw.get("showReference") == Some(&Value::Bool(false)) && !raw.contains_key("showSongName");
     let mut s = js::assign(&defaults(), &clean(&Value::Object(migrate(raw))));
+    if both_off {
+        s.insert("showSongName".into(), json!(false));
+    }
     if !s.get("remotePin").and_then(Value::as_str).is_some_and(pin_ok) {
         s.insert("remotePin".into(), Value::String(new_pin()));
     }

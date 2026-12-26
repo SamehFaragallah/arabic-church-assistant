@@ -646,7 +646,15 @@ fn everyones_photos() {
     assert_eq!((ks("a").len(), t.get("/api/state").json()["link"]["see"].clone()), (2, json!(true)));
     // the program started again: whose they are is still known (and nothing of those that are gone)
     send("b", "c.png", &png_of(4, 4));
-    let kept: Value = serde_json::from_str(&std::fs::read_to_string(t.data.join("pictures-shared.json")).unwrap()).unwrap();
+    // (written a moment later, on a thread of its own)
+    let from = std::time::Instant::now();
+    let kept = loop {
+        let v: Value = std::fs::read_to_string(t.data.join("pictures-shared.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        if !v["phones"]["c.png"].is_null() || from.elapsed().as_secs() >= 5 {
+            break v;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
     assert_eq!((kept["phones"]["IMG_1.png"][1].clone(), kept["phones"]["IMG_1 (2).png"][1].clone(), kept["phones"]["held.jpg"].clone()), (json!("a"), json!("b"), Value::Null));
 }
 

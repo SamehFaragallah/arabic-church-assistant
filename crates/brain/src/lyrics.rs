@@ -269,18 +269,24 @@ impl AutoBrain {
         if no_song_up && verse {
             lines.let_go();
         }
-        if no_song_up && !verse && music {
+        // (with a song's words on the screen as well, since 26 Dec 2026: this sentence is none of its lines)
+        if (no_song_up || !self.old) && !verse && music {
             let ev = lines.evidence(text, now);
             hit = hit.or_else(|| lines.title(text)).or(ev).or_else(|| lines.searched(now));
         }
         let Some(mut hit) = hit else { return };
         // (of two songs with the same line, the one that is being sung: Psalm 103's words are in many)
-        if let Some((s, _)) = self.sung_last.filter(|(s, t)| !self.old && no_song_up && music && *s != hit.song && now - t < 60000.0) {
+        for (s, t) in [self.sung_last, self.line_last].into_iter().flatten().filter(|_| !self.old && no_song_up && music) {
+            if s == hit.song || now - t >= 60000.0 {
+                continue;
+            }
             if let Some(f) = lines.follow(text, now, s).iter().find(|f| f.mv && Some(f.block) >= hit.block) {
                 (hit.song, hit.slide) = (s, f.src);
+                break;
             }
         }
         self.sing_hit(hit.song);
+        self.line_last = Some((hit.song, now));
         if music {
             self.sung_last = Some((hit.song, now));
         }
@@ -308,28 +314,62 @@ impl AutoBrain {
         self.add_song_card(&s, hit.slide, text, via, verse, out);
     }
 
-    /// songCardEarly(text, seg) (app.js 2486-2497): words still being sung, the band playing and no song up: the song's
-    /// card as soon as a line of it is plain
+    /// songCardEarly(text, seg) (app.js 2486-2497): words still being sung, the band playing: the song's card as soon as a
+    /// line of it is plain. Also while another song is on (its words on the screen, or its video), since 26 Dec 2026: only the
+    /// card comes, the slides on the screen stay as they are (`SongLines::sung`).
     pub(crate) fn song_card_early(&mut self, text: &str, seg: Option<f64>, out: &mut Vec<Act>) {
-        if self.lines.is_none() || self.lyrics.is_none() || self.ly_on.is_some() || !self.music_on() {
+        if self.lines.is_none() || self.lyrics.is_none() || (self.old && (self.ly_on.is_some() || !self.music_on())) {
             return;
         }
         if seg.is_some_and(|s| self.verse_segs.contains(&(s.floor() as i64))) {
             return; // (a verse was found in these words: the Bible)
         }
         let now = self.now();
-        let Some(hit) = self.lines.as_mut().and_then(|l| l.partial(text, now)) else { return };
-        self.sing_hit(hit.song);
-        let Some(s) = self.song_at(hit.song) else { return };
-        if self.song_card_again(&s, hit.slide, text, out) || now - self.ly_carded.get(&s.id).copied().unwrap_or(0.0) < 600000.0 {
-            return;
+        let (old, on, had, band) = (self.old, self.songs_on(), self.songs_had(), self.singing_on());
+        let hits = match self.lines.as_mut() {
+            Some(l) if old => l.partial(text, now).into_iter().collect(),
+            Some(l) => l.sung(text, now, &on, &had, band),
+            None => return,
+        };
+        if let Some(on) = self.lines.as_ref().and_then(|l| l.sung_on()).filter(|_| !old) {
+            self.sing_hit(on);
         }
-        self.ly_carded.insert(s.id, now);
-        if let Some(p) = self.pending_hymn() {
-            self.song_to_hymn_card(p, &s, hit.slide, out);
-            return;
+        // (two songs with the same line: both have their card, the likelier one's on top)
+        for hit in hits.into_iter().rev() {
+            self.sing_hit(hit.song);
+            let Some(s) = self.song_at(hit.song) else { continue };
+            self.line_last = Some((hit.song, now));
+            if self.song_card_again(&s, hit.slide, text, out) || now - self.ly_carded.get(&s.id).copied().unwrap_or(0.0) < 600000.0 {
+                continue;
+            }
+            self.ly_carded.insert(s.id, now);
+            if let Some(p) = self.pending_hymn() {
+                self.song_to_hymn_card(p, &s, hit.slide, out);
+                continue;
+            }
+            self.add_song_card(&s, hit.slide, text, None, false, out);
         }
-        self.add_song_card(&s, hit.slide, text, None, false, out);
+    }
+
+    /// the songs that are on: the one whose words are on the screen; the video's and the one heard last (a minute), as long as
+    /// their card is the one at the top (else singing brings it back there)
+    fn songs_on(&self) -> Vec<i64> {
+        let up = self.ly_on.as_ref().and_then(|l| self.lyrics.as_ref()?.by_id.get(&l.id)).map(|&i| i as i64);
+        let last = self.line_last.filter(|x| self.now() - x.1 < 60000.0).map(|x| x.0);
+        let top = |i: &i64| self.top.is_some() && self.song_at(*i).and_then(|s| self.ly_card_key(s.id)).map(|k| k.1) == self.top;
+        [up, self.sing_song_on().filter(top), last.filter(top)].into_iter().flatten().collect()
+    }
+    /// the songs that have their card, the one heard last first, then the newest
+    fn songs_had(&self) -> Vec<i64> {
+        let Some(l) = self.lyrics.as_ref() else { return Vec::new() };
+        let mut all: Vec<(f64, i64)> =
+            self.ly_card_el.keys().filter_map(|id| Some((self.ly_carded.get(id).copied().unwrap_or(0.0), *l.by_id.get(id)? as i64))).collect();
+        all.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        self.line_last.map(|x| x.0).into_iter().chain(all.into_iter().map(|x| x.1)).collect()
+    }
+    /// something is being sung: the band plays, or a song or a video is on the screen
+    fn singing_on(&self) -> bool {
+        self.music_on() || self.ly_on.is_some() || self.playing.is_some()
     }
 
     /// the song card (or hymn card) a song has: LyCard and its key

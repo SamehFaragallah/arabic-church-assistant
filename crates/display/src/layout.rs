@@ -1,6 +1,7 @@
 //! Where things go on the display and how large (display.html's CSS and its fit()). Sizes are in logical pixels of a
 //! window `w` x `h` (1vh = h/100, 1vw = w/100).
 use crate::state::{DisplayState, Screen, VerseText};
+use crate::tasbe7na as tas;
 use aca_ui::fonts::{self, font};
 use aca_ui::{Align, Dir, Para, Span};
 use iced::Color;
@@ -19,6 +20,10 @@ pub const fn rgb(h: u32) -> Color {
     Color { r: ((h >> 16) & 255) as f32 / 255.0, g: ((h >> 8) & 255) as f32 / 255.0, b: (h & 255) as f32 / 255.0, a: 1.0 }
 }
 pub fn colors(st: &DisplayState) -> Colors {
+    if st.settings.tasbe7na() && !st.settings.lower() {
+        let i = tas::ink(&st.settings);
+        return Colors { text: i.text, label: if i.edge { i.text } else { rgb(0x9e9e9e) }, en: i.en };
+    }
     if st.settings.background() == "light" { LIGHT } else { DARK }
 }
 
@@ -37,7 +42,7 @@ pub struct Block {
     pub over: Option<(Para, f32)>,
 }
 impl Block {
-    fn measure(&mut self) {
+    pub fn measure(&mut self) {
         let m = self.para.measure(Some(self.width));
         (self.height, self.lines) = (m.height, m.lines);
     }
@@ -64,7 +69,8 @@ pub enum Plan {
     Nothing,
     /// a video: black, a web view plays over it
     Black,
-    Slide { blocks: Vec<Block>, fit: Fit, lower: bool, width: f32 },
+    /// `corner`: a small text in the top left corner, this far from the left (Tasbe7na's look: the chapter)
+    Slide { blocks: Vec<Block>, fit: Fit, lower: bool, width: f32, corner: Option<(Block, f32)> },
     Picture { path: Option<PathBuf>, zoom: f32, x: f32, y: f32, turn: u8 },
     Link { kind: String, url: String, lower: bool },
 }
@@ -120,14 +126,47 @@ fn blocks(st: &DisplayState, sc: &Screen, fs: f32, w: f32, h: f32) -> Vec<Block>
     let r3 = |x: f32| (x * 1000.0).round() / 1000.0;
     let lh = r3(f.lh * ls) - if lower { 0.15 } else { 0.0 };
     let lyr = if lower { lh } else { r3(1.75 * ls) };
-    let ar = font(f.family, 400);
+    let (weight, heavier) = f.at(s.boldness());
+    let ar = font(f.family, weight);
     let ar_bold = font(f.family, 700);
     let text_w = if lower { w - 14.0 * vw } else { w - 10.0 * vw };
     let text_px = fs * vh * scale * f.scale;
     let align = if lower { Align::Right } else { Align::Center };
     let mut out = Vec::new();
+    // Tasbe7na's look (as a lower third too: its font and its signs, in our own box)
+    let ink = s.tasbe7na().then(|| tas::ink(&if lower { let mut d = s.clone(); d.merge(&serde_json::json!({ "background": if s.background() == "light" { "light" } else { "dark" } })); d } else { s.clone() }));
+    if let (Some(ink), false) = (&ink, lower) {
+        let (size, width) = (fs * vh * scale, w - 2.0 * tas::SIDE * w / 1920.0);
+        let line = |h_: f32| 1.0 + (tas::LINE - 1.0) * h_;
+        let _ = line;
+        let put = |spans: Vec<Span>, c: Color| tas::block(spans, c, ink.edge, heavier, size, h, width, Align::Center);
+        match sc {
+            Screen::Lyrics { lines, lead, chorus, marks, .. } => out.push(put(tas::song(lines, lead, *chorus, marks, ink), if *chorus { ink.chorus } else { ink.text })),
+            Screen::Show { verses, .. } => out.push(put(tas::verses(verses, s.tashkeel(), s.show_reference() || verses.len() > 1, ink), ink.text)),
+            Screen::Message { title, text } => {
+                if !title.is_empty() {
+                    out.push(tas::block(vec![Span::new(title.clone())], ink.chorus, ink.edge, heavier, 6.0 * vh * scale, h, width, Align::Center));
+                }
+                out.push(put(vec![Span::new(pre_line(text))], ink.text));
+            }
+            _ => {}
+        }
+        // (Settings -> Line spacing: 100 % is theirs)
+        for b in &mut out {
+            b.para = b.para.clone().line_height(r3(tas::LINE * ls));
+            if let Some((o, _)) = &mut b.over {
+                *o = o.clone().line_height(r3(tas::LINE * ls));
+            }
+        }
+        out.iter_mut().for_each(Block::measure);
+        return out;
+    }
     let block = |para: Para, top: f32, width: f32| Block { para, top, width, height: 0.0, lines: 0, over: None };
     match sc {
+        Screen::Lyrics { lines, lead, chorus, marks, .. } if ink.is_some() => {
+            let ink = ink.as_ref().expect("the look");
+            out.push(block(Para::rich(tas::song(lines, lead, *chorus, marks, ink)).font(ar).heavier(heavier).size(text_px).line_height(lyr).color(c.text).align(align).dir(Dir::Rtl), 0.0, text_w));
+        }
         Screen::Lyrics { title, tag, lines, .. } => {
             let mut spans = Vec::new();
             for ln in lines.iter().filter(|l| !l.is_empty()) {
@@ -138,9 +177,9 @@ fn blocks(st: &DisplayState, sc: &Screen, fs: f32, w: f32, h: f32) -> Vec<Block>
                     spans.push(Span::new(format!("\u{a0}\u{a0}×{n}")).color(c.label).font(ar_bold).scale(0.42).raise(0.168));
                 }
             }
-            out.push(block(Para::rich(spans).font(ar).size(text_px).line_height(lyr).color(c.text).align(align).dir(Dir::Rtl), 0.0, text_w));
+            out.push(block(Para::rich(spans).font(ar).heavier(heavier).size(text_px).line_height(lyr).color(c.text).align(align).dir(Dir::Rtl), 0.0, text_w));
             let foot = [title.as_str(), tag.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · ");
-            if !foot.is_empty() && s.show_reference() {
+            if !foot.is_empty() && s.show_song_name() {
                 let p = Para::rich(vec![Span::new(foot)]).font(ar_bold).size(fs * 0.34 * scale * vh);
                 out.push(block(p.line_height(fonts::normal_line_height(ar_bold)).color(c.label).align(align).dir(Dir::Rtl), 2.2 * vh, text_w));
             }
@@ -152,7 +191,7 @@ fn blocks(st: &DisplayState, sc: &Screen, fs: f32, w: f32, h: f32) -> Vec<Block>
                 out.push(block(p.line_height(fonts::normal_line_height(ar_bold)).color(c.label).align(align).dir(Dir::Auto), 0.0, text_w));
             }
             let top = if title.is_empty() { 0.0 } else if lower { vh } else { 2.4 * vh };
-            let p = Para::rich(vec![Span::new(pre_line(text))]).font(ar).size(text_px).line_height(lh).color(c.text);
+            let p = Para::rich(vec![Span::new(pre_line(text))]).font(ar).heavier(heavier).size(text_px).line_height(lh).color(c.text);
             out.push(block(p.align(align).dir(Dir::Auto), top, text_w));
         }
         Screen::Show { label, verses, .. } => {
@@ -160,7 +199,7 @@ fn blocks(st: &DisplayState, sc: &Screen, fs: f32, w: f32, h: f32) -> Vec<Block>
             if s.show_reference() && !label.is_empty() {
                 spans.push(Span::new(format!("\u{a0}\u{a0}{label}")).nowrap().color(c.label).font(ar_bold).scale(0.52).apart());
             }
-            out.push(block(Para::rich(spans).font(ar).size(text_px).line_height(lh).color(c.text).align(align).dir(Dir::Rtl), 0.0, text_w));
+            out.push(block(Para::rich(spans).font(ar).heavier(heavier).size(text_px).line_height(lh).color(c.text).align(align).dir(Dir::Rtl), 0.0, text_w));
         }
         _ => {}
     }
@@ -216,7 +255,16 @@ pub fn plan(st: &DisplayState, w: f32, h: f32) -> Plan {
         Screen::Link { kind, url } => Plan::Link { kind: kind.clone(), url: url.clone(), lower },
         _ => {
             let (blocks, fit) = fit(st, sc, w, h);
-            Plan::Slide { blocks, fit, lower, width: if lower { w - 14.0 * w / 100.0 } else { w - 10.0 * w / 100.0 } }
+            let s = &st.settings;
+            let corner = match sc {
+                Screen::Show { label, .. } if s.tasbe7na() && !lower && s.show_reference() && !label.is_empty() => {
+                    let (mut b, left) = tas::corner(label, &tas::ink(s), s.font().at(s.boldness()).1, h);
+                    b.measure();
+                    Some((b, left))
+                }
+                _ => None,
+            };
+            Plan::Slide { blocks, fit, lower, width: if lower { w - 14.0 * w / 100.0 } else { w - 10.0 * w / 100.0 }, corner }
         }
     }
 }
@@ -251,20 +299,23 @@ pub const FREE_OVER: f32 = 4.5;
 pub fn fit(st: &DisplayState, sc: &Screen, w: f32, h: f32) -> (Vec<Block>, Fit) {
     let lower = st.settings.lower();
     let (vh, vw, scale) = (h / 100.0, w / 100.0, st.settings.text_size());
-    let limit = h * if lower { 0.38 } else { 0.91 };
-    let most = if lower { 5.2 } else { 12.0 };
+    // (Tasbe7na's look: nearly the whole screen, its letters larger for their size)
+    let look = st.settings.tasbe7na() && !lower;
+    let limit = if look { h - 2.0 * tas::TALL * h / 1080.0 } else { h * if lower { 0.38 } else { 0.91 } };
+    let most = if lower { 5.2 } else if look { if matches!(sc, Screen::Lyrics { .. }) { tas::SONG } else { tas::VERSE } } else { 12.0 };
+    let en = if look { 0.7 } else { 1.0 };
     // (the slide's scrollHeight: its blocks and the room between them, and as a lower third its padding of 2.6vh)
     let pad = if lower { 2.0 * 2.6 * vh } else { 0.0 };
     let tall = |b: &[Block]| b.iter().map(|x| x.top + x.height).sum::<f32>();
     // (small: 1600 px wide on a 1080p projector, the same part of any other screen)
-    let small = |fs: f32| English { size: fs * vh * EN_LEAST * scale, line: 1.5, top: if lower { 1.2 } else { 3.0 } * vh, width: if lower { 86.0 * vw } else { (90.0 * vw).min(h * 1600.0 / 1080.0) } };
-    let large = |fs: f32, k: f32| English { size: fs * vh * k * scale, line: if lower { 1.3 } else { 1.25 }, top: if lower { 1.2 } else { 2.0 } * vh, width: if lower { 86.0 } else { 100.0 - 2.0 * FREE_SIDE } * vw };
+    let small = |fs: f32| English { size: fs * vh * EN_LEAST * scale * en, line: 1.5, top: if lower { 1.2 } else { 3.0 } * vh, width: if lower { 86.0 * vw } else { (90.0 * vw).min(h * 1600.0 / 1080.0) } };
+    let large = |fs: f32, k: f32| English { size: fs * vh * k * scale * en, line: if lower { 1.3 } else { 1.25 }, top: if lower { 1.2 } else { 2.0 } * vh, width: if lower { 86.0 } else { 100.0 - 2.0 * FREE_SIDE } * vw };
     let fs = largest(1.5, most, |fs| tall(&blocks(st, sc, fs, w, h)) + english(st, sc, small(fs)).map_or(0.0, |e| e.top + e.height) + pad <= limit);
     let mut b = blocks(st, sc, fs, w, h);
     // (the text's own block: after a message's title)
     let main = usize::from(matches!(sc, Screen::Message { title, .. } if !title.is_empty()));
     let f = st.settings.font();
-    let mut fit = Fit { fs_vh: fs, font_px: fs * vh * scale * f.scale, lines: b.get(main).map_or(0, |x| x.lines), limit, at_most: fs == most, ..Fit::default() };
+    let mut fit = Fit { fs_vh: fs, font_px: fs * vh * scale * if look { 1.0 } else { f.scale }, lines: b.get(main).map_or(0, |x| x.lines), limit, at_most: fs == most, ..Fit::default() };
     let en_limit = if lower { limit } else { h - (FREE_OVER + FREE_UNDER) * vh };
     let room = en_limit - pad - tall(&b);
     let k = largest(EN_LEAST, EN_MOST, |k| english(st, sc, large(fs, k)).is_none_or(|e| e.top + e.height <= room));

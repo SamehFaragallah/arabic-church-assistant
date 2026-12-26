@@ -6,7 +6,7 @@
 use aca_brain::{AutoBrain, Clock, Prebuilt, Source};
 use aca_console::model::{Card, Lyrics, Song, VRef, Vid, default_settings};
 use aca_console::{Act, Brain, Heard};
-use aca_quotes::{FuzzyQuoteIndex, QuoteIndex, Tokenizer};
+use aca_quotes::{FuzzyQuoteIndex, QuoteIndex, SecondLook, Tokenizer};
 use aca_text::Bible;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -29,6 +29,7 @@ pub struct World {
     pub ar: Arc<Bible>,
     pub fi: Arc<FuzzyQuoteIndex>,
     pub qi: Arc<QuoteIndex>,
+    pub second: Arc<SecondLook>,
     pub en: Vec<Arc<Bible>>,
     pub qe: Arc<QuoteIndex>,
     pub fe: Arc<FuzzyQuoteIndex>,
@@ -39,12 +40,13 @@ pub static WORLD: LazyLock<World> = LazyLock::new(|| {
     fi.build(&ar);
     let mut qi = QuoteIndex::new(Tokenizer::Arabic);
     qi.build(&[&ar]);
+    let second = Arc::new(SecondLook::new(&ar));
     let en: Vec<Arc<Bible>> = aca_brain::BUILT_IN_EN.iter().map(|v| Arc::new(bible(&format!("en_{v}.json")))).collect();
     let (qe, fe, kept) = match aca_brain_english(en.clone()) {
         Some(x) => x,
         None => panic!("english"),
     };
-    World { ar, fi: Arc::new(fi), qi: Arc::new(qi), en: kept, qe, fe }
+    World { ar, fi: Arc::new(fi), qi: Arc::new(qi), second, en: kept, qe, fe }
 });
 /// the English indexes as the brain builds them (through its own `english`)
 fn aca_brain_english(en: Vec<Arc<Bible>>) -> Option<(Arc<QuoteIndex>, Arc<FuzzyQuoteIndex>, Vec<Arc<Bible>>)> {
@@ -215,7 +217,7 @@ impl Page {
     }
     pub fn with(over: Value, srv: Srv, prebuilt: bool) -> Page {
         let w = &*WORLD;
-        Page::custom(over, srv, prebuilt.then(|| Prebuilt { quotes: w.qi.clone(), english: Some((w.qe.clone(), w.fe.clone(), w.en.clone())) }))
+        Page::custom(over, srv, prebuilt.then(|| Prebuilt { quotes: w.qi.clone(), second: Some(w.second.clone()), english: Some((w.qe.clone(), w.fe.clone(), w.en.clone())) }))
     }
     /// indexes given (pre: Some, then waited for) or built by the brain (None)
     pub fn custom(over: Value, srv: Srv, pre: Option<Prebuilt>) -> Page {

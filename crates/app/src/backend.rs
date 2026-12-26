@@ -29,6 +29,8 @@ pub enum SpeechChoice {
     /// The real one with no sound devices (`--speech silent`): the model and the detectors on test recordings only;
     /// a microphone of silence, nothing played.
     Silent,
+    /// The same without even that microphone (`--speech none`).
+    NoMicrophone,
     /// One given by the caller (tests).
     Given(Arc<dyn SpeechEngine>),
 }
@@ -238,9 +240,9 @@ impl Backend {
                 Arc::new(aca_speech::Speech::new(parts, aca_speech::speech::Waits::default()))
             }
             SpeechChoice::Off => Arc::new(Quiet::default()),
-            SpeechChoice::Silent => {
+            choice @ (SpeechChoice::Silent | SpeechChoice::NoMicrophone) => {
                 let mut parts = aca_speech::engine::Parts::system();
-                parts.host = Arc::new(crate::quiet::NoDevices);
+                parts.host = if matches!(choice, SpeechChoice::Silent) { Arc::new(crate::quiet::NoDevices) } else { Arc::new(crate::quiet::NoMicrophone) };
                 parts.engine_dir = folders.root.join("engine");
                 Arc::new(aca_speech::Speech::new(parts, aca_speech::speech::Waits::default()))
             }

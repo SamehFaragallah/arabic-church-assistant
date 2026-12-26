@@ -15,9 +15,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, UNIX_EPOCH};
 
-/// 4: and each song's slides sung more than once, "passes"; 3: Arabic songs only; 2: Tasbe7na's kinds of parts; 1: chorus
+/// 5: and where what is sung again begins and ends; 4: and each song's slides sung more than once, "passes"; 3: Arabic songs only; 2: Tasbe7na's kinds of parts; 1: chorus
 /// or not
-pub const LYRICS_FORMAT: i64 = 4;
+pub const LYRICS_FORMAT: i64 = 5;
 
 /// What an import gives: songs, songs with passes, the file's size.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +30,21 @@ pub struct Imported {
 /// Python's `" ".join(str(x).split())` (its whitespace: Rust's and U+001C to U+001F)
 fn words(s: &str) -> String {
     s.split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+/// A place in a line (in UTF-16 units, as Tasbe7na counts), once its spaces are tidied: in letters.
+fn tidy_place(line: &str, at: i64, tidy: &str) -> usize {
+    let (mut n, mut head) = (0i64, String::new());
+    for c in line.chars() {
+        if n >= at {
+            break;
+        }
+        n += c.len_utf16() as i64;
+        head.push(c);
+    }
+    let all = tidy.chars().count();
+    let before = words(&head).chars().count();
+    // (a space before the place stays, when words follow it)
+    (before + usize::from(before > 0 && before < all && head.ends_with(char::is_whitespace))).min(all)
 }
 /// Python's `str(x)` of a value from SQLite
 fn py_str(v: ValueRef) -> String {
@@ -72,11 +87,12 @@ fn json_of(v: ValueRef) -> Value {
 /// Reads a Tasbe7na song database (opened read-only) and writes the words of its songs as JSON, a slide at a time, the
 /// way the database divides them. Nothing else is taken from it (its Bible chapters are left out: the app has its own).
 /// Only its songs in Arabic are taken.
-/// The JSON: {"format": 4, "source", "imported" (ms), "count", "songs": [[id, title, author, [[kind, [[line, ...], ...]], ...]]],
+/// The JSON: {"format": 5, "source", "imported" (ms), "count", "songs": [[id, title, author, [[kind, [[line, ...], ...]], ...], marks]],
 /// "passes": {song id: [[slide number in the song, [times in a row it was sung, each time it came, ...]], ...]}}
 /// Each song's parts, slides and lines are in the database's own order (their ids). A part's kind is Tasbe7na's: 0 verse,
 /// 1 chorus, 2 bridge, 3 translation, 4 other, null when the song does not say. A line sung more than once ends with " ×N"
-/// (N times). (Format 1 had only 1 for the chorus and 0 for everything else.)
+/// (N times). (Format 1 had only 1 for the chorus and 0 for everything else.) `marks` (left out when there are none): where
+/// what is sung again begins and ends, [[slide number in the song, line, letter, times], ...], times 0 where it begins.
 pub fn import(src: &Path, out: &Path) -> Result<Imported, String> {
     let read = |e: rusqlite::Error| format!("That file could not be read as a song database: {e}");
     let db = Connection::open_with_flags(src, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(read)?;
@@ -104,6 +120,17 @@ pub fn import(src: &Path, out: &Path) -> Result<Imported, String> {
     }
     // a stretch of lines sung more than once: its last line says how many times
     let mut repeat: HashMap<String, i64> = HashMap::new();
+    // where it begins and ends, by the line: (the place in it, times; 0: it begins)
+    let mut places: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
+    if tables.contains("repetitions") && rows("pragma table_info(repetitions)", 2)?.iter().any(|x| py_str(r(&x[1])) == "closing_position") {
+        let int = |v: ValueRef| match v { ValueRef::Integer(i) => i, _ => 0 };
+        for x in rows("select start_segment, opening_position, end_segment, closing_position, repetitions from repetitions order by id", 5)? {
+            if int(r(&x[4])) > 1 {
+                places.entry(key(r(&x[0]))).or_default().push((int(r(&x[1])), 0));
+                places.entry(key(r(&x[2]))).or_default().push((int(r(&x[3])), int(r(&x[4]))));
+            }
+        }
+    }
     if tables.contains("repetitions") {
         for x in rows("select end_segment, repetitions from repetitions", 2)? {
             let times = match r(&x[1]) { ValueRef::Integer(i) => i, ValueRef::Real(f) => f as i64, _ => 0 };
@@ -112,10 +139,15 @@ pub fn import(src: &Path, out: &Path) -> Result<Imported, String> {
         }
     }
     let mut lines: HashMap<String, Vec<String>> = HashMap::new();
+    let mut marks: HashMap<String, Vec<(usize, usize, i64)>> = HashMap::new();
     for x in rows("select id, slide, content from segments order by id", 3)? {
         let text = words(&if py_truthy(r(&x[2])) { py_str(r(&x[2])) } else { String::new() });
         if !text.is_empty() {
             let times = repeat.get(&key(r(&x[0]))).copied().unwrap_or(0);
+            let n = lines.get(&key(r(&x[1]))).map_or(0, Vec::len);
+            for &(at, times) in places.get(&key(r(&x[0]))).map(Vec::as_slice).unwrap_or(&[]) {
+                marks.entry(key(r(&x[1]))).or_default().push((n, tidy_place(&py_str(r(&x[2])), at, &text), times));
+            }
             lines.entry(key(r(&x[1]))).or_default().push(if times > 1 { format!("{text} ×{times}") } else { text });
         }
     }
@@ -166,7 +198,13 @@ pub fn import(src: &Path, out: &Path) -> Result<Imported, String> {
             continue;
         }
         let sid = key(r(&x[0]));
-        songs.push(json!([json_of(r(&x[0])), words(&py_str(r(&x[2]))), authors.get(&sid).cloned().unwrap_or(json!("")), parts]));
+        let mut song = vec![json_of(r(&x[0])), json!(words(&py_str(r(&x[2])))), authors.get(&sid).cloned().unwrap_or(json!("")), json!(parts)];
+        let again: Vec<Value> = item_slides.get(&item).into_iter().flatten().enumerate()
+            .flat_map(|(k, s)| marks.get(s).into_iter().flatten().map(move |(line, at, times)| json!([k, line, at, times]))).collect();
+        if !again.is_empty() {
+            song.push(Value::Array(again));
+        }
+        songs.push(Value::Array(song));
         let got: Vec<Value> = item_slides.get(&item).into_iter().flatten().enumerate()
             .filter_map(|(k, s)| sung.get(s).filter(|l| !l.is_empty()).map(|l| json!([k, l]))).collect();
         if !got.is_empty() {

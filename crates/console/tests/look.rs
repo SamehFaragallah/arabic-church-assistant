@@ -205,6 +205,19 @@ fn a_verse_heard_is_tagged_and_carded() {
     let i = Page::new(W, H).draw(&mut c);
     let (n, w) = start(&i, th::ORANGE);
     assert!(n > 4 * 60 && w == 4, "orange: {n} places, {w} px wide");
+    // a card made a moment before its verse was certain: the verse goes up by itself, and the card says so
+    let (mut c, next) = hearing(&st);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
+    let k = Card { time: now, held: Some("not enough of its words were heard clearly".into()), ..verse_card(false) };
+    let up = Act::Show(k.r.clone(), "auto-quote".into());
+    hear(&mut c, &next, "هكذا احب الله", Heard { found: vec![], acts: vec![Act::Card(k)], ..Heard::default() });
+    assert!(start(&Page::new(W, H).draw(&mut c), th::ORANGE).0 > 4 * 60);
+    hear(&mut c, &next, "لانه هكذا احب الله العالم حتى بذل ابنه الوحيد", Heard { found: vec![], acts: vec![up], ..Heard::default() });
+    let i = Page::new(W, H).draw(&mut c);
+    // (a card whose verse was shown is drawn paler)
+    let pale = |c: Color| th::over(c.scale_alpha(0.62), th::PANEL);
+    let (green, orange) = (start(&i, pale(th::GREEN)).0, start(&i, pale(th::ORANGE)).0);
+    assert!(green > 4 * 60 && orange < 40, "green now: {green} green places, {orange} orange");
 }
 
 #[test]

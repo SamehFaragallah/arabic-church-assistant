@@ -312,7 +312,7 @@ impl Desk {
         let w = &*WORLD;
         let mut ab = AutoBrain::with_clock(Some(Arc::new(Client::new(&st.base)) as Arc<dyn Source>), Clock::manual(aca_console::now_ms()));
         if o.prebuilt {
-            ab = ab.prebuilt(Prebuilt { quotes: w.qi.clone(), english: Some((w.qe.clone(), w.fe.clone(), w.en.clone())) });
+            ab = ab.prebuilt(Prebuilt { quotes: w.qi.clone(), second: Some(w.second.clone()), english: Some((w.qe.clone(), w.fe.clone(), w.en.clone())) });
         }
         let b = Arc::new(Mutex::new(ab));
         let calls = Arc::new(Mutex::new(Vec::new()));

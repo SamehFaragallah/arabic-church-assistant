@@ -142,14 +142,14 @@ impl Server {
         } else {
             i.insert("turn".into(), json!(t));
         }
-        let made = std::fs::metadata(self.image_dir().join(&name)).ok().and_then(|m| m.modified().ok());
+        let made = std::fs::metadata(self.picture_file(&name)).ok().and_then(|m| m.modified().ok());
         i.insert("k".into(), json!(format!("{:016x}", SALT.hash_one((name, t, made)))));
     }
     /// `imageName(n)`: a picture's name as given, if it is one of them (never a path elsewhere)
     pub fn image_name(&self, n: Option<&Value>) -> Option<String> {
         let s = js::str_or(n, "");
         let b = basename(&s);
-        (!b.is_empty() && is_image(b) && self.image_dir().join(b).is_file()).then(|| b.to_string())
+        (!b.is_empty() && is_image(b) && self.picture_file(b).is_file()).then(|| b.to_string())
     }
     /// `saveImageUpload(req, res, who)`: a picture added (the console: chosen, dropped or pasted; the phone remote:
     /// chosen from the phone), its bytes the body and its name in X-File-Name. who: said in the log after its name.
@@ -261,6 +261,10 @@ impl Server {
                 return;
             }
             let mut i = json!({ "name": name, "url": format!("/images/{}", encode_uri_component(name)), "zoom": zoom, "x": x, "y": y });
+            // (a presentation's slide zoomed or moved is still that slide)
+            if let Some(d) = st.screen.get("image").filter(|_| up).and_then(|x| x.get("deck")) {
+                i["deck"] = d.clone();
+            }
             self.as_turned(st, Some(&mut i));
             self.set_screen_in(st, fx, crate::plan::obj(json!({ "type": "image", "image": i })), why);
         });
@@ -291,7 +295,7 @@ impl Server {
     /// `GET /images/<name>`
     pub(crate) fn image_file(&self, name: &str) -> Option<PathBuf> {
         let n = self.image_name(Some(&json!(name)))?;
-        Some(self.image_dir().join(n))
+        Some(self.picture_file(&n))
     }
     /// `GET /api/viewer/picture?k=…`: the picture on the screen, or one that was (it is in the Live list), for the phones that
     /// follow along (24 Dec 2026, the user: "actually show the image"). No PIN: only these, by the key those phones were given.
@@ -305,14 +309,14 @@ impl Server {
         let gone = || Response::new(404, "text/plain", Vec::new());
         let Some((name, turn)) = found else { return gone() };
         static ONE: Mutex<()> = Mutex::new(());
-        let b = self.made(&format!("phones|{k}"), &self.image_dir().join(&name), turn, (1280, 78), &ONE);
+        let b = self.made(&format!("phones|{k}"), &self.picture_file(&name), turn, (1280, 78), &ONE);
         b.map_or_else(gone, |b| Response::new(200, "image/jpeg", b.as_ref().clone()).header("Cache-Control", "private, max-age=86400, immutable"))
     }
     /// `sendThumb(res, n)`: a picture made small (320 wide, JPEG) for the phone's list; where it cannot be read, the
     /// picture itself
     pub fn thumb(&self, n: Option<&Value>) -> Response {
         let Some(name) = self.image_name(n) else { return Response::new(404, "text/plain", Vec::new()) };
-        let file = self.image_dir().join(&name);
+        let file = self.picture_file(&name);
         let turn = turn_of(&lk(&self.st), &name);
         let key = format!("{name}|{turn}|{:?}", std::fs::metadata(&file).ok().and_then(|m| m.modified().ok()));
         let ready = lk(&self.st).thumbs.get(&key);

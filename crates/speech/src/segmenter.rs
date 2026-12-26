@@ -171,6 +171,15 @@ impl Segmenter {
         out
     }
 
+    /// The sentence being said, as far as it was heard: live words out of turn (none while live words are off).
+    pub fn so_far(&mut self) -> Option<Piece> {
+        if !self.in_speech || self.speech < 12 || self.partial_frames >= self.max_frames {
+            return None;
+        }
+        self.since_partial = 0;
+        Some(Piece { kind: Kind::Partial, id: self.seg_id, audio: join(&self.frames), started: self.started_at })
+    }
+
     pub fn flush(&mut self) -> Vec<Piece> {
         let mut out = vec![];
         if self.in_speech && self.speech >= MIN_SPEECH {

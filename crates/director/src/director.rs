@@ -22,7 +22,7 @@
 
 use crate::align::{Seg, Weight, align_pairs, auto_quote_or_phrase, by_itself, eq_for, following, js_max, js_min, js_round, ref_key, seg, stretch};
 use crate::types::{Card, CardInfo, CardSource, Effect, Finished, Settings, ShowRef, Shown, Sighted};
-use aca_quotes::{AtHand, CardMatch, Detector, Lang, More, QuoteMatch, Told, en_tokens, is_english, soft};
+use aca_quotes::{AtHand, CardMatch, Detector, Lang, More, QuoteMatch, Second, Told, en_tokens, is_english, soft};
 use aca_songs::says_hymn;
 use aca_text::util::is_js_space;
 use aca_text::{Bible, NavDir, Passage, RefKind, VersePos, detect_nav_detail, find_refs, is_long_ref, lang_runs, qtokens, ref_label, tokenize};
@@ -326,6 +326,10 @@ pub struct Director {
     /// this sentence that have their card already ({ key, seg })
     live_c: Option<LiveQ>,
     live_cards: Vec<LiveQ>,
+    /// the verses that have a card from the second look (key, when): found for certain a moment later, they need no second one
+    second_cards: Vec<(String, f64)>,
+    /// `card` held a quote's card back: the second look doubts it
+    doubted: bool,
     carry: Option<Carry>,
     /// the words given now are a line of the song being sung (the brain says so before it gives them): a verse in them has
     /// its card, and does not go up over the singing
@@ -378,6 +382,8 @@ impl Director {
             live_done: None,
             live_c: None,
             live_cards: Vec::new(),
+            second_cards: Vec::new(),
+            doubted: false,
             carry: None,
             sung: false,
         }
@@ -789,6 +795,7 @@ impl Director {
             for c in &found {
                 self.card(c, Some(CardOpts { no_auto: true, why: Some("it was heard while the speech model was loading"), ..CardOpts::default() }), false);
             }
+            self.detector.second.finished(&text, t);
             return Finished { found, followed: false, quoted: false };
         }
         let en = is_english(&text);
@@ -803,6 +810,7 @@ impl Director {
         self.cursor_toks = None;
         self.cursor_seg = None;
         self.screen_context(t);
+        self.detector.look_again(&text, t, true);
         self.in_text = Some(InText { fin: true, text: text.clone(), en, len });
         self.arm(&text, true);
         self.opening(&text);
@@ -815,7 +823,12 @@ impl Director {
             }
             let c = Card::from(c);
             let named = hymn && c.source == CardSource::Quote;
-            let has_card = c.source == CardSource::Quote && self.live_carded(&format!("{}:{}:{}", c.book, c.chapter, c.verse.unwrap_or(0)), seg);
+            let key = match c.source {
+                CardSource::Quote => format!("{}:{}:{}", c.book, c.chapter, c.verse.unwrap_or(0)),
+                CardSource::Reference | CardSource::Context => c.key.clone().unwrap_or_default(),
+                _ => String::new(),
+            };
+            let has_card = !key.is_empty() && (self.live_carded(&key, seg) || self.second_carded(&key));
             let no = followed || named;
             let o = (no || has_card).then_some(CardOpts {
                 no_auto: no,
@@ -823,8 +836,11 @@ impl Director {
                 live: false,
                 has_card,
             });
+            self.doubted = false;
             if self.card(&c, o, false) {
                 found.push(c);
+            } else if self.doubted {
+                self.detector.forget(&key);
             } else if !old && c.source == CardSource::Quote && c.also_in.is_some() {
                 // (nothing came of it: the words are the verse's on the screen, or it is up. What is said next does not go on
                 //  from it)
@@ -846,13 +862,18 @@ impl Director {
                 self.show(ShowRef { book: cur.book, chapter: cur.chapter, verse: Some(cur.verse), verse_end: Some(n), lang: cur.lang, from: false }, Some("read-on"));
             }
         }
-        let nav = if found.iter().any(|c| c.source == CardSource::Reference) || followed { None } else { detect_nav_detail(&text) };
+        let referred = found.iter().any(|c| c.source == CardSource::Reference) || (!old && self.detector.said_early);
+        let nav = if referred || followed { None } else { detect_nav_detail(&text) };
         if let Some(nav) = nav {
             // («الابن الوحيد الذي هو في حضن الآب. طب والآية اللي قبليها …»: the one before the verse just quoted, not before
             //  the one that was up. 19 Dec 2026: Acts 3:5 went up for John 1:17)
             let quoted = found.iter().rev().find(|c| !old && c.source == CardSource::Quote && !c.probable).cloned();
             self.nav(nav.dir, en, nav.bare, quoted);
         }
+        if !en {
+            self.second_look(false, followed);
+        }
+        self.detector.second.finished(&text, t);
         self.in_text = None;
         // the sentence is finished: what it said since the verse went up is kept (for where the reader is in the verse)
         let seq = self.text_seq;
@@ -946,20 +967,45 @@ impl Director {
         self.cursor_seg = seg;
         let t = self.now();
         self.screen_context(t);
+        self.detector.look_again(text, t, false);
         self.in_text = Some(InText { fin: false, text: text.to_string(), en, len });
         self.arm(text, false);
         if !self.opening(text) {
             self.stopped(text, false);
             let followed = self.read_along(text, false);
             let t = self.now();
-            for c in self.detector.process_interim(text, t) {
-                self.card(&Card::from(c), None, true);
+            if self.detector.opts.old_rules {
+                for c in self.detector.process_interim(text, t) {
+                    self.card(&Card::from(c), None, true);
+                }
+            } else {
+                self.references_live(text, seg, t);
             }
             if !followed && !says_hymn(text) {
                 self.quote_live(text, seg);
             }
+            if !en {
+                self.second_look(true, followed);
+            }
         }
         self.in_text = None;
+    }
+    // A reference goes up while its sentence is still being said, as soon as it is certain, and has its card before that
+    // (Detector::references_live). It has one card: the finished sentence makes no second one.
+    fn references_live(&mut self, text: &str, seg: Option<f64>, t: f64) {
+        for x in self.detector.references_live(text, seg, t) {
+            let mut c = Card::from(x.card);
+            c.live = !x.sure;
+            let has_card = x.has_card || c.key.as_deref().is_some_and(|k| self.second_carded(k));
+            let o = if x.sure {
+                CardOpts { has_card, ..CardOpts::default() }
+            } else {
+                CardOpts { no_auto: true, why: Some("it is still being said"), has_card, ..CardOpts::default() }
+            };
+            if self.card(&c, Some(o), true) && !x.sure {
+                self.live_cards.push(LiveQ { key: c.key.clone().unwrap_or_default(), seg, n: 0 });
+            }
+        }
     }
     // A clear quote goes up while it is still being said, not when the sentence ends (Settings → Detection: quoteLive).
     // Words still being said can change, so the verse has to be found in two previews of the sentence, one after the other.
@@ -1004,7 +1050,7 @@ impl Director {
         if !up {
             let n = count(&was_c);
             self.live_c = Some(LiveQ { key: key.clone(), seg, n });
-            if self.live_carded(&key, seg) || n < if clear { 1 } else { 2 } {
+            if self.live_carded(&key, seg) || self.second_carded(&key) || n < if clear { 1 } else { 2 } {
                 return;
             }
             let Some(taken) = self.detector.take(&f, t) else { return };
@@ -1031,12 +1077,73 @@ impl Director {
         c.live = true;
         // on the screen now, or nothing: when these rules do not want it yet (its words fit what is on the screen as well,
         // or it only just left the screen) it is given back, and the finished sentence decides as it always did
-        let has_card = self.live_carded(&key, seg);
+        let has_card = self.live_carded(&key, seg) || self.second_carded(&key);
         if !self.card(&c, Some(CardOpts { live: true, has_card, ..CardOpts::default() }), true) {
             self.detector.untake(&taken);
         } else {
             self.live_done = Some(LiveQ { key, seg, n: 0 });
         }
+    }
+    // A second look at the words, after the rules above (26 Dec 2026, aca-quotes' second.rs): the verse that shares the most of them, in
+    // whatever order, when that is sure enough and nothing was found of it in the last minute and a half. And a place whose book was not
+    // understood («في موضوع 34 عدد 6»), when the words around it say whose it is. A card to check, never on the screen by itself. Not
+    // while a song is sung or played (its words are like many verses'), nor of the chapter being read: the reader's place decides there.
+    fn second_look(&mut self, partial: bool, followed: bool) {
+        let t = self.now();
+        if self.detector.opts.old_rules || followed || self.screen_type == "video" || self.song_up(t) || self.sung {
+            return;
+        }
+        let (verse, place) = self.detector.seen_again(t);
+        let up = if self.screen_type == "show" { self.current } else { None };
+        let reading = up.is_some() && self.reading();
+        let news = |s: &Second| {
+            up.is_none_or(|u| (u.book as i64, u.chapter) != (s.book, s.chapter) || !(reading || (u.verse..=u.end()).contains(&s.verse)))
+        };
+        let place = place.filter(|p| news(&p.0));
+        let mut cards = Vec::new();
+        if let Some((s, p)) = &place {
+            cards.push((*s, CardSource::Context, p.verse_end));
+        }
+        if let Some(s) = verse.filter(|s| news(s) && place.is_none_or(|p| (p.0.book, p.0.chapter, p.0.verse) != (s.book, s.chapter, s.verse))) {
+            cards.push((s, CardSource::Quote, None));
+        }
+        for (s, source, end) in cards {
+            let key = format!("{}:{}:{}", s.book, s.chapter, s.verse);
+            if self.second_carded(&key) || !self.detector.opts.quotes && source == CardSource::Quote {
+                continue;
+            }
+            let end = end.filter(|&e| self.bible.valid(s.book, Some(s.chapter), Some(e)));
+            let mut c = self.make_ref(VersePos { book: s.book as u8, chapter: s.chapter, verse: s.verse }, source, Lang::Ar, end);
+            c.key = Some(key.clone());
+            c.text = self.bible.verse(s.book, s.chapter, s.verse).map(str::to_string);
+            c.live = partial;
+            let quote = source == CardSource::Quote;
+            c.probable = !quote;
+            c.match_ = quote.then(|| CardMatch {
+                hits: s.shared,
+                coverage: s.coverage,
+                fuzzy: true,
+                fresh: None,
+                weight: s.weight,
+                block: Some(s.run),
+                block_w: None,
+                block_c: None,
+                whole: false,
+                intro: false,
+                more: None,
+                at_hand: None,
+                said: None,
+                second: true,
+            });
+            self.second_cards.retain(|x| t - x.1 < 90000.0);
+            self.second_cards.push((key, t));
+            self.card_out(c, CardInfo { partial, auto: false, held: quote.then(|| "not enough of its words were heard clearly".to_string()) });
+        }
+    }
+    /// The second look gave this verse its card in the last minute and a half.
+    fn second_carded(&self, key: &str) -> bool {
+        let t = self.now();
+        self.second_cards.iter().any(|x| x.0 == key && t - x.1 < 90000.0)
     }
     /// This sentence's words made a card of that verse already, while they were being said.
     fn live_carded(&self, key: &str, seg: Option<f64>) -> bool {
@@ -1197,6 +1304,18 @@ impl Director {
             && t - self.last_follow_at < 20000.0;
         if opts.is_some_and(|o| o.live) && (!auto || late) {
             return false; // (from words still being said: on the screen, or nothing yet)
+        }
+        // (a quote not clear enough to go up, of which the second look thinks little: talk that shares a few words with a verse, most
+        //  likely. No card; the words said next may still make one. 26 Dec 2026: 10 wrong cards an hour at church, 5 with this)
+        if c.source == CardSource::Quote
+            && !strong
+            && !grown
+            && !opts.is_some_and(|o| o.has_card)
+            && c.lang != Some(Lang::En)
+            && m.is_some_and(|m| self.detector.doubts(m, (c.book as i64, c.chapter, cv), partial, t))
+        {
+            self.doubted = true;
+            return false;
         }
         self.note_card(c);
         if late {

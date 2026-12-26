@@ -8,7 +8,8 @@
 set -euo pipefail
 APP="$1"; ZIP="$2"; SIGN="${MAC_SIGN_ID:--}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-# one program, no libraries. The hardened runtime and one entitlement, the microphone (the old app's JIT and library
+# our program, and beside it Cloudflare's (cloudflared), which keeps Cloudflare's own signature (a Developer ID, the hardened
+# runtime, a timestamp: what Apple asks of every program inside). No libraries. The hardened runtime and one entitlement, the microphone (the old app's JIT and library
 # entitlements were Electron's and Python's)
 cat > "$T/entitlements.plist" <<'ENT'
 <?xml version="1.0" encoding="UTF-8"?>

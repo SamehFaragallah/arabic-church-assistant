@@ -28,6 +28,13 @@ pub(crate) enum ListenBtn {
     Wait,
 }
 
+/// the files that are recordings, by their names' ends (what crates/speech reads)
+pub(crate) const RECORDINGS: [&str; 11] = ["mp3", "m4a", "wav", "mp4", "mkv", "mov", "aac", "ogg", "opus", "webm", "flac"];
+/// a path's file name
+fn file_name(p: &str) -> String {
+    p.rsplit(['/', '\\']).next().unwrap_or(p).to_string()
+}
+
 #[derive(Default)]
 pub(crate) struct FrameUi {
     pub menu: Option<Menu>,
@@ -49,6 +56,8 @@ pub(crate) struct FrameUi {
     pub file: Option<Value>,
     pub seeking: bool,
     pub seek: f32,
+    /// the name of the recording tested with now, or last
+    pub tested: Option<String>,
     pub display_open: bool,
     /// it fills its screen (else it is a window)
     pub display_full: bool,
@@ -90,6 +99,9 @@ pub enum FrameMsg {
     View(View),
     BannerClose,
     TestPause,
+    /// on or back, in seconds; and a place in a recording by its name (a sentence of the transcript)
+    TestSkip(f64),
+    TestAt(String, f64),
     TestStop,
     TestSeek(f32),
     TestSeekDone,
@@ -201,7 +213,8 @@ impl Console {
                     return Task::none();
                 }
                 let on = !self.frame.listening;
-                self.set_listening(on)
+                let phone = if on { self.listen_with_what() } else { Task::none() };
+                Task::batch([self.set_listening(on), phone])
             }
             F::ListenFailed => {
                 self.lost();
@@ -249,6 +262,37 @@ impl Console {
                 let paused = self.frame.file.as_ref().is_some_and(|f| s(f, "state") == "paused");
                 self.or_lost("/api/speech/file", json!({ "action": if paused { "resume" } else { "pause" } }))
             }
+            F::TestSkip(by) => {
+                let f = self.frame.file.clone().unwrap_or(Value::Null);
+                let (t, dur) = (model::fnum(f.get("t")).unwrap_or(0.0), model::fnum(f.get("dur")).unwrap_or(0.0));
+                if dur <= 0.0 {
+                    return Task::none();
+                }
+                // (pressed again before it is there: on from where it is going)
+                let from = if self.frame.seeking { dur * self.frame.seek as f64 / 100.0 } else { t };
+                self.frame.seek = (100.0 * (from + by).clamp(0.0, (dur - 1.0).max(0.0)) / dur) as f32;
+                self.frame.seeking = true;
+                self.frame_update(F::TestSeekDone)
+            }
+            F::TestAt(name, at) => {
+                let at = (at - 0.3).max(0.0);
+                let f = self.frame.file.clone().unwrap_or(Value::Null);
+                if s(&f, "name") == name {
+                    let dur = model::fnum(f.get("dur")).unwrap_or(0.0);
+                    if dur > 0.0 {
+                        (self.frame.seek, self.frame.seeking) = ((100.0 * at / dur) as f32, true);
+                    }
+                    self.after(800, Timer::Seek);
+                    let there = self.or_lost("/api/speech/file", json!({ "action": "seek", "t": at }));
+                    let play = if s(&f, "state") == "paused" { self.or_lost("/api/speech/file", json!({ "action": "resume" })) } else { Task::none() };
+                    return Task::batch([there, play]);
+                }
+                // (it is over: from there again)
+                match self.tests().into_iter().find(|p| file_name(p) == name) {
+                    Some(p) => self.start_file(p, at),
+                    None => Task::none(),
+                }
+            }
             F::TestStop => self.or_lost("/api/speech/file", json!({ "action": "stop" })),
             F::TestSeek(v) => {
                 self.frame.seeking = true;
@@ -267,7 +311,7 @@ impl Console {
             F::TestPicked(p) => {
                 self.refresh_inputs();
                 match p {
-                    Some(p) => self.start_file(p.to_string_lossy().into_owned()),
+                    Some(p) => self.start_file(p.to_string_lossy().into_owned(), 0.0),
                     None => Task::none(),
                 }
             }
@@ -487,7 +531,9 @@ impl Console {
         }
         // the sound desk's feed is muted or unplugged: said for as long as it lasts
         let inp = st.get("inputState").cloned().unwrap_or(Value::Null);
-        if self.frame.listening && truthy(inp.get("silent")) && state != "error" && state != "no-model" {
+        if self.frame.listening && truthy(inp.get("silent")) && s(&inp, "kind") == "phone" {
+            self.phone_silent();
+        } else if self.frame.listening && truthy(inp.get("silent")) && state != "error" && state != "no-model" {
             let name = if s(&inp, "name").is_empty() { t("the microphone") } else { s(&inp, "name").to_string() };
             self.banner(
                 vec![
@@ -649,12 +695,21 @@ impl Console {
                 opts.push((format!("loop:{}", s(x, "name")), either(format!("This PC's sound: {}", s(x, "name")), format!("صوت هذا الكمبيوتر: {}", s(x, "name"))), false));
             }
         }
+        opts.push(("phone".into(), crate::phone::NAME.into(), false));
         opts.push(("file".into(), "Test with a recording or video…".into(), false));
+        // (and those tested with last: one press)
+        for p in self.tests() {
+            let name = file_name(&p);
+            let name = name.rsplit_once('.').map_or(name.as_str(), |x| x.0);
+            opts.push((format!("file:{p}"), either(format!("Test with: {name}"), format!("جرّب بـ: {name}")), false));
+        }
         let sp = &self.frame.speech;
         let file = (sp.get("input").map(|i| s(i, "kind")) == Some("file")).then(|| sp.get("file")).flatten();
         let value = if let Some(name) = file.map(|f| s(f, "name")).filter(|n| !n.is_empty()) {
             opts.push(("cur".into(), either(format!("Testing: {name}"), format!("تجربة: {name}")), false));
             "cur".to_string()
+        } else if sp.get("input").map(|i| s(i, "kind")) == Some("phone") {
+            "phone".to_string()
         } else if self.ss("inputKind") == "loopback" {
             format!("loop:{}", self.ss("speakerName"))
         } else {
@@ -672,6 +727,12 @@ impl Console {
             let sh = self.shell.clone();
             return crate::net::bg(move || Message::Frame(FrameMsg::TestPicked(sh.pick_recording())));
         }
+        if let Some(p) = v.strip_prefix("file:") {
+            return self.start_file(p.to_string(), 0.0);
+        }
+        if v == "phone" {
+            return self.phone_update(crate::PhoneMsg::Open);
+        }
         if v == "cur" || v == "-" {
             return Task::none();
         }
@@ -682,11 +743,23 @@ impl Console {
             Err(e) => Message::Frame(FrameMsg::Fail(String::new(), e, "input".into())),
         })
     }
-    fn start_file(&mut self, path: String) -> Task<Message> {
-        self.post("/api/speech/input", json!({ "kind": "file", "path": path }), |r| match r {
+    /// the recordings tested with last (their paths), newest first
+    fn tests(&self) -> Vec<String> {
+        self.settings.get("testFiles").and_then(Value::as_array).into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect()
+    }
+    /// A recording listened to like the pastor, heard on the speakers, from `t` seconds into it
+    pub(crate) fn start_file(&mut self, path: String, t: f64) -> Task<Message> {
+        self.frame.tested = Some(file_name(&path));
+        let mut last = self.tests();
+        last.retain(|p| *p != path);
+        last.insert(0, path.clone());
+        last.truncate(8);
+        let keep = if last == self.tests() { Task::none() } else { self.save_settings(json!({ "testFiles": last })) };
+        let start = self.post("/api/speech/input", json!({ "kind": "file", "path": path, "t": t }), |r| match r {
             Ok(_) => Message::Frame(FrameMsg::Info("Testing with the recording: it plays on this PC's speakers and is listened to like the pastor.".into(), "test".into(), 6000)),
             Err(e) => Message::Frame(FrameMsg::Fail("Could not play that file: ".into(), e, "test".into())),
-        })
+        });
+        Task::batch([start, keep])
     }
     /// the test-recording bar (onFile, app.js 1561-1578)
     pub(crate) fn on_file(&mut self, f: Option<&Value>) {
@@ -704,6 +777,7 @@ impl Console {
             return;
         }
         let f = f.cloned().unwrap_or(Value::Null);
+        self.frame.tested = Some(s(&f, "name").to_string());
         if !self.frame.seeking {
             let (t, dur) = (model::fnum(f.get("t")).unwrap_or(0.0), model::fnum(f.get("dur")).unwrap_or(0.0));
             if dur > 0.0 {
@@ -742,6 +816,8 @@ impl Console {
                 t.push(self.open_phone_add());
                 t.push(self.img_thumbs());
             }
+            View::Decks => t.push(self.decks_in_view()),
+            View::Plan => t.push(self.plan_pictures()),
             View::Sounds => {
                 t.push(self.sounds_in_view(true));
                 t.push(self.load_sounds());
@@ -800,6 +876,10 @@ impl Console {
                 _ => Task::none(),
             };
         }
+        // (the phone's dialog: Esc closes it, no other key does anything)
+        if self.phone.open.is_some() {
+            return if named == Some(Named::Escape) { self.phone_update(crate::PhoneMsg::Close) } else { Task::none() };
+        }
         // (a name is typed on a sound's tile: no key is a shortcut)
         if self.snd.naming.is_some() {
             return Task::none();
@@ -823,6 +903,17 @@ impl Console {
         // the Sounds tab: 1 to 9 press its first nine sounds, F2 names the one whose options are open
         if let Some(m) = self.snd_key(&k) {
             return self.snd_update(m);
+        }
+        // a slide of a presentation on the screen: the arrows go from slide to slide, and so does a clicker (Page Up, Page Down)
+        if self.decks.on.is_some() {
+            let d = match named {
+                Some(Named::ArrowRight) | Some(Named::ArrowDown) | Some(Named::PageDown) => 1,
+                Some(Named::ArrowLeft) | Some(Named::ArrowUp) | Some(Named::PageUp) => -1,
+                _ => 0,
+            };
+            if d != 0 {
+                return self.step_deck(d, "arrows");
+            }
         }
         // the words of a song on the screen: the arrows go from slide to slide
         if self.scr.ly_on.is_some() {
@@ -900,6 +991,7 @@ impl Console {
             View::Lyrics => self.lyrics_view(),
             View::Hymns => self.videos_view(),
             View::Images => self.images_view(),
+            View::Decks => self.decks_view(),
             View::Sounds => self.sounds_view(),
             View::Plan => self.plan_view(),
             View::History => self.history_view(),
@@ -923,6 +1015,9 @@ impl Console {
         }
         if !self.peeks.is_empty() || self.dl_shown() {
             layers.push(self.corner_view());
+        }
+        if self.phone.open.is_some() {
+            layers.push(self.phone_dialog());
         }
         if let Some((q, _)) = &self.frame.confirm {
             layers.push(self.dialog(None, q, "", ("Cancel", "OK", Btn::Primary), FrameMsg::Confirm));
@@ -1089,19 +1184,24 @@ impl Console {
     fn test_bar(&self) -> El<'_> {
         let f = self.frame.file.clone().unwrap_or(Value::Null);
         let (tt, dur) = (model::fnum(f.get("t")).unwrap_or(0.0), model::fnum(f.get("dur")).unwrap_or(0.0));
+        // (while it is dragged, the time it will be let go at)
+        let tt = if self.frame.seeking && dur > 0.0 { dur * self.frame.seek as f64 / 100.0 } else { tt };
         let paused = s(&f, "state") == "paused";
+        let skip = |label: &str, by: f64, does: &str| tip(tbtn(label, Btn::Normal, true, Some(Message::Frame(FrameMsg::TestSkip(by)))), does);
         let seek = range(0.0, 100.0, 0.1, self.frame.seek, |v| Message::Frame(FrameMsg::TestSeek(v)), Message::Frame(FrameMsg::TestSeekDone), th::GREEN, Tone::FULL);
         let name = s(&f, "name").to_string();
         container(
             row![
                 icon("file", 15.0, th::GREEN),
                 container(clamp(name, 1, |x| words(x, 13.0, 500, th::TEXT))).max_width(460),
+                skip("−10 s", -10.0, "Back 10 seconds"),
+                tbtn(if paused { "Play" } else { "Pause" }, Btn::Normal, true, Some(Message::Frame(FrameMsg::TestPause))),
+                skip("+30 s", 30.0, "On 30 seconds"),
                 tip(seek, "Drag to jump in the recording"),
                 words(format!("{} / {}", fmt_time(tt), fmt_time(dur)), th::SMALL, 400, th::MUTED),
-                tbtn(if paused { "Play" } else { "Pause" }, Btn::Normal, true, Some(Message::Frame(FrameMsg::TestPause))),
                 tbtn("Stop test", Btn::Danger, true, Some(Message::Frame(FrameMsg::TestStop))),
             ]
-            .spacing(10)
+            .spacing(8)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
@@ -1118,7 +1218,9 @@ impl Console {
                 let ink = if on { th::TEXT } else if over { th::SOFT } else { th::MUTED };
                 // (the Bible's Arabic name takes two lines: the icon gives them the room, as in the page)
                 let size = if is_rtl() && v == View::Bible { 15.5 } else { 18.0 };
-                let inner = column![icon(ic, size, if on { th::GOLD } else { ink }), words(t(label), th::TINY, 500, ink).align(Align::Center).width(Length::Fill)].spacing(5).align_x(Alignment::Center);
+                // (a long word: whole, a little smaller)
+                let tiny = if v == View::Decks && !is_rtl() { 9.6 } else { th::TINY };
+                let inner = column![icon(ic, size, if on { th::GOLD } else { ink }), words(t(label), tiny, 500, ink).align(Align::Center).width(Length::Fill)].spacing(5).align_x(Alignment::Center);
                 button(container(inner).center_x(Length::Fill).center_y(Length::Fill)).width(th::RAIL_ITEM[0]).height(Length::Fill).padding(0).style(th::tab(on)).on_press(Message::Frame(FrameMsg::View(v))).into()
             };
             let b = hover(one(false), one(true));
@@ -1145,6 +1247,7 @@ impl Console {
             item(View::Lyrics, "lyrics", "Lyrics", String::new(), false),
             item(View::Hymns, "video", "Videos", String::new(), false),
             item(View::Images, "image", "Images", String::new(), false),
+            item(View::Decks, "slides", "PowerPoint", String::new(), false),
             item(View::Sounds, "volume", "Sounds", sounds_n, true),
             item(View::Plan, "list", "Plan", plan_n, false),
             item(View::History, "clock", "History", String::new(), false),

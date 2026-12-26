@@ -55,6 +55,14 @@ pub trait Tunnel: Send + Sync {
     fn is_pictures_code(&self, _code: &str) -> bool {
         false
     }
+    /// And for the page that makes a phone the microphone (26 Dec 2026), the same way.
+    fn mic(&self) -> Value {
+        json!({ "state": "error", "message": "", "url": null })
+    }
+    fn open_mic(&self) {}
+    fn is_mic_code(&self, _code: &str) -> bool {
+        false
+    }
 }
 
 /// The YouTube playlists (server.js 1204-1431, crate media).

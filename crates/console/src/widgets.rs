@@ -286,14 +286,21 @@ pub fn share<'a>(a: impl Into<El<'a>>, b: impl Into<El<'a>>, least: (f32, f32), 
 /// CSS grid `repeat(auto-fill, minmax(min, 1fr))`: as many equal columns as fit, each row as tall as its tallest part.
 /// gap: between two columns, two rows.
 pub fn auto_grid<'a>(parts: Vec<El<'a>>, min: f32, gap: [f32; 2]) -> El<'a> {
-    struct Grid {
-        min: f32,
+    grid(parts, move |w| ((w + gap[0]) / (min + gap[0])).floor() as usize, gap)
+}
+/// The same with so many columns
+pub fn grid_of<'a>(parts: Vec<El<'a>>, cols: usize, gap: [f32; 2]) -> El<'a> {
+    grid(parts, move |_| cols, gap)
+}
+fn grid<'a>(parts: Vec<El<'a>>, cols: impl Fn(f32) -> usize + 'static, gap: [f32; 2]) -> El<'a> {
+    struct Grid<F> {
+        cols: F,
         gap: [f32; 2],
     }
-    impl Place for Grid {
+    impl<F: Fn(f32) -> usize> Place for Grid<F> {
         fn place(&self, n: usize, lay: Lay<'_>, most: Size, _least: Size) -> Node {
             let (w, [gx, gy]) = (most.width, self.gap);
-            let cols = (((w + gx) / (self.min + gx)).floor() as usize).max(1);
+            let cols = (self.cols)(w).max(1);
             let cw = ((w - gx * (cols as f32 - 1.0)) / cols as f32).max(1.0);
             let (mut y, mut nodes) = (0.0f32, Vec::with_capacity(n));
             for from in (0..n).step_by(cols) {
@@ -313,7 +320,7 @@ pub fn auto_grid<'a>(parts: Vec<El<'a>>, min: f32, gap: [f32; 2]) -> El<'a> {
             node(Size::new(w, (y - gy).max(0.0)), nodes)
         }
     }
-    of(parts, Grid { min, gap })
+    of(parts, Grid { cols, gap })
 }
 
 /// One part under another, the second at the foot of the place when there is room to spare (`margin-top: auto`)

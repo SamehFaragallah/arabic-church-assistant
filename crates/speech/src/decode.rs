@@ -35,6 +35,8 @@ pub struct SymphoniaSource {
     pre_skip: usize,
     /// seconds read so far (when packets carry no time)
     t: f64,
+    /// the first piece, read when the file was opened: what the sound really is, its rate and channels
+    first: Option<(f64, Vec<f32>)>,
 }
 
 fn err(e: SymError) -> String {
@@ -83,21 +85,15 @@ impl SymphoniaSource {
             (Some(n), None) if rate > 0 => n as f64 / rate as f64,
             _ => 0.0,
         };
-        Ok(Box::new(SymphoniaSource { format, dec, track: id, rate, channels, duration, tb: p.time_base, skip: pre_skip, pre_skip, t: 0.0 }))
+        let mut s = SymphoniaSource { format, dec, track: id, rate, channels, duration, tb: p.time_base, skip: pre_skip, pre_skip, t: 0.0, first: None };
+        // An M4A or an MP4 does not say how many channels it has, and a livestream's HE-AAC is half the rate it says (its other
+        // half is made up by players that know how): the first piece tells. (26 Dec 2026: every iPhone recording was "no sound in
+        // it" here since 4.0.0, and Facebook's sound would have been twice as fast.)
+        s.first = s.read()?;
+        Ok(Box::new(s))
     }
-}
-
-impl SoundSource for SymphoniaSource {
-    fn rate(&self) -> u32 {
-        self.rate
-    }
-    fn channels(&self) -> usize {
-        self.channels
-    }
-    fn duration(&self) -> f64 {
-        self.duration
-    }
-    fn next(&mut self) -> Result<Option<(f64, Vec<f32>)>, String> {
+    /// The next piece of the file.
+    fn read(&mut self) -> Result<Option<(f64, Vec<f32>)>, String> {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(p) => p,
@@ -117,12 +113,7 @@ impl SoundSource for SymphoniaSource {
                 Dec::Sym(d) => match d.decode(&packet) {
                     Ok(buf) => {
                         let spec = *buf.spec();
-                        if self.rate == 0 {
-                            self.rate = spec.rate;
-                        }
-                        if self.channels == 0 {
-                            self.channels = spec.channels.count();
-                        }
+                        (self.rate, self.channels) = (spec.rate, spec.channels.count());
                         let mut sb = SampleBuffer::<f32>::new(buf.capacity() as u64, spec);
                         sb.copy_interleaved_ref(buf);
                         sb.samples().to_vec()
@@ -144,8 +135,27 @@ impl SoundSource for SymphoniaSource {
             return Ok(Some((t, x)));
         }
     }
+}
+
+impl SoundSource for SymphoniaSource {
+    fn rate(&self) -> u32 {
+        self.rate
+    }
+    fn channels(&self) -> usize {
+        self.channels
+    }
+    fn duration(&self) -> f64 {
+        self.duration
+    }
+    fn next(&mut self) -> Result<Option<(f64, Vec<f32>)>, String> {
+        if let Some(x) = self.first.take() {
+            return Ok(Some(x));
+        }
+        self.read()
+    }
     fn seek(&mut self, t: f64) -> Result<f64, String> {
         let to = SeekTo::Time { time: Time::from(t.max(0.0)), track_id: Some(self.track) };
+        self.first = None;
         let s = self.format.seek(SeekMode::Accurate, to).map_err(err)?;
         match &mut self.dec {
             Dec::Sym(d) => d.reset(),

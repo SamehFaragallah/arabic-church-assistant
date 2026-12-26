@@ -532,26 +532,19 @@ impl Settings {
         let mut spk: Vec<(String, String)> = vec![first("Everything this PC plays", def_spk)];
         spk.extend(spk_l.iter().filter(|x| !truthy(x.get("default"))).map(|x| (name_of(x), name_of(x))));
         let loopback_off = self.devices.get("loopback") == Some(&Value::Bool(false));
+        // (while a phone is the microphone, none of this computer's own is)
+        let phone_on = self.eng["input"]["kind"] == "phone";
 
-        let mut lit = false;
+        let mut lit = phone_on;
         let mut draw = |items: &[(String, String)], k: &'static str, key: &str| -> Element<'_, Message> {
             let chosen = str_of(self.s.get(key));
             let mut c = column![];
             for (i, (name, label)) in items.iter().enumerate() {
-                let on = kind == k && chosen == *name;
+                let on = kind == k && chosen == *name && !phone_on;
                 let meter_on = on && !lit;
                 lit |= on;
-                let mark: Element<'_, Message> = if on { dot(8.0, GOLD) } else { Space::new().into() };
-                let radio = container(mark).width(18.0).height(18.0).center(18.0).style(boxed_w(Color::TRANSPARENT, if on { GOLD } else { hex(0x4a4f57) }, 1.5, 9.0));
-                let n = if meter_on { (self.lvl * 8.0).round() as usize } else { 0 };
-                let speech = self.level.1 > 0.5;
-                let mut meter = row![].spacing(3).align_y(iced::Alignment::End).height(18.0);
-                for j in 0..8 {
-                    let c = if j < n { if speech { GREEN } else { hex(0x8a9099) } } else { LINE_2 };
-                    meter = meter.push(container(Space::new().width(4.0).height(4.0 + 2.0 * j as f32)).style(fill(c, 1.0)));
-                }
                 // (a name longer than its room takes two lines: it is what one chooses by)
-                let r = row![radio, words(label.clone(), 13.5, TEXT, 500), meter].spacing(14).align_y(MID);
+                let r = row![radio(on), words(label.clone(), 13.5, TEXT, 500), self.meter(meter_on)].spacing(14).align_y(MID);
                 // (each one's line lies on the last px of the one above; the first one's is not seen)
                 c = c.push(hline(if i > 0 { ROW_LINE } else { Color::TRANSPARENT })).push(
                     button(r).padding(list_pad(12.0, 16.0, i + 1 == items.len())).width(Length::Fill).style(list_row(None, WHITE_025)).on_press(Message::Input(k.to_string(), name.clone())),
@@ -563,10 +556,11 @@ impl Settings {
         let spk_el = draw(&spk, "loopback", "speakerName");
         let mhead = |s: &str| container(caps(s, 11.0, RAIL_H, 0.06)).padding(Padding { top: 10.0, right: 16.0, bottom: 6.0, left: 16.0 });
         let mut c = column![mhead("Microphones"), mics_el].spacing(5);
+        c = c.push(column![Space::new().height(1.0), hline(ROW_LINE), mhead("A phone")]).push(self.phone_row(phone_on));
         if !loopback_off {
             c = c.push(column![Space::new().height(1.0), hline(ROW_LINE), mhead("This PC's sound — a video, Zoom, a stream")]).push(spk_el);
         }
-        let mut text_all = format!("{} {}", t("Microphones"), mics.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" "));
+        let mut text_all = format!("{} {} {} QR", t("Microphones"), mics.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" "), t("A phone's microphone"));
         if !loopback_off {
             text_all += &format!(" {} {}", t("This PC's sound — a video, Zoom, a stream"), spk.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" "));
         }
@@ -586,6 +580,58 @@ impl Settings {
                 Item::Card(vec![U::plain(text_all, c)]),
             ],
         }
+    }
+
+    /// How loud the chosen input is: eight bars, green while someone speaks
+    fn meter(&self, on: bool) -> Element<'_, Message> {
+        let n = if on { (self.lvl * 8.0).round() as usize } else { 0 };
+        let speech = self.level.1 > 0.5;
+        let mut m = row![].spacing(3).align_y(iced::Alignment::End).height(18.0);
+        for j in 0..8 {
+            let c = if j < n { if speech { GREEN } else { hex(0x8a9099) } } else { LINE_2 };
+            m = m.push(container(Space::new().width(4.0).height(4.0 + 2.0 * j as f32)).style(fill(c, 1.0)));
+        }
+        m.into()
+    }
+    /// A phone's microphone (26 Dec 2026, the user: "I need them to be able to have this option to use their phone as the
+    /// microphone under mic settings too even if they have input devices"): pressed, the QR code of its page opens under it
+    fn phone_row(&self, on: bool) -> Element<'_, Message> {
+        const QR: f32 = 168.0;
+        let p = &self.phone;
+        let head = button(row![radio(on), words(t("A phone's microphone"), 13.5, TEXT, 500), self.meter(on)].spacing(14).align_y(MID))
+            .padding(list_pad(12.0, 16.0, false))
+            .width(Length::Fill)
+            .style(list_row(None, WHITE_025))
+            .on_press(Message::PhoneMic);
+        if !p.open {
+            return column![hline(Color::TRANSPARENT), head].into();
+        }
+        let failed = p.state == "error";
+        let code: Element<'_, Message> = match p.qr.as_ref().filter(|q| p.state == "on" && q.0 == p.url) {
+            Some((_, h)) => container(image(h.clone()).width(QR).height(QR).filter_method(image::FilterMethod::Nearest)).padding(8).style(fill(Color::WHITE, 8.0)).into(),
+            None => container(icon_w("phone", 30.0, MUTED, 1.6)).center(QR + 16.0).style(boxed(FIELD, LINE_2, 8.0)).into(),
+        };
+        let (mark, now) = if on {
+            (GREEN, "The phone is connected")
+        } else if failed {
+            (hex(0xe5484d), "No link. Is this computer on the internet?")
+        } else if p.state == "on" {
+            (GOLD, "Waiting for the phone")
+        } else {
+            (MUTED, "Making the link…")
+        };
+        let mut side = column![
+            words(t("Scan it with the phone's camera, then press the button on the page that opens."), 13.5, TEXT, 500).line_height(1.5),
+            row![dot(8.0, mark), words(t(now), 13.0, TEXT, 600).shrink()].spacing(8).align_y(MID),
+        ]
+        .spacing(12)
+        .width(Length::Fill)
+        .align_x(if aca_ui::i18n::is_rtl() { iced::Alignment::End } else { iced::Alignment::Start });
+        if failed {
+            side = side.push(btn("Try again", B::Normal, true, None, Some(Message::PhoneAgain)));
+        }
+        let body = container(row![code, side].spacing(18).align_y(MID)).padding(Padding { top: 4.0, right: 16.0, bottom: 16.0, left: 48.0 }).width(Length::Fill);
+        column![hline(Color::TRANSPARENT), head, body].into()
     }
 
     fn english(&self) -> Part<'_> {
@@ -994,7 +1040,9 @@ impl Settings {
         for key in DISPLAY_FONT_KEYS {
             let f = ARABIC_FONTS.iter().find(|f| f.key == key).copied().unwrap_or(ARABIC_FONTS[0]);
             let on = font_now == key;
-            let shown = T::new(sample.clone(), aca_ui::fonts::font(f.family, 400), 22.0, 1.75, TEXT).dir(Dir::Rtl).cut();
+            // (Jomhuria's letters are small in their size: as much larger as on the screen, in a line as high as the others')
+            let big = f.scale.max(1.2) / 1.2;
+            let shown = T::new(sample.clone(), aca_ui::fonts::font(f.family, 400), 22.0 * big, 1.75 / big, TEXT).dir(Dir::Rtl).cut();
             let body = column![
                 words(f.label, 13.0, TEXT, 600),
                 container(shown).padding([2.0, 0.0]),
@@ -1010,9 +1058,20 @@ impl Settings {
                     .into(),
             );
         }
+        // (Tasbe7na's look has its own font)
+        let style = str_or(&self.s, "slideLook", "own");
+        let own_font = if style == "tasbe7na" { "The slide style has its own font." } else { "" };
         let fonts = U::unit(
-            format!("{} {}", t("Arabic font"), DISPLAY_FONT_KEYS.iter().map(|k| aca_ui::fonts::arabic_font(k).label).collect::<Vec<_>>().join(" ")),
-            stack_of(k("Arabic font", &[], &[], Look::TOP), grid(tiles, 180.0, 8.0).middle().into()),
+            format!("{} {} {}", t("Arabic font"), t(own_font), DISPLAY_FONT_KEYS.iter().map(|k| aca_ui::fonts::arabic_font(k).label).collect::<Vec<_>>().join(" ")),
+            stack_of(k("Arabic font", &[], &[own_font], Look { sub: false, dim: !own_font.is_empty() }), grid(tiles, 180.0, 8.0).middle().into()),
+        );
+        let style = U::unit(
+            format!("{} {} {} {}", t("Slide style"), t("How songs and verses look on the screen."), t("This app’s"), t("Tasbe7na’s")),
+            row_wrap(
+                k("Slide style", &[], &["How songs and verses look on the screen."], Look::TOP),
+                seg(&[("own", "This app’s"), ("tasbe7na", "Tasbe7na’s")], &style, true, |v| Message::Choose("slideLook", v)),
+                Look::TOP,
+            ),
         );
         let tashkeel_note = if self.status.get("bibles").and_then(|b| b.get("ar")).and_then(Value::as_str) == Some("plain") {
             "The text with tashkeel is still downloading: the plain text is shown until then (restart the app with internet)."
@@ -1028,10 +1087,13 @@ impl Settings {
             id: None,
             title: "Text",
             items: vec![Item::Card(vec![
+                style,
                 fonts,
                 tashkeel,
                 self.range_row("textSize", "Text size", "", false, &[]),
+                self.range_row("textBold", "Boldness", "", false, &[]),
                 self.range_row("lineSpacing", "Line spacing", "", false, &[]),
+                self.sw_row("showSongName", "Song name under the words", "Off: the song’s words are larger.", &[], false, &[]),
                 self.sw_row("showEnglish", "English underneath", "", &[], false, &[]),
             ])],
         };
@@ -1416,6 +1478,11 @@ fn lhead<'a>(head: &str, said: &str) -> Element<'a, Message> {
     flow(vec![(Flex::Own, tx(head, 13.0, TEXT, 500).shrink().into()), (Flex::Own, said.into())], 8.0, 4.0).into()
 }
 
+/// The mark of a list's row: a ring, gold with a dot when it is the one chosen
+fn radio<'a>(on: bool) -> Element<'a, Message> {
+    let mark: Element<'a, Message> = if on { dot(8.0, GOLD) } else { Space::new().into() };
+    container(mark).width(18.0).height(18.0).center(18.0).style(boxed_w(Color::TRANSPARENT, if on { GOLD } else { hex(0x4a4f57) }, 1.5, 9.0)).into()
+}
 /// `.qr`: a white square round the code, 76 px
 fn qr_box<'a>(h: image::Handle) -> Element<'a, Message> {
     container(image(h).width(76.0).height(76.0).filter_method(image::FilterMethod::Nearest)).padding(6).style(fill(Color::WHITE, 8.0)).into()

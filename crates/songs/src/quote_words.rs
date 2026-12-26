@@ -227,6 +227,66 @@ pub fn align_words<V: AsRef<str>>(w: &[String], v: &[V], wv: &[f64], new_from: u
     Align { score: dp[at(nw, nv)], n: cnt[at(nw, nv)], w0, w1, v0, v1, fresh, block, block_w }
 }
 
+/// The longest stretch of `v` said in its order (each matched word at most one word on from the one before, in what was
+/// said and in `v`, as `align_words`' block) that ends among the words from `from` on
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Stretch {
+    /// how many words of `v`, and what they weigh
+    pub n: i64,
+    pub w: f64,
+    /// where it begins in the words said, and in `v`
+    pub w0: usize,
+    pub v0: usize,
+}
+/// (w, wj: as for `align_words`; buf: kept from one call to the next)
+pub fn stretch<V: AsRef<str>>(w: &[String], v: &[V], wv: &[f64], from: usize, wj: &[[String; 2]], buf: &mut Vec<Stretch>) -> Stretch {
+    let (nw, nv) = (w.len(), v.len());
+    let at = |i: usize, j: usize| i * (nv + 1) + j;
+    buf.clear();
+    buf.resize((nw + 1) * (nv + 1), Stretch::default());
+    let lens: Vec<usize> = v.iter().map(|x| jlen(x.as_ref())).collect();
+    let mut best = Stretch::default();
+    let better = |a: &Stretch, b: &Stretch| a.w > b.w || (a.w == b.w && a.n > b.n);
+    for i in 1..=nw {
+        let (one, lw) = (&w[i - 1], jlen(&w[i - 1]));
+        for j in 1..=nv {
+            let vj = v[j - 1].as_ref();
+            let mut c = Stretch::default();
+            for k in [2usize, 3, 4, 5] {
+                let hit = match k {
+                    2 => quote_eq(one, vj),
+                    5 => j >= 2 && lw >= 3 && lw.abs_diff(lens[j - 1] + lens[j - 2]) <= 1 && quote_eq(one, &format!("{}{vj}", v[j - 2].as_ref())),
+                    _ => i >= k - 1 && lens[j - 1] >= 3 && wj.get(i + 1 - k).is_some_and(|x| !x[k - 3].is_empty() && quote_eq(&x[k - 3], vj)),
+                };
+                if !hit {
+                    continue;
+                }
+                let (si, sj) = (i - DI[k], j - DJ[k]);
+                let mut p = Stretch::default();
+                for a in si.saturating_sub(1).max(1)..=si {
+                    for b in sj.saturating_sub(1).max(1)..=sj {
+                        if better(&buf[at(a, b)], &p) {
+                            p = buf[at(a, b)];
+                        }
+                    }
+                }
+                let (w0, v0) = if p.n > 0 { (p.w0, p.v0) } else { (si, sj) };
+                let x = Stretch { n: p.n + DJ[k] as i64, w: p.w + wv[j - 1] + if k == 5 { wv[j - 2] } else { 0.0 }, w0, v0 };
+                if better(&x, &c) {
+                    c = x;
+                }
+            }
+            if c.n > 0 {
+                buf[at(i, j)] = c;
+                if i > from && better(&c, &best) {
+                    best = c;
+                }
+            }
+        }
+    }
+    best
+}
+
 /// `wj` for alignWords: the spoken words i, i+1 (and i+2) made soft as one word ("" past the end)
 pub fn joins(words: &[String]) -> Vec<[String; 2]> {
     let n = words.len();

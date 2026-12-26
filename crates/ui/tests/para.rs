@@ -18,7 +18,7 @@ fn families_and_weights() {
     for f in ARABIC_FONTS {
         let w = fonts::weights_of(f.family);
         assert!(w.contains(&400), "{} has 400: {w:?}", f.family);
-        assert!(w.iter().any(|&x| x >= 600), "{} has a bold: {w:?}", f.family);
+        assert_eq!(w.iter().any(|&x| x >= 600), f.bold, "{} has a bold: {w:?}", f.family);
     }
     for fam in [fonts::GARAMOND, fonts::PLEX, fonts::PLEX_ARABIC] {
         assert!(fonts::weights_of(fam).contains(&400), "{fam}");

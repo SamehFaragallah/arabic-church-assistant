@@ -1,6 +1,6 @@
 [package]
 name = "aca-app"
-version = "4.0.4"
+version = "4.0.5"
 edition = "2024"
 
 [lib]
@@ -44,3 +44,5 @@ libc = "0.2"
 
 [dev-dependencies]
 sha2 = "0.10"
+# tests/mic.rs: a made-up phone
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

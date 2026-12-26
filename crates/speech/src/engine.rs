@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::asr::{AsrInfo, ModelLoader};
 use crate::devices::{Sig, device_sig, has_device};
-use crate::input::{AudioHost, FrameQueue, Input, InputSpec};
+use crate::input::{AudioHost, FrameQueue, Input, InputSpec, PhoneInput};
 use crate::live::{LiveContext, LiveError, LiveFactory, LiveOptions, LiveService, is_live};
 use crate::model::Device;
 use crate::pipeline::{Config, Emit, Pipeline};
@@ -156,6 +156,8 @@ pub enum Cmd {
     Config(EngineConfig),
     Phrases(Vec<String>, Vec<String>),
     Input(Value),
+    /// sound from the phone that is the microphone (`SpeechEngine::phone_sound`)
+    Phone(Vec<i16>, f64, usize),
     File(String, Option<f64>),
     /// a spoken command: 16 kHz mono sound -> its text
     Transcribe(Vec<f32>, Sender<Result<String, String>>),
@@ -188,19 +190,39 @@ pub struct Init {
 
 /// The recording's name and how much sound it holds, for `rec`/`at` on sentences.
 #[derive(Clone, Default)]
-pub struct RecShared(Arc<Mutex<Option<(String, Arc<AtomicU64>)>>>);
+pub struct RecShared {
+    rec: Arc<Mutex<Option<(String, Arc<AtomicU64>)>>>,
+    /// the test recording played last: its name, and where in it each moment was
+    test: Arc<Mutex<Option<(String, Arc<crate::input::Places>)>>>,
+    /// when the newest sound was heard (wall clock)
+    heard: Arc<AtomicU64>,
+}
 
 impl RecShared {
     /// Where in the recording a sound that began at `started` (wall clock) is: (file name, seconds into it). Worked out
-    /// from how much sound the file holds now, so it stays right over a long service.
+    /// from how much sound the file holds now, so it stays right over a long service. (Now: when its newest sound was heard; a
+    /// phone's may be a while ago.)
     pub fn at(&self, started: f64) -> Option<(String, f64)> {
-        let g = lock(&self.0);
+        if let Some((name, places)) = lock(&self.test).as_ref() {
+            if let Some(at) = places.at(started) {
+                return Some((name.clone(), py_round(at, 2)));
+            }
+        }
+        let g = lock(&self.rec);
         let (name, samples) = g.as_ref()?;
         let pos = samples.load(Ordering::Relaxed) as f64 / crate::RATE as f64;
-        Some((name.clone(), py_round((pos - (wall() - started)).max(0.0), 2)))
+        let now = Some(f64::from_bits(self.heard.load(Ordering::Relaxed))).filter(|t| *t > 0.0).unwrap_or_else(wall);
+        Some((name.clone(), py_round((pos - (now - started)).max(0.0), 2)))
+    }
+    /// The newest frame is in the file.
+    fn heard(&self, at: f64) {
+        self.heard.store(at.to_bits(), Ordering::Relaxed);
     }
     pub fn set(&self, v: Option<(String, Arc<AtomicU64>)>) {
-        *lock(&self.0) = v;
+        *lock(&self.rec) = v;
+    }
+    pub fn set_test(&self, name: String, places: Arc<crate::input::Places>) {
+        *lock(&self.test) = Some((name, places));
     }
 }
 
@@ -242,6 +264,8 @@ pub struct Engine {
     devices_at: f64,
     devices_last: Option<Sig>,
     devices_seen: Option<Sig>,
+    /// the list was read, and there is no microphone in it: none is opened until one is plugged in
+    no_mics: bool,
     /// the newest list the devices' own thread read, and whether it is reading now
     devices_new: Arc<(Mutex<Option<Value>>, AtomicBool)>,
     chosen_at: f64,
@@ -263,6 +287,8 @@ pub struct Engine {
     open_told: String,
     /// how the sound was while it was recorded, a line for the log
     check: crate::check::SoundCheck,
+    /// nothing comes from the phone
+    gap: bool,
     rec: RecShared,
     last_hb: f64,
     started: f64,
@@ -313,6 +339,7 @@ impl Engine {
             devices_at: 0.0,
             devices_last: None,
             devices_seen: None,
+            no_mics: false,
             devices_new: Arc::default(),
             chosen_at: 0.0,
             chosen_tries: 0,
@@ -327,6 +354,7 @@ impl Engine {
             raw_told: None,
             open_told: String::new(),
             check: Default::default(),
+            gap: false,
             rec,
             last_hb: 0.0,
             started: now,
@@ -497,13 +525,28 @@ impl Engine {
         self.pipe.new_input(); // (another microphone: its own level)
         self.raw_told = None;
         if let Some(old) = self.input.take() {
+            if old.core().kind == "phone" {
+                self.pipe.flush(); // (what was being said may still wait for its rest)
+            }
             old.stop();
         }
         let spec = InputSpec { raw: self.cfg.raw_mic, ..InputSpec::from_json(&self.want_input) };
-        match self.parts.host.open(&spec, self.frames.clone(), self.emit.clone()) {
+        let opened = if spec.kind == "phone" {
+            // (no device of this computer: its sound comes in as Cmd::Phone)
+            PhoneInput::start(self.frames.clone()).map(|p| Box::new(p) as Box<dyn Input>)
+        } else if spec.kind == "mic" && self.no_mics {
+            // (the console asks for a phone's; one plugged in is opened as soon as it is listed: watch_devices)
+            Err("no microphone".into())
+        } else {
+            self.parts.host.open(&spec, self.frames.clone(), self.emit.clone())
+        };
+        match opened {
             Ok(inp) => {
                 self.open_told.clear();
                 self.pipe.file_input = inp.core().kind == "file";
+                if self.pipe.file_input {
+                    self.rec.set_test(inp.core().label(), inp.core().places.clone());
+                }
                 std::thread::sleep(Duration::from_millis(150));
                 let (label, err) = (inp.core().label(), inp.core().error());
                 self.out.input_state(json!({"kind": inp.core().kind, "name": if label.is_empty() { spec.name.clone() } else { label },
@@ -515,8 +558,16 @@ impl Engine {
                 if self.open_told != e {
                     self.log(&format!("Could not open the input: {e}"));
                     self.open_told = e;
+                    self.say_no_mic();
                 }
             }
+        }
+    }
+
+    /// Listening, on a computer without a microphone.
+    fn say_no_mic(&self) {
+        if self.listening && self.no_mics && self.input.is_none() && self.want_input["kind"] == "mic" {
+            self.warn("There is no microphone on this computer. Plug one in, or use a phone's (Listen to → A phone's microphone).");
         }
     }
 
@@ -538,8 +589,8 @@ impl Engine {
                 self.open_input();
                 if self.input.is_none() {
                     // (no at once, as a Mac says to "this PC's sound" in settings that came from Windows: not asked, and not
-                    // written down, twenty times a second)
-                    self.input_retry_at = now + 5.0;
+                    // written down, twenty times a second; nor at all while there is no microphone)
+                    self.input_retry_at = now + if self.no_mics { 3600.0 } else { 5.0 };
                 }
             }
             return;
@@ -619,7 +670,9 @@ impl Engine {
     // ---------------------------------------------------------------- devices plugged in or out
     fn send_devices(&mut self, d: Option<Value>) {
         let d = d.unwrap_or_else(|| self.parts.host.list());
-        self.devices_last = Some(device_sig(&d));
+        let sig = device_sig(&d);
+        self.no_mics = sig.mics.is_empty() && d["error"].as_str().unwrap_or("").is_empty();
+        self.devices_last = Some(sig);
         (self.emit)(SpeechEvent::Devices(d));
     }
 
@@ -698,8 +751,8 @@ impl Engine {
     /// desk's feed is muted or unplugged, and the app would sit there "listening" to nothing. The input is opened afresh
     /// once (some drivers go quiet after a device change); if it stays silent, the app is told, until the sound is back.
     fn check_silence(&mut self, now: f64) {
-        let mic = self.input.as_ref().is_some_and(|i| i.core().kind == "mic");
-        if !self.listening || !mic {
+        let kind = self.input.as_ref().map_or("", |i| i.core().kind);
+        if !self.listening || !["mic", "phone"].contains(&kind) {
             (self.last_sound, self.last_loud) = (now, now);
             if self.silent {
                 self.set_silent(false);
@@ -713,7 +766,7 @@ impl Engine {
             }
             return;
         }
-        if now - self.silence_reopened > t.reopen_silent {
+        if kind == "mic" && now - self.silence_reopened > t.reopen_silent {
             self.silence_reopened = now;
             (self.last_sound, self.last_loud) = (now, now); // (the fresh input gets its 20 s / 60 s)
             if let Some(inp) = self.input.take() {
@@ -727,17 +780,29 @@ impl Engine {
         }
     }
 
+    /// Nothing comes from the phone just now: the level shown falls, and the live words hold all that was heard. The sentence
+    /// stays open: its rest comes late, or silence in its place (`PhoneLine`), and a sentence cut in two loses words.
+    fn phone_gap(&mut self) {
+        let gap = self.input.as_ref().is_some_and(|i| i.core().in_gap());
+        if gap && !self.gap {
+            self.pipe.no_sound();
+        }
+        self.gap = gap;
+    }
+
     fn set_silent(&mut self, on: bool) {
         self.silent = on;
         let label = self.input.as_ref().map(|i| i.core().label()).unwrap_or_default();
         let name = if !label.is_empty() { label } else { self.want_input["name"].as_str().filter(|n| !n.is_empty()).unwrap_or("the microphone").to_string() };
-        if on {
+        let kind = self.input.as_ref().map(|i| i.core().kind).unwrap_or("mic");
+        if on && kind == "phone" {
+            self.warn("No sound is coming from the phone. Is its page still open?");
+        } else if on {
             let msg = format!("No sound is coming from “{name}”. Is the sound desk's feed to this PC muted or unplugged?");
             self.warn(&msg);
         } else {
             self.log("Sound is coming from the input again.");
         }
-        let kind = self.input.as_ref().map(|i| i.core().kind).unwrap_or("mic");
         self.out.input_state(json!({"kind": kind, "name": name, "ok": true, "silent": on, "message": "", "raw": self.raw_told}));
     }
 
@@ -816,6 +881,7 @@ impl Engine {
                     if !on {
                         self.close_recorder();
                     }
+                    self.say_no_mic();
                 }
             }
             Cmd::Config(c) => {
@@ -846,10 +912,16 @@ impl Engine {
                     self.open_input();
                 }
             }
+            Cmd::Phone(pcm, late, lost) => {
+                if let Some(i) = &self.input {
+                    i.sound(&pcm, late, lost);
+                }
+            }
             Cmd::File(action, t) => {
                 if let Some(i) = self.input.as_ref().filter(|i| i.core().kind == "file") {
                     i.control(&action, t);
                     if action == "seek" {
+                        self.frames.skip(self.frames.len()); // (what was read of the place before)
                         self.pipe.cut_afresh();
                     }
                 }
@@ -922,13 +994,14 @@ impl Engine {
             self.tell_raw();
             self.watch_devices(now);
             let fast_file = self.input.as_ref().is_some_and(|i| i.core().kind == "file" && !i.realtime());
+            self.phone_gap();
             let frame = if fast_file && self.pipe.backlog() >= 2 {
                 std::thread::sleep(Duration::from_millis(20)); // testing a file at full speed: let the model catch up
                 None
             } else {
-                self.frames.pop(Duration::from_millis(50))
+                self.frames.pop_late(Duration::from_millis(50))
             };
-            if let Some(frame) = frame {
+            if let Some((frame, late)) = frame {
                 let raw = self.input.as_ref().is_some_and(|i| i.core().is_raw());
                 let power = if frame.is_empty() { 0.0 } else { frame.iter().map(|&x| x as f64 * x as f64).sum::<f64>() / frame.len() as f64 };
                 if power > 0.0 {
@@ -941,11 +1014,14 @@ impl Engine {
                     self.check.feed(&frame);
                 }
                 self.pipe.raw_input(raw);
-                let p = self.pipe.push(&frame, now);
+                // (a phone's sound that was held up on the way: heard when it was said)
+                let heard = now - late;
+                let p = self.pipe.push(&frame, heard);
                 self.record();
+                self.rec.heard(heard);
                 if let (Some(l), Some(p)) = (self.live_now(), p) {
                     l.set_level(power); // (its pause in silence goes by the sound as it came in)
-                    l.feed(self.pipe.frame(), p, now);
+                    l.feed(self.pipe.frame(), p, heard);
                 }
                 if self.listening && self.frames.len() > 600 && !fast_file {
                     // 20 s waiting: the computer is overloaded

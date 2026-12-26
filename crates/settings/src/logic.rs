@@ -5,15 +5,17 @@ use serde_json::{Map, Value};
 pub type Obj = Map<String, Value>;
 
 /// The switches the page wired by one list (TOGGLES), in its order; and `micRaw` (22 Dec 2026: Windows only).
-pub const TOGGLES: [&str; 23] = [
+pub const TOGGLES: [&str; 24] = [
     "autoShow", "autoShowQuotes", "quoteLive", "catchQuotes", "speechHints", "speechPhrases", "showEnglish", "tashkeel",
     "videoDetect", "videoAutoPlay", "videoPlayOnce", "englishForEnglish", "navFollow", "readAlong", "readEnd", "songFollow",
     "recordService", "autoGain", "micRaw", "sendReports", "autoUpdate", "displayAutoOpen", "showReference",
+    "showSongName",
 ];
 /// …and the ones shown on while the setting is missing (DEFAULT_ON).
-pub const DEFAULT_ON: [&str; 16] = [
+pub const DEFAULT_ON: [&str; 17] = [
     "catchQuotes", "quoteLive", "speechHints", "speechPhrases", "videoDetect", "videoPlayOnce", "englishForEnglish",
     "navFollow", "readAlong", "readEnd", "displayAutoOpen", "showReference", "tashkeel", "sendReports", "autoUpdate", "micRaw",
+    "showSongName",
 ];
 
 /// JS `!!v`
@@ -129,7 +131,7 @@ pub fn ms_text(ms: f64) -> String {
 }
 
 /// The page's sliders: (setting, min, max, step, the value while the setting is missing).
-pub const RANGES: [(&str, f64, f64, f64, f64); 10] = [
+pub const RANGES: [(&str, f64, f64, f64, f64); 11] = [
     ("speechBoost", 0.5, 2.5, 0.25, 1.5),
     ("pause", 0.3, 1.2, 0.05, 0.5),
     ("sensitivity", 0.2, 0.8, 0.05, 0.5),
@@ -138,6 +140,7 @@ pub const RANGES: [(&str, f64, f64, f64, f64); 10] = [
     ("quoteMatch", 1.0, 5.0, 1.0, 3.0),
     ("textSize", 0.6, 1.6, 0.05, f64::NAN),
     ("lineSpacing", 0.7, 1.3, 0.05, 1.0),
+    ("textBold", 0.0, 2.0, 0.1, 0.0),
     ("transitionMs", 100.0, 2000.0, 50.0, 450.0),
     ("recordKeepWeeks", 1.0, 52.0, 1.0, 8.0),
 ];
@@ -165,6 +168,7 @@ pub fn range_value(s: &Obj, k: &str) -> (f64, String) {
         "quoteMatch" => match_text(v).into(),
         "textSize" => percent_text(raw),
         "lineSpacing" => percent_text(raw),
+        "textBold" => percent_text(v),
         "transitionMs" => ms_text(num(s, k, 450.0)),
         _ => js_num(v),
     };

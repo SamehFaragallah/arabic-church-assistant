@@ -20,7 +20,7 @@ pub use source::Source;
 use aca_console::model::{Card as CCard, Lyrics, VRef, Vid, num, truthy};
 use aca_console::{Act, Brain, Heard};
 use aca_director::{CardSource, Director, DirectorOpts, Effect, FinalOpts, Settings, Slides};
-use aca_quotes::{Detector, DetectorOpts, FuzzyQuoteIndex, QuoteIndex};
+use aca_quotes::{Detector, DetectorOpts, FuzzyQuoteIndex, QuoteIndex, SecondLook};
 use aca_songs::{HymnHit, SongClock, SongIndex, SongLines, SongPatterns, TitleMatch, VideoMatcher};
 use aca_text::{Bible, normalize, qtokens};
 use indexmap::IndexMap;
@@ -119,6 +119,7 @@ pub(crate) enum Timer {
 #[derive(Clone)]
 pub struct Prebuilt {
     pub quotes: Arc<QuoteIndex>,
+    pub second: Option<Arc<SecondLook>>,
     /// the English quote index, its tolerant one, and the translations in them
     pub english: Option<(Arc<QuoteIndex>, Arc<FuzzyQuoteIndex>, Vec<Arc<Bible>>)>,
 }
@@ -194,6 +195,8 @@ pub struct AutoBrain {
     pub(crate) music_since: f64,
     /// the song a line of which was heard last while the band played, and when
     pub(crate) sung_last: Option<(i64, f64)>,
+    /// the song that words heard last were a line of, still being said or not, and when
+    pub(crate) line_last: Option<(i64, f64)>,
     /// the song of the video on the screen, for the phones
     pub(crate) sing: singing::Singing,
 
@@ -270,6 +273,7 @@ impl AutoBrain {
             ly_up_at: 0.0,
             music_since: 0.0,
             sung_last: None,
+            line_last: None,
             sing: singing::Singing::default(),
             tx,
             rx,
@@ -372,11 +376,14 @@ impl AutoBrain {
     }
     fn take(&mut self, l: Loaded) {
         match l {
-            Loaded::Quotes { era, qi } if era == self.era => {
+            Loaded::Quotes { era, qi, second } if era == self.era => {
                 // qi.build(bible).then: the exact index, then the tolerant one, then the English
                 let fi = self.fuzzy.clone();
                 if let Some(d) = self.director.as_mut() {
                     d.detector.set_quote_index(qi);
+                    if let Some(s) = second {
+                        d.detector.set_second_look(s);
+                    }
                     if let Some(fi) = fi {
                         d.detector.set_fuzzy_quote_index(fi);
                         self.fuzzy_idx = true;
@@ -460,7 +467,9 @@ impl AutoBrain {
         for e in d.drain() {
             match e {
                 Effect::Card(c, info) => {
-                    if let Some(seg) = self.card_seg {
+                    // (a card of the second look does not say that these words were the Bible's: a song's words may have one too)
+                    let second = c.match_.as_ref().is_some_and(|m| m.second);
+                    if let Some(seg) = self.card_seg.filter(|_| !second) {
                         let s = seg.floor() as i64;
                         let quote = c.source == CardSource::Quote;
                         for list in [Some(&mut self.verse_segs), quote.then_some(&mut self.quote_segs)].into_iter().flatten().filter(|l| !l.contains(&s)) {
@@ -589,8 +598,8 @@ impl Brain for AutoBrain {
             self.spawn(move || jobs::phrases(era, src));
         }
         let era = self.era;
-        match self.prebuilt.as_ref().map(|p| p.quotes.clone()) {
-            Some(qi) => self.take(Loaded::Quotes { era, qi }),
+        match self.prebuilt.as_ref().map(|p| (p.quotes.clone(), p.second.clone())) {
+            Some((qi, second)) => self.take(Loaded::Quotes { era, qi, second }),
             None => self.spawn(move || jobs::quotes(era, ar)),
         }
     }

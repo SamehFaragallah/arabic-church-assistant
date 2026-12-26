@@ -230,6 +230,36 @@ fn google_answer() -> Reply {
         [null, null, null, "[1] alrab raei [2] fala yuezini shay'"]]]))
 }
 
+/// The tunnel opens by itself some seconds after the start (26 Dec 2026), with the cloudflared that comes with the app: the
+/// links are there at once when they are asked for, and until then lead to nothing; the phone remote stays off.
+#[test]
+fn the_tunnel_is_there_from_the_start() {
+    let (data, net) = (scratch("tunnel-start"), internet());
+    let w = watch_cloudflared(&data.join("tools"));
+    let mut o = options(&data, &net, SpeechChoice::Off);
+    o.tunnel = true;
+    o.net.cloudflared = Some(fake_cloudflared());
+    o.net.tunnel_at_start = true;
+    let b = start(o);
+    let (port, tport) = (b.ports.port, b.ports.tunnel_port.expect("the tunnel's port"));
+    let ev = events(port);
+    assert!(ev.wait("tunnel", 20.0, |t| t["state"] == json!("on")).is_some(), "nobody asked for it, and it is open");
+    assert_eq!(get(port, "/api/tunnel").json()["state"], json!("off"));
+    assert_eq!((get(port, "/api/mic/link").json()["state"].clone(), get(port, "/api/pictures/link").json()["state"].clone()), (json!("off"), json!("off")));
+    assert_eq!(get(tport, "/api/mic/hello?c=").status, 403);
+    post(port, "/api/mic/link", &json!({ "action": "open" }));
+    assert!(until(2.0, || get(port, "/api/mic/link").json()["state"] == json!("on")), "at once");
+    let url = get(port, "/api/mic/link").json()["url"].as_str().expect("its address").to_string();
+    let code = url.split_once("/mic#").expect("/mic#…").1.to_string();
+    assert_eq!(get(tport, &format!("/api/mic/hello?c={code}")).json(), json!({ "ok": true, "busy": false }));
+    assert!(get(tport, "/mic").text().contains("Use this phone’s microphone"));
+    // its code opens nothing else, and the remote is still off
+    assert_eq!(get(tport, &format!("/api/pictures/hello?c={code}")).status, 403);
+    assert_eq!(call(tport, "POST", "/api/remote", Some(json!({ "pin": code, "action": "state" }).to_string().as_bytes()), &[]).status, 403);
+    b.stop();
+    assert!(w.ended_within(10.0), "cloudflared still running");
+}
+
 /// The Images tab is opened, and a phone adds a picture over the tunnel (24 Dec 2026): the whole way, with a stand-in for
 /// cloudflared; the phone remote stays off.
 #[test]

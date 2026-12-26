@@ -638,6 +638,9 @@ Nothing found.	لا توجد نتائج.
 Searching YouTube…	جارٍ البحث في يوتيوب…
 Verse on the screen	آية على الشاشة
 Song on the screen	ترنيمة على الشاشة
+PowerPoint	باوربوينت
+Song lyrics	كلمات ترنيمة
+Hymn · video	ترنيمة · فيديو
 A video is playing	يُعرض فيديو
 A picture is showing	تُعرض صورة
 Nothing to translate	لا يوجد ما يُترجم
@@ -965,7 +968,42 @@ Add more pictures	أضف صورًا أخرى
 You can add more, or close this page.	يمكنك إضافة المزيد، أو إغلاق هذه الصفحة.
 Not sent	لم تُرسَل
 The picture is added	أُضيفت الصورة
+This link has ended. Scan the QR code again.	انتهى هذا الرابط. امسح رمز QR مرة أخرى.
 This link has ended. Scan the QR code in the Images tab again.	انتهى هذا الرابط. امسح رمز QR مرة أخرى من قسم الصور في البرنامج.
+Phone microphone — Arabic Church Assistant	ميكروفون الموبايل — Arabic Church Assistant
+Phone microphone	ميكروفون الموبايل
+This phone as the church’s microphone	هذا الموبايل ميكروفون للكنيسة
+The computer listens to it, and finds the verses and the songs.	يستمع إليه الكمبيوتر، ويجد الآيات والترانيم.
+Use this phone’s microphone	استخدم ميكروفون هذا الموبايل
+Allow the microphone…	اسمح باستخدام الميكروفون…
+What it understood last	آخر ما فهمه
+Keep this page open, and the phone near whoever speaks.	اترك هذه الصفحة مفتوحة، والموبايل قريبًا ممن يتكلم.
+You can turn this phone’s screen off. The microphone goes on.	يمكنك إطفاء شاشة هذا الموبايل، ويستمر الميكروفون في العمل.
+Leave this phone’s screen on: when it goes off, the microphone stops.	اترك شاشة هذا الموبايل مضاءة: يتوقف الميكروفون عند إطفائها.
+Make the screen black	اجعل الشاشة سوداء
+The microphone is on. Tap twice to see the page.	الميكروفون يعمل. انقر مرتين لإظهار الصفحة.
+The microphone was silent while the screen was off.	لم يلتقط الميكروفون أي صوت أثناء إطفاء الشاشة.
+No sound comes from this phone’s microphone. It may be turned off in the phone’s settings, or in use by another app.	لا يصل صوت من ميكروفون هذا الموبايل. قد يكون موقوفًا في إعدادات الموبايل، أو يستخدمه تطبيق آخر.
+The computer is listening	الكمبيوتر يستمع
+The computer is not listening now	الكمبيوتر لا يستمع الآن
+The computer is getting ready…	الكمبيوتر يستعد…
+The computer’s speech engine has a problem	توجد مشكلة في محرك الكلام على الكمبيوتر
+Connecting to the computer…	جارٍ الاتصال بالكمبيوتر…
+No connection. Trying again…	لا يوجد اتصال. تُعاد المحاولة…
+Waiting	في الانتظار
+Waiting for the other phone	في انتظار الموبايل الآخر
+Another phone is the microphone now. This one takes over when it stops, or 10 seconds after it is gone.	الميكروفون الآن موبايل آخر. يبدأ هذا الموبايل عندما يتوقف الآخر، أو بعد ١٠ ثوانٍ من انقطاعه.
+The computer listens to something else now. Press the button to use this phone again.	يستمع الكمبيوتر إلى مصدر آخر الآن. اضغط الزر لاستخدام هذا الموبايل مرة أخرى.
+This link has ended. Scan the QR code on the computer again.	انتهى هذا الرابط. امسح رمز QR على الكمبيوتر مرة أخرى.
+The program on the computer was closed. When it is open again, scan its QR code.	أُغلق البرنامج على الكمبيوتر. عند فتحه مرة أخرى، امسح رمز QR فيه.
+There was no connection for half an hour. Press the button to try again, or scan the QR code on the computer.	لم يكن هناك اتصال لنصف ساعة. اضغط الزر للمحاولة مرة أخرى، أو امسح رمز QR على الكمبيوتر.
+This browser cannot use the microphone. Open the page in Safari or Chrome.	لا يستطيع هذا المتصفح استخدام الميكروفون. افتح الصفحة في Safari أو Chrome.
+This phone has no microphone that a page can use.	لا يوجد في هذا الموبايل ميكروفون تستطيع الصفحة استخدامه.
+The microphone did not start. Close other apps that use it, and press the button again.	لم يبدأ الميكروفون. أغلق التطبيقات الأخرى التي تستخدمه، ثم اضغط الزر مرة أخرى.
+The microphone is not allowed: turn it on in the iPhone’s Settings, under Apps, for this browser, then press the button again.	الميكروفون غير مسموح به: فعّله لهذا المتصفح في إعدادات iPhone (التطبيقات)، ثم اضغط الزر مرة أخرى.
+The microphone is not allowed: press the button beside the address, then Website Settings, set Microphone to Allow, and press the button here again.	الميكروفون غير مسموح به: اضغط الزر المجاور للعنوان، ثم إعدادات موقع الويب، واجعل الميكروفون «سماح»، ثم اضغط الزر هنا مرة أخرى.
+The microphone is not allowed: press the icon before the address, then Permissions, allow Microphone, and press the button here again.	الميكروفون غير مسموح به: اضغط الرمز قبل العنوان، ثم الأذونات، واسمح بالميكروفون، ثم اضغط الزر هنا مرة أخرى.
+The microphone is not allowed: allow it for this page beside the address, and press the button here again.	الميكروفون غير مسموح به: اسمح به لهذه الصفحة بجانب العنوان، ثم اضغط الزر هنا مرة أخرى.
 The computer does not answer. Trying again… If it does not come back, scan the QR code again.	الكمبيوتر لا يستجيب، وتُعاد المحاولة… إن لم يعد الاتصال فامسح رمز QR مرة أخرى.
 This kind of picture cannot be opened.	لا يمكن فتح هذا النوع من الصور.
 No connection	لا يوجد اتصال
@@ -1063,6 +1101,7 @@ That picture is too large (over 40 MB).	هذه الصورة كبيرة جدًا 
     [/^The microphone needs the secure address: (.+)$/, 'يحتاج الميكروفون إلى العنوان الآمن: $1'],
     // 8 Dec 2026: the search's slide, the next-up preview, the History tab's once-each list
     [/^Slide (\d+) of (\d+)$/, 'الشريحة $1 من $2'],
+    [/^PowerPoint · slide (\d+)$/, 'باوربوينت · الشريحة $1'],
     // (under a song on the screen: lyWhereText)
     [/^Slide (\d+) of (\d+)\. ← → move between slides(\.|; the slide being sung is followed when it is heard\.)$/, (m, a, b, end) =>
       `الشريحة ${a} من ${b}. استخدم ← → للتنقل بين الشرائح` + (end === '.' ? '.' : '، وتُتابَع الشريحة التي تُرنَّم تلقائيًا عند سماعها.')],

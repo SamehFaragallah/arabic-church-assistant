@@ -385,7 +385,7 @@ impl Inner {
             }
             SpeechEvent::Devices(d) => {
                 st.devices = json!({"mics": d["mics"].as_array().cloned().unwrap_or_default(), "speakers": d["speakers"].as_array().cloned().unwrap_or_default(),
-                                    "loopback": d["loopback"], "os": d["os"]});
+                                    "loopback": d["loopback"], "os": d["os"], "error": d["error"]});
                 self.broadcast(SpeechEvent::Devices(st.devices.clone()));
             }
             SpeechEvent::Transcript(v) => {
@@ -594,6 +594,12 @@ impl SpeechEngine for Speech {
     }
     fn file_control(&self, action: &str, t: Option<f64>) {
         Inner::send(&lock(&self.inner.st), Cmd::File(action.to_string(), t));
+    }
+    fn phone_sound(&self, pcm: &[i16], late: f64, lost: usize) {
+        let st = lock(&self.inner.st);
+        if st.input["kind"] == "phone" {
+            Inner::send(&st, Cmd::Phone(pcm.to_vec(), late, lost));
+        }
     }
     fn set_phrases(&self, songs: Vec<String>, verses: Vec<String>) {
         let mut st = lock(&self.inner.st);

@@ -21,6 +21,10 @@ pub struct FakeSpeech {
     pub subs: Mutex<Vec<Sender<SpeechEvent>>>,
     pub heard: Mutex<String>,
     pub restarts: AtomicUsize,
+    /// a phone's sound as the engine gets it: samples, how late, how many were lost before it
+    pub phone: Mutex<Vec<(Vec<i16>, f64, usize)>>,
+    /// this computer has no microphone
+    pub no_mic: AtomicBool,
 }
 impl FakeSpeech {
     pub fn emit(&self, e: SpeechEvent) {
@@ -35,7 +39,8 @@ impl SpeechEngine for FakeSpeech {
         json!({ "state": if self.listening.load(Ordering::SeqCst) { "listening" } else { "ready" }, "message": "", "listening": self.listening.load(Ordering::SeqCst), "running": true })
     }
     fn devices(&self) -> Value {
-        json!({ "mics": [{ "name": "Mic A", "default": true }], "speakers": [], "loopback": true, "os": "win32" })
+        let mics = if self.no_mic.load(Ordering::SeqCst) { json!([]) } else { json!([{ "name": "Mic A", "default": true }]) };
+        json!({ "mics": mics, "speakers": [], "loopback": true, "os": "win32" })
     }
     fn log(&self) -> Vec<String> {
         vec!["engine line".into()]
@@ -66,6 +71,9 @@ impl SpeechEngine for FakeSpeech {
         self.input.lock().unwrap().clone()
     }
     fn file_control(&self, _a: &str, _t: Option<f64>) {}
+    fn phone_sound(&self, pcm: &[i16], late: f64, lost: usize) {
+        self.phone.lock().unwrap().push((pcm.to_vec(), late, lost));
+    }
     fn set_phrases(&self, songs: Vec<String>, verses: Vec<String>) {
         self.phrases.lock().unwrap().push((songs, verses));
     }

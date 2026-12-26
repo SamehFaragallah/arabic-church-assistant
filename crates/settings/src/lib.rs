@@ -97,6 +97,10 @@ pub enum Message {
     KeyInput(usize, String),
     KeySave(usize),
     KeyTest(usize),
+    /// a phone as the microphone: its page's QR code opened or closed, its link, tried again
+    PhoneMic,
+    PhoneLink(Answer),
+    PhoneAgain,
     // English on screen
     EnPick,
     EnSearch(String),
@@ -261,6 +265,7 @@ pub struct Settings {
     fb_status: Said,
     fb_sending: bool,
     fb_flash_until: Option<Instant>,
+    phone: PhoneMic,
     tunnel: Option<Value>,
     tunnel_qr: Option<(String, image::Handle)>,
     viewer_qr: Option<(String, image::Handle)>,
@@ -281,6 +286,15 @@ pub struct Settings {
     /// how large that window is inside, and the scale of its screen, once they are known
     size: Option<iced::Size>,
     scale: Option<f32>,
+}
+
+/// "A phone's microphone" in the list of what to listen to: open or not, its page's link (/api/mic/link) and its QR code
+#[derive(Default)]
+struct PhoneMic {
+    open: bool,
+    state: String,
+    url: String,
+    qr: Option<(String, image::Handle)>,
 }
 
 /// A blocking call on its own thread, its answer as a future (the interface thread never waits).
@@ -368,6 +382,7 @@ impl Settings {
             fb_status: Said::default(),
             fb_sending: false,
             fb_flash_until: None,
+            phone: PhoneMic::default(),
             tunnel: None,
             tunnel_qr: None,
             viewer_qr: None,
@@ -456,6 +471,7 @@ impl Settings {
         let mark = |k: &str, d: &str| str_or(&self.s, k, d);
         let font = mark("font", "");
         out.push(("font".into(), if font == "amiri" { "naskh".into() } else { font }));
+        out.push(("slideLook".into(), mark("slideLook", "own")));
         out.push(("layout".into(), str_of(self.s.get("layout"))));
         out.push(("background".into(), str_of(self.s.get("background"))));
         out.push(("transition".into(), mark("transition", "rise")));
@@ -473,6 +489,10 @@ impl Settings {
         out.push(("cardOnly".into(), card_only_names(&self.s).join(", ")));
         out.push(("noRaw".into(), if self.no_raw() { "shown".into() } else { "hidden".into() }));
         out
+    }
+    /// "A phone's microphone" (tests): open, its link's state, the link
+    pub fn phone(&self) -> (bool, &str, &str) {
+        (self.phone.open, &self.phone.state, &self.phone.url)
     }
     /// The microphone is open and its driver has no raw sound, though it is asked for: only Windows' own settings can
     /// turn the driver's effects off.
@@ -557,6 +577,10 @@ impl Settings {
         self.get(if refresh { "/api/english/list?refresh=1" } else { "/api/english/list" }, Message::EnList)
     }
 
+    fn phone_link(&mut self) -> Task<Message> {
+        self.phone.state.clear();
+        self.post("/api/mic/link", json!({ "action": "open" }), Message::PhoneLink)
+    }
     fn tunnel_paint(&mut self, st: Value) {
         let v = tunnel_view(&st);
         self.web_viewer = v.web_viewer.clone();
@@ -889,6 +913,22 @@ impl Settings {
                 return self.post("/api/speech/input", json!({ "kind": kind, "name": name }), Message::Done);
             }
 
+            Message::PhoneMic => {
+                self.phone.open = !self.phone.open;
+                if self.phone.open {
+                    return self.phone_link();
+                }
+            }
+            Message::PhoneAgain => return self.phone_link(),
+            Message::PhoneLink(r) => {
+                let l = r.unwrap_or_else(|_| json!({ "state": "error" }));
+                (self.phone.state, self.phone.url) = (str_of(l.get("state")), str_of(l.get("url")));
+                let url = &self.phone.url;
+                if !url.is_empty() && self.phone.qr.as_ref().is_none_or(|q| &q.0 != url) {
+                    self.phone.qr = qr::picture(url, 0, 6).map(|h| (url.clone(), h));
+                }
+            }
+
             // ---- keys ----
             Message::SttChange => {
                 self.stt_editing = true;
@@ -1213,7 +1253,12 @@ impl Settings {
 
     fn event(&mut self, e: Event) -> Task<Message> {
         match e.name.as_str() {
-            "tunnel" => return self.get("/api/tunnel", Message::Tunnel),
+            "tunnel" => {
+                let link = if self.phone.open { self.get("/api/mic/link", Message::PhoneLink) } else { Task::none() };
+                return Task::batch([self.get("/api/tunnel", Message::Tunnel), link]);
+            }
+            // (a phone began: its code has done its work)
+            "mic" => self.phone.open &= !(truthy(e.data.get("phone")) && e.data.get("muted").is_none()),
             "settings" => {
                 if self.pending.is_empty() {
                     merge(&mut self.s, &e.data);

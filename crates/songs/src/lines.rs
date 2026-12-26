@@ -13,7 +13,7 @@
 //! The index of the slides is the old FuzzyQuoteIndex (aca-quotes): SongLines asks it through `SlideIndex`.
 
 use crate::index::nearest_title;
-use crate::quote_words::{align_words, joins, quote_eq, soft, spoken};
+use crate::quote_words::{Stretch, align_words, joins, quote_eq, soft, spoken, stretch};
 use crate::util::{jmin, js_exp, js_log, to_fixed};
 use crate::words::{TITLE_COMMON, is_after_cue, is_connect, plain_name, prefix_dist, u16s};
 use aca_text::util::{jlen, strip_al};
@@ -197,6 +197,33 @@ struct Partial {
     /// a song was found the last time
     hit: bool,
 }
+/// The words still being said, as they were looked at last (`sung`)
+#[derive(Default)]
+struct Live {
+    /// the last preview's words; those looked at last, when, and the song they were found to be
+    words: Vec<String>,
+    looked: Vec<String>,
+    at: f64,
+    found: Vec<Found>,
+    /// they are a song's line (one that is on, too), and the song that is on that they are a line of
+    line: bool,
+    own: Option<i64>,
+    /// the songs found lately: in how many looks in a row, and when last
+    seen: Vec<(i64, u32, f64)>,
+    /// how much of what was said each slide has (all 0 between two looks)
+    shared: Vec<f32>,
+    buf: Vec<Stretch>,
+}
+/// A song that words are a line of
+#[derive(Debug, Clone, Copy)]
+struct Found {
+    song: i64,
+    slide: i64,
+    n: i64,
+    w: f64,
+    /// looks in a row that must find it
+    looks: u32,
+}
 #[derive(Debug, Clone, Copy)]
 struct EvSong {
     v: f64,
@@ -241,6 +268,7 @@ pub struct SongLines<I> {
     fwin: Vec<Said>,
     by_song: Option<HashMap<i64, Vec<usize>>>,
     first_ids: Option<HashMap<i64, usize>>,
+    live: Live,
 }
 
 impl<I: SlideIndex> SongLines<I> {
@@ -274,6 +302,7 @@ impl<I: SlideIndex> SongLines<I> {
             fwin: Vec::new(),
             by_song: None,
             first_ids: None,
+            live: Live::default(),
         }
     }
     fn strong(a: &SlideMatch) -> bool {
@@ -360,6 +389,172 @@ impl<I: SlideIndex> SongLines<I> {
         let again = p.prev.as_ref().is_some_and(|x| x.song == hit.song);
         p.prev = Some(hit.clone());
         if again { Some(hit) } else { None }
+    }
+
+    /// Words still being said: the song they are a line of (or two, when they have the same line, the likelier first), when
+    /// they fit it better than the ones that are `on` (the numbers of the song on the screen, the video's and the one heard
+    /// last). For a live singer, who goes from one song straight to the next (26 Dec 2026, the user: "Find song while text is
+    /// being written, even if currently singing a different song … Having extra wrong song slides is fine as long as it means
+    /// we get the correct one faster"). What makes a song: four words or more of a slide in their order (`stretch`) that weigh
+    /// 15, or the first three of its title; once is enough. had: the songs that had their card, the one heard last first: of
+    /// several with the same line it is that one, sung again. band: something is being sung (the music meter, a song or a video on
+    /// the screen); without it five words that weigh 20, no other song's, in two previews: the finished sentence is soon there.
+    pub fn sung(&mut self, text: &str, now: f64, on: &[i64], had: &[i64], band: bool) -> Vec<SongHit> {
+        let all = qtokens(text);
+        let last = std::mem::replace(&mut self.live.words, all.clone());
+        let mut cur = all;
+        // (the last word may be half said, until a second preview has it)
+        if last.len() < cur.len() || last.get(cur.len().wrapping_sub(1)) != cur.last() {
+            cur.pop();
+        }
+        if cur.len() < 2 || now - self.live.at < 400.0 {
+            return Vec::new();
+        }
+        if cur != self.live.looked {
+            (self.live.found, self.live.line) = self.look(&cur, now, on, had, band);
+            self.live.looked = cur;
+        } else if now - self.live.at < 900.0 {
+            return Vec::new();
+        }
+        let Live { at, found, line, seen, .. } = &mut self.live;
+        *at = now;
+        let p = self.pt.get_or_insert(Partial { at: -1e15, n: 0, prev: None, hit: false });
+        (p.at, p.hit) = (now, *line);
+        seen.retain(|x| now - x.2 < 4000.0);
+        let mut enough = |f: &&Found| {
+            let i = seen.iter().position(|x| x.0 == f.song).unwrap_or_else(|| {
+                seen.push((f.song, 0, now));
+                seen.len() - 1
+            });
+            (seen[i].1, seen[i].2) = (seen[i].1 + 1, now);
+            seen[i].1 >= f.looks
+        };
+        let hit = |f: &Found| SongHit { song: f.song, slide: f.slide, hits: Some(f.n), block: Some(f.n), block_w: Some(f.w), window: Some(false), ..Default::default() };
+        found.iter().filter(|f| !on.contains(&f.song)).filter(&mut enough).map(hit).collect()
+    }
+    /// The song that is on that the words looked at last (`sung`) are a line of
+    pub fn sung_on(&self) -> Option<i64> {
+        self.live.own
+    }
+    /// -> the songs found, and whether the words are a song's line (one that is on, too)
+    fn look(&mut self, cur: &[String], now: f64, on: &[i64], had: &[i64], band: bool) -> (Vec<Found>, bool) {
+        // (after the end of the sentence before: a line is often sung over two of them)
+        let wm = self.opts.window_ms;
+        let before: Vec<&String> = self.win.iter().filter(|x| now - x.t <= wm).flat_map(|x| x.words.iter()).collect();
+        let cur = &cur[cur.len().saturating_sub(12)..];
+        let words: Vec<String> = before[before.len().saturating_sub(16 - cur.len())..].iter().map(|x| (*x).clone()).chain(cur.iter().cloned()).collect();
+        let from = words.len() - cur.len();
+        let w: Vec<String> = words.iter().map(|x| soft(x)).collect();
+        let wj = joins(&words);
+        let mut live = std::mem::take(&mut self.live);
+        live.shared.resize(self.index.n(), 0.0);
+        let mut touched: Vec<u32> = Vec::new();
+        for (i, t) in w.iter().enumerate() {
+            if jlen(t) < 2 || w[..i].contains(t) {
+                continue;
+            }
+            let Some(p) = self.index.post(t).filter(|p| p.len() <= 2500) else { continue };
+            // (what was just said counts more: the sentence before may be of the song before)
+            let f = jmin(6.0, self.index.idf(t)) as f32 * if w[from..].contains(t) { 1.0 } else { 0.5 };
+            for &id in p {
+                let x = &mut live.shared[id as usize];
+                if *x == 0.0 {
+                    touched.push(id);
+                }
+                *x += f;
+            }
+        }
+        // the slides with the most of these words, and those with the most of the last five
+        let by = |a: &u32, b: &u32| live.shared[*b as usize].total_cmp(&live.shared[*a as usize]).then(a.cmp(b));
+        let mut top: Vec<u32> = touched.iter().copied().filter(|&id| live.shared[id as usize] >= 6.0).collect();
+        if top.len() > 24 {
+            top.select_nth_unstable_by(24, by);
+            top.truncate(24);
+        }
+        let mut late: HashMap<u32, f32> = HashMap::new();
+        for t in w[from.max(w.len().saturating_sub(5))..].iter().filter(|t| jlen(t) >= 2) {
+            for &id in self.index.post(t).filter(|p| p.len() <= 600).unwrap_or(&[]) {
+                *late.entry(id).or_insert(0.0) += jmin(6.0, self.index.idf(t)) as f32;
+            }
+        }
+        let mut late: Vec<(u32, f32)> = late.into_iter().filter(|x| !top.contains(&x.0)).collect();
+        late.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then_with(|| by(&a.0, &b.0)));
+        top.extend(late.into_iter().take(16).map(|x| x.0));
+        // … and the likeliest ones of the songs that are on
+        self.slides_of();
+        for si in on {
+            let ids = self.by_song.as_ref().and_then(|m| m.get(si)).map_or(&[][..], Vec::as_slice);
+            let mut l: Vec<u32> = ids.iter().map(|&x| x as u32).filter(|x| live.shared[*x as usize] > 0.0 && !top.contains(x)).collect();
+            l.sort_unstable_by(by);
+            top.extend(l.into_iter().take(3));
+        }
+        let mut list: Vec<(Found, usize)> = Vec::new(); // (each song's best slide, and where in it the stretch begins)
+        let mut own = Stretch::default();
+        live.own = None;
+        for &id in &top {
+            let Some(&[song, slide, _]) = self.index.ids().get(id as usize) else { continue };
+            let toks = self.index.toks(id as usize);
+            let s = stretch(&w, &toks, &self.weights(&toks), from, &wj, &mut live.buf);
+            if on.contains(&song) {
+                if s.w > own.w {
+                    own = s;
+                    live.own = (s.n >= 4 && s.w >= 15.0).then_some(song);
+                }
+                continue;
+            }
+            let f = (Found { song, slide, n: s.n, w: s.w, looks: 1 }, s.v0);
+            match list.iter_mut().find(|x| x.0.song == song) {
+                Some(x) if f.0.w > x.0.w => *x = f,
+                Some(_) => {}
+                None => list.push(f),
+            }
+        }
+        touched.iter().for_each(|&id| live.shared[id as usize] = 0.0);
+        self.live = live;
+        // (of songs with the same line, the one that had its card, then one that begins with it)
+        let known = |x: &Found| had.iter().position(|s| *s == x.song).unwrap_or(usize::MAX);
+        list.sort_by(|(a, i), (b, j)| b.w.total_cmp(&a.w).then(b.n.cmp(&a.n)).then(known(a).cmp(&known(b))).then((a.slide > 0).cmp(&(b.slide > 0))).then(i.cmp(j)).then(a.slide.cmp(&b.slide)).then(a.song.cmp(&b.song)));
+        let best = list.first().map(|x| x.0);
+        let line = self.live.own.is_some() || best.is_some_and(|b| b.n >= 4 && b.w >= 15.0);
+        // three words or more of a title, from its start
+        for i in 0..if band { cur.len().saturating_sub(2) } else { 0 } {
+            let mut c = cur[i..].to_vec();
+            let mut named = None;
+            if let Some(x) = c[0].strip_prefix('و').filter(|x| jlen(x) >= 3).map(str::to_string) {
+                let and = std::mem::replace(&mut c[0], x);
+                named = self.begins(&c);
+                if named.is_none() {
+                    c[0] = and;
+                }
+            }
+            let Some((h, n)) = named.or_else(|| self.begins(&c)).filter(|(h, n)| *n >= 3 && !on.contains(&h.song)) else { continue };
+            let v = c[..n].iter().map(|x| jmin(6.0, self.index.idf(&soft(x)))).sum::<f64>();
+            let again = |x: &(Found, usize)| x.0.w >= v - 0.1 && x.0.song != h.song && had.contains(&x.0.song);
+            if v > own.w + 2.0 && best.is_none_or(|b| v >= b.w - 1.0 || b.song == h.song) && !list.iter().any(again) {
+                return (vec![Found { song: h.song, slide: 0, n: n as i64, w: v, looks: 1 }], line);
+            }
+        }
+        let Some(b) = best.filter(|b| b.w >= own.w + 5.0) else { return (Vec::new(), line) };
+        if !band {
+            let sure = b.n >= 5 && b.w >= 20.0 && list.get(1).is_none_or(|x| b.w - x.0.w >= 4.0);
+            return (if sure { vec![Found { looks: 2, ..b }] } else { Vec::new() }, line);
+        }
+        if b.n < 4 || b.w < 15.0 {
+            return (Vec::new(), line);
+        }
+        let same = |x: &&(Found, usize)| x.0.w >= b.w - 0.1 && x.0.n >= b.n;
+        let most = if had.contains(&b.song) { 1 } else { 2 };
+        (list.iter().take_while(same).take(most).map(|x| x.0).collect(), line)
+    }
+    /// each song's slides, by their numbers in the index
+    fn slides_of(&mut self) {
+        if self.by_song.is_none() {
+            let mut m: HashMap<i64, Vec<usize>> = HashMap::new();
+            for (id, x) in self.index.ids().iter().enumerate() {
+                m.entry(x[0]).or_default().push(id);
+            }
+            self.by_song = Some(m);
+        }
     }
 
     /// the weights of an item's words as SongLines lines them up: min(6, idf)
@@ -507,13 +702,7 @@ impl<I: SlideIndex> SongLines<I> {
             words = last_n(&all, 8);
             from = words.len() - cur.len();
         }
-        if self.by_song.is_none() {
-            let mut m: HashMap<i64, Vec<usize>> = HashMap::new();
-            for (id, x) in self.index.ids().iter().enumerate() {
-                m.entry(x[0]).or_default().push(id);
-            }
-            self.by_song = Some(m);
-        }
+        self.slides_of();
         let w: Vec<String> = words.iter().map(|x| soft(x)).collect();
         let wj = joins(&words);
         let mut out = Vec::new();

@@ -28,7 +28,11 @@ fn solid<'a, M: 'a>(c: Color) -> Element<'a, M> {
 }
 
 fn background<'a, M: 'a>(st: &DisplayState) -> Element<'a, M> {
+    // (Tasbe7na's look: plain black or white)
+    let plain = st.settings.tasbe7na() && !st.settings.lower();
     match st.settings.background() {
+        "dark" if plain => solid(Color::BLACK),
+        "light" if plain => solid(Color::WHITE),
         "black" => solid(Color::BLACK),
         "light" => solid(rgb(0xf7f3ea)),
         "transparent" => solid(Color::TRANSPARENT),
@@ -51,7 +55,7 @@ pub fn view<'a, M: 'a>(st: &DisplayState, plan: &Plan, w: f32, h: f32, anim: Ani
             stack![solid(Color::BLACK), pic].into()
         }
         Plan::Link { kind, url, lower } => link(st, kind, url, *lower, w, h),
-        Plan::Slide { blocks, lower, fit, .. } => {
+        Plan::Slide { blocks, lower, fit, corner, .. } => {
             let mut col = column![].align_x(if *lower { alignment::Horizontal::Right } else { alignment::Horizontal::Center });
             for b in blocks {
                 if b.top > 0.0 {
@@ -88,7 +92,18 @@ pub fn view<'a, M: 'a>(st: &DisplayState, plan: &Plan, w: f32, h: f32, anim: Ani
             } else {
                 // (each block has a width of its own, narrower than this: `layout::fit`)
                 let (top, bottom) = if fit.en_lines > 0 { (layout::FREE_OVER * vh, layout::FREE_UNDER * vh) } else { (0.0, 0.0) };
-                container(col).width(Length::Fill).height(Length::Fill).center(Length::Fill).padding(Padding { top, bottom, ..Padding::ZERO }).into()
+                let slide = container(col).width(Length::Fill).height(Length::Fill).center(Length::Fill).padding(Padding { top, bottom, ..Padding::ZERO });
+                match corner {
+                    None => slide.into(),
+                    Some((b, left)) => {
+                        let words = |p: &Para| p.clone().width(Length::Fixed(b.width)).opacity(anim.opacity);
+                        let small: Element<'a, M> = match &b.over {
+                            Some((over, right)) => widgets::Twice::new(words(&b.para), words(over), *right).into(),
+                            None => words(&b.para).into(),
+                        };
+                        stack![slide, container(small).padding(Padding { left: *left, ..Padding::ZERO })].into()
+                    }
+                }
             }
         }
     };

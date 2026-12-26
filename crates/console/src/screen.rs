@@ -30,6 +30,7 @@ pub(crate) struct ImgOn {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum NextAct {
     Slide,
+    Deck,
     Verse,
     Plan,
 }
@@ -40,6 +41,8 @@ pub(crate) struct NextUi {
     pub plan_text: String,
     /// a video or a chapter in the plan: (its YouTube id or "", its title)
     pub card: Option<(String, String)>,
+    /// a slide of a presentation: its file, which one
+    pub deck: Option<(String, usize)>,
     pub act: Option<NextAct>,
 }
 
@@ -194,6 +197,11 @@ impl Console {
             if let Some(v) = c.r.verse {
                 if r.covers(c.r.book, c.r.chapter, v) {
                     c.shown = true;
+                    // (its card came a moment before it was certain, from words still being said or from the second look: the card
+                    //  said «Not on screen: …» while its verse was on the screen. 26 Dec 2026)
+                    if why.starts_with("auto-") && c.auto == Some(false) && now_ms() - c.time < 90000.0 {
+                        (c.auto, c.held) = (Some(true), None);
+                    }
                 }
             }
         }
@@ -282,6 +290,9 @@ impl Console {
     }
     /// step(dir, by): the verse after or before the one up
     pub(crate) fn step(&mut self, dir: i64, by: &str) -> Task<Message> {
+        if self.decks.on.is_some() {
+            return self.step_deck(dir, by);
+        }
         let (Some(cur), Some(b)) = (self.current.clone(), self.bible.clone()) else { return Task::none() };
         let Some(v) = cur.verse else { return Task::none() };
         let n = if dir > 0 { b.next(cur.book, cur.chapter, cur.verse_end.unwrap_or(v)) } else { b.prev(cur.book, cur.chapter, v) };
@@ -350,6 +361,10 @@ impl Console {
             x: model::fnum(i.get("x")).unwrap_or(0.5),
             y: model::fnum(i.get("y")).unwrap_or(0.5),
         });
+        let deck_was = std::mem::replace(&mut self.decks.on, image.as_ref().and_then(|i| i.get("deck")).and_then(crate::decks::DeckOn::from_json));
+        if self.decks.on.is_some() && self.decks.on != deck_was {
+            tasks.push(self.show_deck_cell());
+        }
         let link_was = self.scr.link_on.as_ref().map(|l| s(l, "url").to_string());
         self.scr.link_on = s0.get("link").filter(|l| ty == "link" && l.is_object()).cloned();
         if self.scr.link_on.as_ref().map(|l| s(l, "url").to_string()) != link_was && self.scr.link_on.is_some() {
@@ -400,6 +415,7 @@ impl Console {
         let s0 = &self.scr.screen;
         match s(s0, "type") {
             "video" if s0.get("video").is_some() => (t(&format!("Video · {}", s0.get("video").map(|v| s(v, "title")).unwrap_or(""))), true),
+            "image" if self.decks.on.is_some() => (self.decks.on.as_ref().map(|d| format!("{} · {}/{}", d.name, d.i + 1, d.n)).unwrap_or_default(), true),
             "image" if s0.get("image").is_some() => (t(&format!("Picture · {}", s0.get("image").map(|v| s(v, "name")).unwrap_or(""))), true),
             "lyrics" if self.scr.ly_on.is_some() => {
                 let l = self.scr.ly_on.as_ref().map(|l| format!("{} · {}/{}", l.title, l.slide + 1, l.total)).unwrap_or_default();
@@ -471,7 +487,7 @@ impl Console {
         self.after(120, Timer::Next);
     }
     /// a verse's screen, as putOnScreen sends it, to look at only (verseState)
-    fn verse_state(&self, r: &VRef) -> Option<Value> {
+    pub(crate) fn verse_state(&self, r: &VRef) -> Option<Value> {
         let b = self.bible.as_ref()?;
         let force_english = r.lang.as_deref() == Some("en") && self.sb_not_false("englishForEnglish");
         let want = self.sb("showEnglish") || force_english;
@@ -487,13 +503,19 @@ impl Console {
     pub(crate) fn update_next(&mut self) -> Task<Message> {
         let s0 = self.scr.screen.clone();
         let (mut state, mut card, mut what, mut key, mut act) = (None, None, String::new(), "Next (→)".to_string(), None);
+        let mut deck: Option<(String, usize)> = None;
+        if let Some((on, i)) = self.decks.on.clone().and_then(|on| on.beside(on.i, 1).map(|i| (on, i))) {
+            deck = Some((on.path, i));
+            what = t(&format!("Slide {} of {}", i + 1, on.n));
+            act = Some(NextAct::Deck);
+        }
         if let (Some(on), Some(ly)) = (self.scr.ly_on.clone(), self.ly.lyrics.clone()) {
             if let Some(song) = ly.get(on.id) {
                 let slides = self.slides_for(song);
                 let i = on.slide + 1;
                 if let Some(sl) = slides.get(i) {
                     state = Some(json!({ "type": "lyrics", "song": { "id": song.id, "title": song.title, "slide": i, "total": slides.len(),
-                        "tag": if sl.chorus { "القرار" } else { "" }, "lines": sl.lines, "next": slides.get(i + 1).map(|x| x.lines.clone()).unwrap_or_default() } }));
+                        "tag": if sl.chorus { "القرار" } else { "" }, "look": model::slide_look(song, sl), "lines": sl.lines, "next": slides.get(i + 1).map(|x| x.lines.clone()).unwrap_or_default() } }));
                     what = t(&model::slide_name(Some(sl), i, slides.len()));
                     act = Some(NextAct::Slide);
                 }
@@ -515,15 +537,17 @@ impl Console {
         let pi_name = |p: &model::PlanItem| match p {
             model::PlanItem::Video { title, .. } | model::PlanItem::Song { title, .. } => title.clone(),
             model::PlanItem::Verse { label, label_en, .. } => both(label, label_en),
+            model::PlanItem::Deck { name, i, .. } => format!("{name} · {}", i + 1),
         };
         let mut plan_text = pi.as_ref().map(|p| t(&format!("Next in the plan (N): {}", pi_name(p)))).unwrap_or_default();
-        if state.is_none() {
+        if state.is_none() && deck.is_none() {
             if let Some(p) = &pi {
                 key = "Next in the plan (N)".into();
                 plan_text = String::new();
                 what = pi_name(p);
                 match p {
                     model::PlanItem::Video { id, title } => card = Some((id.clone(), title.clone())),
+                    model::PlanItem::Deck { path, i, .. } => deck = Some((path.clone(), *i)),
                     model::PlanItem::Verse { r, .. } if r.verse.is_some() => state = self.verse_state(r),
                     _ => card = Some((String::new(), what.clone())),
                 }
@@ -531,17 +555,18 @@ impl Console {
             }
         }
         self.scr.next_state = state.clone();
-        if state.is_none() && card.is_none() {
+        if state.is_none() && card.is_none() && deck.is_none() {
             self.scr.next = None;
             return Task::none();
         }
         let sv = self.settings_value();
         self.preview.set(Which::Next, &state.unwrap_or(json!({ "type": "clear" })), &sv);
         let thumb = card.as_ref().map(|c| c.0.clone()).filter(|id| !id.is_empty());
-        self.scr.next = Some(NextUi { key, what, plan_text, card, act });
-        match thumb {
-            Some(id) => self.want_thumb(&id),
-            None => Task::none(),
+        self.scr.next = Some(NextUi { key, what, plan_text, card, deck: deck.clone(), act });
+        match (thumb, deck) {
+            (Some(id), _) => self.want_thumb(&id),
+            (_, Some((path, i))) => self.want_slide(&path, i, 380.0, false),
+            _ => Task::none(),
         }
     }
 
@@ -654,6 +679,7 @@ impl Console {
             S::ImgAll => self.change_shown(Some(1.0), Some(0.5), Some(0.5)),
             S::NextGo => match self.scr.next.as_ref().and_then(|n| n.act) {
                 Some(NextAct::Slide) => self.step_slide(1, "arrows"),
+                Some(NextAct::Deck) => self.step_deck(1, "arrows"),
                 Some(NextAct::Verse) => self.step(1, "arrows"),
                 Some(NextAct::Plan) => self.plan_update(crate::PlanMsg::Next),
                 None => Task::none(),
@@ -838,7 +864,17 @@ impl Console {
                 .into(),
             ));
         }
-        if self.scr.img_on.is_some() {
+        if let Some(on) = &self.decks.on {
+            c = c.push(block(
+                column![
+                    grid_n(vec![wide(&[Bit::T("Previous slide")], Btn::Normal, 40.0, ScreenMsg::Prev, "The slide before (←)"), wide(&[Bit::T("Next slide")], Btn::Strong, 40.0, ScreenMsg::Next, "The next slide (→)")], 2, 6.0),
+                    tip(big(Btn::Normal).wide().of(&[Bit::T("See all the slides")], Some(Message::Decks(crate::DeckMsg::All))), "All the slides of this presentation"),
+                    snug(note(&format!("Slide {} of {}. ← → move between slides, and so does a clicker.", on.i + 1, on.n))),
+                ]
+                .spacing(8)
+                .into(),
+            ));
+        } else if self.scr.img_on.is_some() {
             c = c.push(block(
                 column![
                     grid_n(
@@ -876,6 +912,9 @@ impl Console {
             .align_y(Alignment::Center);
             let pic = responsive(move |size| {
                 let (w, h) = (size.width - 2.0, (size.width - 2.0) * 9.0 / 16.0);
+                if let Some((path, i)) = &n.deck {
+                    return framed(self.deck_pic(path, *i, w), size.width);
+                }
                 framed(match &n.card {
                 // (.next-card: a video in the plan: its picture dimmed, its title at the foot)
                 Some((id, title)) => {

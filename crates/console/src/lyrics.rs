@@ -527,7 +527,7 @@ impl Console {
         let body = json!({ "id": song.id, "title": song.title, "slide": i, "total": slides.len(), "lines": sl.lines,
             "next": slides.get(i + 1).map(|x| x.lines.clone()).unwrap_or_default(),
             "all": slides.iter().flat_map(|x| x.lines.iter().cloned()).collect::<Vec<String>>(),
-            "tag": if sl.chorus { "القرار" } else { "" }, "why": why });
+            "tag": if sl.chorus { "القرار" } else { "" }, "look": crate::model::slide_look(song, sl), "why": why });
         self.post("/api/lyrics/show", body, |r| match r {
             Err(e) => Message::Lyrics(LyMsg::ShowFailed(e)),
             Ok(_) => Message::Noop,

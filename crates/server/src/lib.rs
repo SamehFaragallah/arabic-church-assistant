@@ -7,12 +7,14 @@
 //! are thin: `routes.rs`). Routes the server does not know go to the `Module`s, in turn.
 #![recursion_limit = "256"]
 pub mod bible;
+mod decks;
 pub mod disk;
 mod history;
 mod http;
 mod images;
 pub mod js;
 mod live;
+mod mic;
 pub mod parts;
 pub mod phrases;
 mod plan;
@@ -24,6 +26,7 @@ mod shared;
 mod speechwire;
 
 pub use http::{Started, StartOptions, lan_addresses};
+pub use mic::sound as mic_sound;
 pub use parts::{English, Fonts, Nothing, Parts, Reports, SongSearch, Translator, Tunnel, Videos};
 
 use aca_host::{Body, Host, Module, Request, Response};
@@ -154,6 +157,8 @@ pub(crate) struct State {
     pub turns: Map<String, Value>,
     /// the photos people add, for each other (shared.rs)
     pub shared: shared::Shared,
+    /// a phone is the microphone (mic.rs), whatever input is in the settings
+    pub phone_in: bool,
 }
 
 pub struct Server {
@@ -170,10 +175,12 @@ pub struct Server {
     pub(crate) voice: Mutex<HashMap<String, Sender<Option<Value>>>>,
     pub(crate) bible: Mutex<Option<Arc<Bible>>>,
     pub(crate) disk: disk::Disk,
+    pub(crate) mic: Mutex<mic::Mic>,
     pub(crate) me: Weak<Server>,
     pub(crate) net: Mutex<http::Listening>,
     desktop: AtomicBool,
     stopping: AtomicBool,
+    pub(crate) decks: decks::Decks,
 }
 
 impl Server {
@@ -226,6 +233,7 @@ impl Server {
             thumbs: images::Made::default(),
             turns: images::load_turns(&data),
             shared: shared::Shared::load(&data),
+            phone_in: false,
         };
         let server = Arc::new_cyclic(|me| Server {
             built_in_keys: settings::built_in_keys(&root),
@@ -241,10 +249,12 @@ impl Server {
             voice: Mutex::new(HashMap::new()),
             bible: Mutex::new(None),
             disk: disk::Disk::default(),
+            mic: Mutex::default(),
             me: me.clone(),
             net: Mutex::new(http::Listening::default()),
             desktop: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
+            decks: decks::Decks::default(),
         });
         match loaded {
             settings::Loaded::Repaired => server.log("  settings.json had a small mistake in it. Repaired it (the original is kept as settings.broken.json)."),

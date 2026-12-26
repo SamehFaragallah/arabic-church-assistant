@@ -1,0 +1,8 @@
+{
+  "what": "Cloudflare's own program for the phones' way in from any network, as it is (Apache-2.0: assets/licenses/cloudflared.txt). tools/package.ps1 and tools/build-mac.sh put it into the app: from this computer's release kit, or fetched there once from Cloudflare's releases on GitHub. sha256: the program's, as those releases list it (for a Mac's .tgz it is the program inside). A newer one: its version and its three sums here.",
+  "from": "https://github.com/cloudflare/cloudflared/releases/download/",
+  "version": "2026.12.2",
+  "windows-amd64": { "file": "cloudflared-windows-amd64.exe", "sha256": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264" },
+  "darwin-arm64": { "file": "cloudflared-darwin-arm64.tgz", "sha256": "fc141a98e7ea45a691b9c5b72fde614b1e5f17bf4ae3e499084a8da6d6595082" },
+  "darwin-amd64": { "file": "cloudflared-darwin-amd64.tgz", "sha256": "9baf2bba0c2d8e7cf4e78e7a452cd69a045d4c02d4b46e2267d2bb8e5230bbe7" }
+}

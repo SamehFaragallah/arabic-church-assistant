@@ -311,14 +311,16 @@ impl Renderer {
 
         self.layers.merge();
 
-        for layer in self.layers.iter() {
-            let clip_bounds = layer.bounds * scale_factor;
-
-            if physical_bounds
-                .intersection(&clip_bounds)
+        let is_visible = |layer: &layer::Layer| {
+            physical_bounds
+                .intersection(&(layer.bounds * scale_factor))
                 .and_then(Rectangle::snap)
-                .is_none()
-            {
+                .is_some()
+        };
+        let mut has_room = true;
+
+        for layer in self.layers.iter() {
+            if !is_visible(layer) {
                 continue;
             }
 
@@ -395,10 +397,10 @@ impl Renderer {
                 prepare_span.finish();
             }
 
-            if !layer.text.is_empty() {
+            if has_room && !layer.text.is_empty() {
                 let prepare_span = debug::prepare(debug::Primitive::Text);
 
-                self.text.prepare(
+                has_room = self.text.prepare(
                     &self.engine.text_pipeline,
                     &self.engine.device,
                     &self.engine.queue,
@@ -410,6 +412,27 @@ impl Renderer {
                 );
 
                 prepare_span.finish();
+            }
+        }
+
+        // The memory for letters (one for all the windows) had no room for this
+        // frame's: it is emptied, and the frame's texts prepared again.
+        if !has_room {
+            self.text.prepare_again(&self.engine.text_pipeline);
+
+            for layer in self.layers.iter() {
+                if !layer.text.is_empty() && is_visible(layer) {
+                    let _ = self.text.prepare(
+                        &self.engine.text_pipeline,
+                        &self.engine.device,
+                        &self.engine.queue,
+                        &self.text_viewport,
+                        encoder,
+                        &layer.text,
+                        layer.bounds,
+                        Transformation::scale(scale_factor),
+                    );
+                }
             }
         }
     }

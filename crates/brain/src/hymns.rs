@@ -298,7 +298,7 @@ impl AutoBrain {
     /// in two previews one after the other (24 Dec 2026: the announcement was in a sentence of ten seconds, and the operator
     /// had found the hymn himself by its end). The finished sentence makes no second one.
     pub(crate) fn hymn_early(&mut self, text: &str, seg: Option<f64>, out: &mut Vec<Act>) {
-        if self.old || self.st_false("videoDetect") || self.playing.is_some() || self.ly_on.is_some() {
+        if self.old || self.st_false("videoDetect") {
             return;
         }
         let was = self.hymn_live.take().filter(|l| l.seg == seg);
@@ -533,7 +533,8 @@ impl AutoBrain {
     }
 
     /// songCardAgain(s, src, heard) (app.js 2516-2537): a song heard again that has its card still: that card back at
-    /// the top, with the slide and words heard now, on the phone too; at most every 30 s. -> whether the song has its card
+    /// the top, with the slide and words heard now, on the phone too; at most every 30 s, or 8 s when another song's card came
+    /// on top of it (26 Dec 2026: a wrong one, perhaps, or they went back to this one). -> whether the song has its card
     pub(crate) fn song_card_again(&mut self, s: &Song, src: i64, heard: &str, out: &mut Vec<Act>) -> bool {
         let Some((which, key)) = self.ly_card_key(s.id) else { return false };
         let now = self.now();
@@ -542,7 +543,8 @@ impl AutoBrain {
             LyCard::Hymn(k) => self.hymns.iter().find(|h| &h.key == k).map(|h| h.again_at),
         };
         let Some(again_at) = again_at else { return false };
-        if self.top.as_deref() == Some(key.as_str()) || now - again_at < 30000.0 {
+        let song_on_top = !self.old && self.top.as_ref().is_some_and(|t| t.starts_with("l:") || t.starts_with("h:"));
+        if self.top.as_deref() == Some(key.as_str()) || now - again_at < if song_on_top { 8000.0 } else { 30000.0 } {
             return true;
         }
         let (opt, chorus) = conv::song_opt(s, src);

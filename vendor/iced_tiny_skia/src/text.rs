@@ -376,7 +376,7 @@ impl GlyphCache {
 
         if let hash_map::Entry::Vacant(entry) = self.entries.entry(key) {
             // TODO: Outline support
-            let image = swash.get_image_uncached(font_system, cache_key)?;
+            let image = aca_heavy::image(font_system, swash, cache_key)?;
 
             let glyph_size = image.placement.width as usize
                 * image.placement.height as usize;

@@ -65,6 +65,10 @@ features = ["derive"]
 [dependencies.cosmic-text]
 version = "0.15"
 
+# (our change: letters with heavier strokes than the font has them)
+[dependencies.aca-heavy]
+path = "../../crates/heavy"
+
 [dependencies.iced_debug]
 version = "0.14.0"
 

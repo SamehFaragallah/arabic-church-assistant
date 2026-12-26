@@ -37,7 +37,10 @@ impl Server {
         let (nt, ct) = (ty(&next).to_string(), ty(&st.screen).to_string());
         // the same picture, zoomed in or moved, or the next slide of the same song: changed where it is (Back and the
         // history do not keep every step of that)
-        if (nt == "image" && ct == "image" && js::strict_eq(field(&st.screen, "image", "name"), field(&next, "image", "name")))
+        let deck = |s: &Map<String, Value>, k: &str| field(s, "image", "deck").and_then(|d| d.get(k)).cloned();
+        let same_deck = nt == "image" && ct == "image" && deck(&next, "path").is_some() && deck(&next, "path") == deck(&st.screen, "path");
+        if same_deck
+            || (nt == "image" && ct == "image" && js::strict_eq(field(&st.screen, "image", "name"), field(&next, "image", "name")))
             || (nt == "lyrics" && ct == "lyrics" && js::strict_eq(field(&st.screen, "song", "id"), field(&next, "song", "id")))
             || (nt == "link" && ct == "link" && js::strict_eq(field(&st.screen, "link", "kind"), field(&next, "link", "kind")))
         {
@@ -47,6 +50,10 @@ impl Server {
                 let slide = js::number(field(&next, "song", "slide")) + 1.0;
                 self.log_line("screen", &format!("song: {}, slide {} of {}  ({by})", js::string(field(&next, "song", "title")),
                     js::num_string(slide), js::string(field(&next, "song", "total"))));
+            }
+            if same_deck && deck(&next, "i") != deck(&st.screen, "i") {
+                self.log_line("screen", &format!("presentation: {}, slide {} of {}  ({by})", js::string(deck(&next, "name").as_ref()),
+                    js::num_string(js::number(deck(&next, "i").as_ref()) + 1.0), js::string(deck(&next, "n").as_ref())));
             }
             st.screen = stamped(next, by);
             self.broadcast("screen", &Value::Object(st.screen.clone()));
@@ -100,6 +107,12 @@ impl Server {
                 js::put(&mut h, "title", field(s, "video", "title").cloned());
                 "video"
             }
+            "image" if field(s, "image", "deck").is_some() => {
+                for k in ["path", "name", "i", "n"] {
+                    js::put(&mut h, k, field(s, "image", "deck").and_then(|d| d.get(k)).cloned());
+                }
+                "deck"
+            }
             "image" => {
                 js::put(&mut h, "name", field(s, "image", "name").cloned());
                 "image"
@@ -124,7 +137,10 @@ impl Server {
             "show" => if js::truthy(s.get("labelEn")) { js::string(s.get("labelEn")) } else { js::string(s.get("label")) },
             "message" => format!("message: {}", if js::truthy(s.get("title")) { js::string(s.get("title")) } else { js::slice(&opt(s.get("text")), 40) }),
             "video" => format!("video: {}", js::string(field(s, "video", "title"))),
-            "image" => format!("picture: {}", js::string(field(s, "image", "name"))),
+            "image" => match field(s, "image", "deck") {
+                Some(d) => format!("presentation: {}, slide {} of {}", js::string(d.get("name")), js::num_string(js::number(d.get("i")) + 1.0), js::string(d.get("n"))),
+                None => format!("picture: {}", js::string(field(s, "image", "name"))),
+            },
             "lyrics" => format!("song: {}", js::string(field(s, "song", "title"))),
             "link" => format!("link: {}", js::string(field(s, "link", "kind"))),
             _ => "cleared".into(),

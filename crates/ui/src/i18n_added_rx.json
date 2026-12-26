@@ -31,5 +31,6 @@
   ["^All (\\d+) in our playlists$", "كل ما في قوائمنا: $1"],
   ["^(\\d+) of the (\\d+) in our playlists match “(.*)”$", "يطابق «$3» $1 من $2 في قوائمنا"],
   ["^(\\d+)(\\+?) in the video database for “(.*)”$", "في قاعدة بيانات الفيديوهات لـ«$3»: $1$2"],
-  ["^“(.*)” could not be played\\.$", "تعذّر تشغيل «$1»."]
+  ["^“(.*)” could not be played\\.$", "تعذّر تشغيل «$1»."],
+  ["^Slide (\\d+) of (\\d+)\\. ← → move between slides, and so does a clicker\\.$", "الشريحة $1 من $2. ينتقل السهمان ← → بين الشرائح، وكذلك جهاز التقديم."]
 ]

@@ -11,10 +11,17 @@
 //! The same tunnel opens a page that only adds pictures (24 Dec 2026, the user: the Images tab's QR code "should open using
 //! the cloudflared temporary tunnel … not the full remote. So this should not include a pin"): one cloudflared (40 MB of
 //! memory) for the two. Each has its own switch and its own code, and neither code opens the other: with "From any network"
-//! off, the pictures' link leads to nothing of the remote or the viewer.
+//! off, the pictures' link leads to nothing of the remote or the viewer. And (26 Dec 2026) a third, in the same way: the page
+//! that makes a phone the microphone.
 //!
-//! cloudflared: the one installed on this PC (Program Files, Homebrew, the PATH), else downloaded once from Cloudflare's
-//! releases on GitHub into data\tools; on Windows its signature must be Cloudflare's, on a Mac too (codesign).
+//! It opens by itself some seconds after the start and stays open (26 Dec 2026, the user: "Cloudflared should be downloaded and
+//! used right away. Maybe even package it"): the links are there when they are asked for (`keep`). What it is open for is
+//! still switched on by whoever asks for it.
+//!
+//! cloudflared: the one that comes with the app (engine\cloudflared; in a Mac's app beside the program), else one downloaded
+//! once from Cloudflare's releases on GitHub into data\tools (on Windows its signature must be Cloudflare's, on a Mac too:
+//! codesign), else the one installed on this PC (Program Files, Homebrew, the PATH). It ends with this program, however that
+//! ends (`ends_with_us`).
 use crate::updater::{CmdOut, RunFn};
 use crate::{http_agent, js, lock};
 use aca_host::{Host, Module, Request, Response};
@@ -23,6 +30,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,6 +39,9 @@ use std::time::{Duration, Instant};
 pub const RELEASES: &str = "https://github.com/cloudflare/cloudflared/releases/latest/download/";
 /// The zone of the temporary addresses.
 pub const ZONE: &str = "trycloudflare.com";
+/// Why there is no address though Cloudflare gave one: it does not lead to this computer (a network that lets cloudflared's own
+/// connection, port 7844, not through; or trouble at Cloudflare).
+pub const NOT_LED: &str = "Cloudflare gave an address, but does not connect it to this computer";
 /// cloudflared's file name on this system.
 pub const EXE: &str = if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" };
 
@@ -42,6 +53,8 @@ pub type ChangeFn = Arc<dyn Fn(&Value) + Send + Sync>;
 
 /// Whether an address (its name) can be reached by now; `None`: that cannot be asked from here.
 pub type NamesFn = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
+/// Whether Cloudflare can be reached at all (is there internet?).
+pub type ReachFn = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// The old code's waits, and two more.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,15 +66,21 @@ pub struct TunnelWaits {
     pub known: Duration,
     /// the same when that cannot be asked from here: a network that lets no such question out (20 s)
     pub unasked: Duration,
+    /// after that, for Cloudflare to lead from the address to this computer (90 s; once 45 measured): no address then
+    pub answers: Duration,
     /// before a tunnel that dropped is opened again (3 s)
     pub restart: Duration,
-    /// after the app starts, before the tunnel is opened when it was on (5 s)
+    /// after the app starts, before the tunnel is opened (5 s; and until the speech model is loaded, 30 s more at most)
     pub auto_start: Duration,
+    /// kept open: how often it is looked whether there is internet again (20 s), and how long after Cloudflare gave no address
+    /// it is asked again (1 minute, then twice as long each time, half an hour at most)
+    pub look: Duration,
+    pub refused: Duration,
 }
 
 impl Default for TunnelWaits {
     fn default() -> Self {
-        TunnelWaits { address: Duration::from_secs(45), known: Duration::from_secs(40), unasked: Duration::from_secs(20), restart: Duration::from_secs(3), auto_start: Duration::from_secs(5) }
+        TunnelWaits { address: Duration::from_secs(45), known: Duration::from_secs(40), unasked: Duration::from_secs(20), answers: Duration::from_secs(90), restart: Duration::from_secs(3), auto_start: Duration::from_secs(5), look: Duration::from_secs(20), refused: Duration::from_secs(60) }
     }
 }
 
@@ -78,6 +97,8 @@ pub struct TunnelOptions {
     pub releases: String,
     /// When an address can be reached (asked of the servers that hold [`ZONE`]'s names; `None`: not asked, for a stand-in's).
     pub names: Option<NamesFn>,
+    /// Whether the address leads to this computer (its page asked for there; `None`: not asked, for a stand-in's).
+    pub answers: Option<NamesFn>,
     /// Where it is kept (`None`: `tools` in the data folder).
     pub tools: Option<PathBuf>,
     /// One installed on this PC is used (Program Files, Homebrew, the PATH); `false`: only its own copy (tests).
@@ -87,6 +108,10 @@ pub struct TunnelOptions {
     /// Runs PowerShell, codesign and tar to check and unpack a download (`None`: [`run_hidden`]).
     pub run: Option<RunFn>,
     pub waits: TunnelWaits,
+    /// It opens by itself after the start, and stays open; `false`: only when it is asked for, or was on.
+    pub at_start: bool,
+    /// (`None`: a connection to Cloudflare is tried, and nothing asked.)
+    pub reach: Option<ReachFn>,
 }
 
 impl Default for TunnelOptions {
@@ -96,11 +121,14 @@ impl Default for TunnelOptions {
             on_change: None,
             releases: RELEASES.into(),
             names: Some(Arc::new(crate::names::asker(crate::names::PUBLIC, ZONE))),
+            answers: Some(Arc::new(crate::names::answers(crate::names::PUBLIC, ZONE, crate::names::found_here))),
             tools: None,
             system: true,
             program: None,
             run: None,
             waits: TunnelWaits::default(),
+            at_start: false,
+            reach: None,
         }
     }
 }
@@ -108,19 +136,23 @@ impl Default for TunnelOptions {
 // one cloudflared started
 struct Proc {
     n: u64,
+    born: Instant,
     child: Mutex<Child>,
     // its two pipes still open
     pipes: Mutex<u8>,
     closed: Condvar,
+    // how often its connection to Cloudflare was in the log
+    told: AtomicU32,
 }
 
 struct St {
     state: &'static str,
     message: String,
     base: Option<String>,
-    // the remote's code, and the pictures'
+    // the remote's code, the pictures', the microphone's
     token: Option<String>,
     pictures_token: Option<String>,
+    mic_token: Option<String>,
     proc: Option<Arc<Proc>>,
     // what the cloudflared starting now wrote (the last 4000 letters)
     seen: String,
@@ -130,10 +162,16 @@ struct St {
     job: Option<u64>,
     jobs: u64,
     aborted: u64,
-    // open for the remote ("From any network"), and for the pictures
+    // open for the remote ("From any network"), for the pictures, for the microphone, and kept open in any case
     wanted: bool,
     pictures: bool,
+    mic: bool,
+    kept: bool,
+    // the app closes (or closed): not opened by itself
+    closed: bool,
     restarts: u32,
+    // those that dropped soon, one after another
+    short: u32,
     // stop() calls: a start that sees this change was stopped meanwhile
     stops: u64,
     procs: u64,
@@ -144,7 +182,7 @@ enum Fx {
     Change(Value),
     Log(String),
     Kill(Arc<Proc>),
-    Restart,
+    Restart(Duration),
 }
 
 enum Fail {
@@ -186,9 +224,14 @@ fn close_in(st: &mut St, fx: &mut Vec<Fx>) {
     st.base = None;
     st.token = None;
     st.pictures_token = None;
+    st.mic_token = None;
+}
+// anybody has it open
+fn needed(st: &St) -> bool {
+    st.wanted || st.pictures || st.mic || st.kept
 }
 
-// the state as one of the two sees it: off while it is open for the other only
+// the state as one of them sees it: off while it is open for the others only
 fn seen(st: &St, wanted: bool, page: &str, code: &Option<String>) -> Value {
     if !wanted {
         return json!({ "state": "off", "message": "", "url": null });
@@ -204,6 +247,9 @@ fn status_of(st: &St) -> Value {
 }
 fn pictures_of(st: &St) -> Value {
     seen(st, st.pictures, "/add#", &st.pictures_token)
+}
+fn mic_of(st: &St) -> Value {
+    seen(st, st.mic, "/mic#", &st.mic_token)
 }
 fn same_code(t: &str, code: &Option<String>) -> bool {
     let Some(tok) = code else { return false };
@@ -227,6 +273,18 @@ fn address_in(s: &str) -> Option<String> {
         }
     }
     None
+}
+
+// how cloudflared got on with its connection to Cloudflare, of a line it wrote. (Nothing else of what it writes: folders' names
+// hold the Windows user's name.)
+fn of_connection(line: &str) -> Option<String> {
+    let l = line.trim_end();
+    let (level, said) = [" INF ", " WRN ", " ERR "].iter().find_map(|k| Some((*k, l.split_once(*k)?.1)))?;
+    let of = |k: &str| said.split_once(k).map_or("?", |(_, r)| r.split(' ').next().unwrap_or("?"));
+    if said.starts_with("Registered tunnel connection") {
+        return Some(format!("Tunnel: connected to Cloudflare ({}, {})", of(" location="), of(" protocol=")));
+    }
+    (said.contains("connIndex=") && (level != " INF " || said.contains("fallback"))).then(|| format!("Tunnel: {}", said.chars().take(180).collect::<String>()))
 }
 
 // `/\bO="?Cloudflare, Inc\.?"?/` on the signer's name
@@ -281,6 +339,56 @@ fn hide(c: &mut Command) {
     }
     #[cfg(not(windows))]
     let _ = c;
+}
+
+/// A program that ends with this one, also when this one is ended from outside (the Task Manager, a crash: until 26 Dec 2026
+/// cloudflared went on by itself then, with its door to this computer). Windows: a job that ends with its last handle, which
+/// this program holds. A Mac has none: a shell waits beside it for the pipe from this program to break, and stops it.
+fn beside_us(bin: &Path) -> Command {
+    #[cfg(unix)]
+    {
+        let mut c = Command::new("/bin/sh");
+        c.args(["-c", r#"exec 3<&0; (read x <&3 || kill -9 $$) >/dev/null 2>&1 & exec "$0" "$@" </dev/null 3<&-"#]).arg(bin).stdin(Stdio::piped());
+        c
+    }
+    #[cfg(not(unix))]
+    {
+        let mut c = Command::new(bin);
+        c.stdin(Stdio::null());
+        c
+    }
+}
+#[cfg(windows)]
+fn ends_with_us(child: &Child) {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::JobObjects::*;
+    static JOB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    // SAFETY: plain calls of Windows', with a structure that lives through the call; the job's handle is kept until the end
+    unsafe {
+        let job = *JOB.get_or_init(|| {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            let mut l: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            l.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const l).cast(), size_of_val(&l) as u32);
+            job as usize
+        });
+        AssignProcessToJobObject(job as _, child.as_raw_handle() as _);
+    }
+}
+#[cfg(not(windows))]
+fn ends_with_us(_: &Child) {}
+// it was stopped, or ended by itself: nobody waits for it any more
+fn let_go(child: &mut Child) {
+    if let Some(mut i) = child.stdin.take() {
+        let _ = i.write_all(b"\n");
+    }
+}
+
+// a connection to where the addresses come from, and nothing asked (each one given counts: Cloudflare gives only so many)
+fn cloudflare_reached() -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let there = format!("api.{ZONE}:443").to_socket_addrs();
+    there.is_ok_and(|mut a| a.any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(3)).is_ok()))
 }
 
 fn set_exec(p: &Path) -> Result<(), Fail> {
@@ -342,6 +450,7 @@ impl Tunnel {
             base: None,
             token: None,
             pictures_token: None,
+            mic_token: None,
             proc: None,
             seen: String::new(),
             early: None,
@@ -350,7 +459,11 @@ impl Tunnel {
             aborted: 0,
             wanted: false,
             pictures: false,
+            mic: false,
+            kept: false,
+            closed: false,
             restarts: 0,
+            short: 0,
             stops: 0,
             procs: 0,
         };
@@ -368,6 +481,11 @@ impl Tunnel {
         pictures_of(&lock(&self.0.st))
     }
 
+    /// And of the page that makes a phone the microphone (`https://….trycloudflare.com/mic#…`).
+    pub fn mic(&self) -> Value {
+        mic_of(&lock(&self.0.st))
+    }
+
     /// `isToken(code)`: the code in the link (the tunnel's server asks it for each call of the remote).
     pub fn is_token(&self, t: &str) -> bool {
         let st = lock(&self.0.st);
@@ -378,11 +496,22 @@ impl Tunnel {
         let st = lock(&self.0.st);
         st.pictures && same_code(t, &st.pictures_token)
     }
+    /// The code in the microphone's link.
+    pub fn is_mic_code(&self, t: &str) -> bool {
+        let st = lock(&self.0.st);
+        st.mic && same_code(t, &st.mic_token)
+    }
 
-    /// cloudflared on this PC: its own copy in data\tools, else one installed (Program Files, Homebrew, the PATH).
+    /// The cloudflared that comes with the app: in its engine folder; in a Mac's app beside the program.
+    fn packed(&self) -> Option<PathBuf> {
+        let mac = std::env::current_exe().ok().filter(|_| cfg!(target_os = "macos")).and_then(|e| Some(e.parent()?.join(EXE)));
+        [Some(self.0.host.root().join("engine").join("cloudflared").join(EXE)), mac].into_iter().flatten().find(|f| f.is_file())
+    }
+    /// cloudflared on this PC: the one that comes with the app, its own copy in data\tools, else one installed (Program Files,
+    /// Homebrew, the PATH).
     pub fn installed(&self) -> Option<PathBuf> {
-        if let Some(p) = &self.0.o.program {
-            return Some(p.clone());
+        if let Some(p) = self.0.o.program.clone().or_else(|| self.packed()) {
+            return Some(p);
         }
         let mut c = vec![self.0.tools.join(EXE)];
         if !self.0.o.system {
@@ -412,6 +541,11 @@ impl Tunnel {
         self.want(|st| &mut st.pictures);
         self.pictures()
     }
+    /// And for the microphone's; answers `mic()`.
+    pub fn open_mic(&self) -> Value {
+        self.want(|st| &mut st.mic);
+        self.mic()
+    }
     fn want(&self, whose: fn(&mut St) -> &mut bool) {
         self.section(|st, fx| {
             let on = st.state == "on" && st.proc.is_some();
@@ -431,11 +565,11 @@ impl Tunnel {
             }
             // stopped while it was starting, and asked for again since (as "New link" does then): a start of its own.
             // (The old code waited for that start for ever.)
-            if !(st.aborted == id && (st.wanted || st.pictures)) {
+            if !(st.aborted == id && needed(&st)) {
                 return;
             }
         }
-        if !(st.wanted || st.pictures) || (st.state == "on" && st.proc.is_some()) {
+        if !needed(&st) || (st.state == "on" && st.proc.is_some()) {
             return;
         }
         st.jobs += 1;
@@ -459,12 +593,12 @@ impl Tunnel {
         });
     }
 
-    /// Closes the tunnel: cloudflared stopped, the link's code forgotten. Answers `status()`. (Open for the pictures too:
-    /// it stays for them, with a new code for the remote when that is turned on again.)
+    /// Closes the tunnel: cloudflared stopped, the link's code forgotten. Answers `status()`. (Open for something else too, or
+    /// kept open: it stays, with a new code for the remote when that is turned on again.)
     pub fn stop(&self) -> Value {
         self.section(|st, fx| {
             st.wanted = false;
-            if st.pictures {
+            if needed(st) {
                 st.token = random_code::<24>().ok();
                 fx.push(Fx::Change(json!({ "state": "off", "message": "" })));
             } else {
@@ -479,18 +613,51 @@ impl Tunnel {
         set(st, fx, "off", "");
     }
 
-    /// A new address (and code): the old link stops working (the pictures' too, which gets a new one with it).
+    /// A new address (and code): the old link stops working (the pictures' too, which gets a new one with it). With the
+    /// microphone's link open a phone may be speaking over that address: the remote gets a new code only.
     pub fn renew(&self) -> Value {
         self.section(|st, fx| {
+            if st.mic && st.state == "on" && st.proc.is_some() {
+                (st.wanted, st.token) = (true, random_code::<24>().ok());
+                fx.push(Fx::Change(json!({ "state": "on", "message": "" })));
+                return;
+            }
             st.wanted = false;
             Self::shut(st, fx);
         });
         self.start()
     }
-    /// The app closes: for both.
+    /// The app closes: for all of them.
     pub fn close(&self) {
-        self.section(|st, _| st.pictures = false);
+        self.section(|st, _| (st.pictures, st.mic, st.kept, st.closed) = (false, false, false, true));
         self.stop();
+    }
+
+    /// Kept open until the app closes. Without internet it is looked for quietly, and opened once it is back; when Cloudflare
+    /// gives no address, it is asked again less and less often.
+    fn keep(&self) {
+        let w = &self.0.o.waits;
+        let mut refused = 0;
+        loop {
+            let st = lock(&self.0.st);
+            if st.closed {
+                return;
+            }
+            let (closed, up) = (st.state == "off" || st.state == "error", st.state == "on");
+            drop(st);
+            let mut wait = w.look;
+            if up {
+                refused = 0;
+            } else if closed && self.0.o.reach.as_ref().map_or_else(cloudflare_reached, |r| r()) {
+                self.open();
+                if lock(&self.0.st).state == "error" {
+                    wait = (w.refused * 2u32.pow(refused)).min(w.refused * 30);
+                    refused = (refused + 1).min(5);
+                }
+            }
+            let st = lock(&self.0.st);
+            drop(self.0.changed.wait_timeout_while(st, wait, |st| !st.closed));
+        }
     }
 
     fn log(&self, text: &str) {
@@ -523,10 +690,12 @@ impl Tunnel {
                 },
                 Fx::Log(t) => self.log(&t),
                 Fx::Kill(p) => {
-                    let _ = lock(&p.child).kill();
+                    let mut c = lock(&p.child);
+                    let _ = c.kill();
+                    let_go(&mut c);
                 }
-                Fx::Restart => {
-                    let (t, wait) = (self.clone(), self.0.o.waits.restart);
+                Fx::Restart(wait) => {
+                    let t = self.clone();
                     thread::spawn(move || {
                         thread::sleep(wait);
                         t.open();
@@ -637,33 +806,36 @@ impl Tunnel {
             None => self.download(stops)?,
         };
         let port = self.0.o.port.as_ref().and_then(|p| p()).ok_or_else(|| Fail::Msg("the tunnel's own port is not open".into()))?;
-        let (token, pictures_token) = (random_code::<24>()?, random_code::<12>()?);
+        let (token, pictures_token, mic_token) = (random_code::<24>()?, random_code::<12>()?, random_code::<12>()?);
         let empty = self.0.tools.join("cloudflared-quick.yml"); // (not the config of a tunnel set up on this PC for something else)
         fs::create_dir_all(&self.0.tools).map_err(io_fail)?;
         fs::write(&empty, "").map_err(io_fail)?;
-        let own = bin == self.0.tools.join(EXE);
+        let (own, packed) = (bin == self.0.tools.join(EXE), self.packed().is_some_and(|p| p == bin));
+        if packed {
+            let _ = fs::remove_file(self.0.tools.join(EXE)); // (one downloaded before it came with the app: 50 MB)
+        }
         self.section(|st, fx| {
             if st.stops != stops {
                 return Err(Fail::Stopped);
             }
-            (st.token, st.pictures_token) = (Some(token), Some(pictures_token));
+            (st.token, st.pictures_token, st.mic_token) = (Some(token), Some(pictures_token), Some(mic_token));
             set(st, fx, "starting", "Opening a temporary address on trycloudflare.com…");
             // (no folder names in the log: they hold the Windows user's name)
-            let which = if own { "its copy in data\\tools" } else { "the one installed on this PC" };
+            let which = if packed { "it comes with the app" } else if own { "its copy in data\\tools" } else { "the one installed on this PC" };
             fx.push(Fx::Log(format!("Tunnel: starting cloudflared ({which})")));
             Ok(())
         })?;
-        let mut cmd = Command::new(&bin);
+        let mut cmd = beside_us(&bin);
         cmd.args(["tunnel", "--no-autoupdate", "--config"])
             .arg(&empty)
             .arg("--url")
             .arg(format!("http://127.0.0.1:{port}"))
-            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         hide(&mut cmd);
         // (its folder is not said: it holds the Windows user's name)
         let mut child = cmd.spawn().map_err(|e| Fail::Msg(format!("cloudflared could not be started ({e})")))?;
+        ends_with_us(&child);
         let (out, err) = (child.stdout.take(), child.stderr.take());
         let mut spare = None;
         let proc = self.section(|st, _| {
@@ -672,7 +844,7 @@ impl Tunnel {
                 return None;
             }
             st.procs += 1;
-            let p = Arc::new(Proc { n: st.procs, child: Mutex::new(child), pipes: Mutex::new(2), closed: Condvar::new() });
+            let p = Arc::new(Proc { n: st.procs, born: Instant::now(), child: Mutex::new(child), pipes: Mutex::new(2), closed: Condvar::new(), told: AtomicU32::new(0) });
             st.proc = Some(p.clone());
             st.base = None;
             st.seen.clear();
@@ -682,6 +854,7 @@ impl Tunnel {
         let Some(proc) = proc else {
             if let Some(mut c) = spare {
                 let _ = c.kill();
+                let_go(&mut c);
                 let _ = c.wait();
             }
             return Err(Fail::Stopped);
@@ -720,26 +893,36 @@ impl Tunnel {
     // Cloudflare gives the address some seconds before anyone can reach it (24 Dec 2026, measured: 4 to 18). A phone that asks
     // for it too early is told there is no such name, and it and its network remember that for a minute: a QR code scanned at
     // once led nowhere. So the tunnel is open once the address is there (names.rs says who is asked, and why no other).
+    // And (26 Dec 2026) once Cloudflare leads from there to this computer, which once took 45 s more: until then whoever opens it
+    // gets Cloudflare's error. When that does not come, there is no address: the reason, and another one a little later (`keep`).
     fn known(&self, proc: &Proc, base: &str, stops: u64) -> Result<(), Fail> {
         let same = |st: &St| st.stops == stops && is_current(st, proc);
-        if let Some(names) = &self.0.o.names {
-            let (name, from, mut said) = (base.trim_start_matches("https://"), Instant::now(), false);
+        let (o, name) = (&self.0.o, base.trim_start_matches("https://"));
+        // asked until it is so. Some(false): all that time it was said that it is not
+        let so = |ask: &NamesFn, most: Duration| {
+            let (from, mut said) = (Instant::now(), None);
             loop {
-                match names(name) {
-                    Some(true) => break,
-                    Some(false) => said = true,
+                match ask(name) {
+                    Some(true) => return Some(true),
+                    Some(false) => said = Some(false),
                     None => {}
                 }
-                if from.elapsed() >= if said { self.0.o.waits.known } else { self.0.o.waits.unasked } {
-                    break;
+                if from.elapsed() >= if said.is_some() { most } else { o.waits.unasked } {
+                    return said;
                 }
                 // (stopped or dropped meanwhile: at once)
                 let st = lock(&self.0.st);
                 let r = self.0.changed.wait_timeout_while(st, Duration::from_millis(400), |st| same(st));
                 if r.is_ok_and(|(st, _)| !same(&st)) {
-                    break;
+                    return None;
                 }
             }
+        };
+        if let Some(names) = &o.names {
+            so(names, o.waits.known);
+        }
+        if o.answers.as_ref().is_some_and(|a| so(a, o.waits.answers) == Some(false)) {
+            return Err(Fail::Msg(NOT_LED.into()));
         }
         self.section(|st, fx| {
             if !same(st) {
@@ -750,15 +933,23 @@ impl Tunnel {
         })
     }
 
-    // what cloudflared writes (stdout and stderr): its address, once
+    // what cloudflared writes (stdout and stderr): its address, once, and how it got on with its connection to Cloudflare
     fn read_pipe(&self, p: &Proc, pipe: Option<impl Read>) {
         if let Some(mut r) = pipe {
-            let mut buf = [0u8; 4096];
+            let (mut buf, mut line) = ([0u8; 4096], String::new());
             while let Ok(n) = r.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
                 let d = String::from_utf8_lossy(&buf[..n]);
+                line.push_str(&d);
+                while let Some(i) = line.find('\n') {
+                    let l: String = line.drain(..=i).collect();
+                    // (a line that goes bad for hours does not fill the log)
+                    if let Some(l) = of_connection(&l).filter(|_| p.told.fetch_add(1, Relaxed) < 12) {
+                        self.log(&l);
+                    }
+                }
                 self.section(|st, fx| {
                     if !is_current(st, p) || st.base.is_some() {
                         return;
@@ -789,6 +980,7 @@ impl Tunnel {
                 Err(_) => break None,
             }
         };
+        let_go(&mut lock(&p.child));
         // (what it wrote last is read before its end is looked at)
         {
             let open = lock(&p.pipes);
@@ -811,13 +1003,15 @@ impl Tunnel {
             }
             fx.push(Fx::Log(format!("Tunnel: cloudflared stopped ({code})")));
             close_in(st, fx);
-            let again = (st.wanted || st.pictures) && {
+            let again = needed(st) && {
                 st.restarts += 1;
                 st.restarts <= 3
             };
             if again {
+                // (one after another that drops at once: longer each time, before Cloudflare gives no more)
+                st.short = if p.born.elapsed() < Duration::from_secs(60) { (st.short + 1).min(9) } else { 1 };
                 set(st, fx, "starting", "The tunnel dropped: opening a new address…");
-                fx.push(Fx::Restart);
+                fx.push(Fx::Restart(self.0.o.waits.restart * 2u32.pow(st.short - 1)));
             } else {
                 set(st, fx, "error", "The tunnel stopped. Turn it on again.");
             }
@@ -858,18 +1052,36 @@ impl Module for Tunnel {
         }
     }
 
-    /// The phone remote from any network, when it was on: opened 5 s after the app starts.
+    /// Opened 5 s after the app starts and kept open (`at_start`), and for the phone remote when that was on from any network.
     fn start(&self) {
-        if !truthy(&self.0.host.setting("remoteTunnel")) {
+        let (keep, remote) = (self.0.o.at_start, truthy(&self.0.host.setting("remoteTunnel")));
+        if !keep && !remote {
             return;
         }
-        let (t, stops) = (self.clone(), lock(&self.0.st).stops);
+        let stops = self.section(|st, _| {
+            st.closed = false;
+            st.stops
+        });
+        let t = self.clone();
         thread::spawn(move || {
             thread::sleep(t.0.o.waits.auto_start);
+            // (not beside the speech model being loaded: a slow computer's start is slow enough)
+            let loading = || matches!(t.0.host.speech().status()["state"].as_str(), Some("starting" | "loading"));
+            let until = Instant::now() + Duration::from_secs(30);
+            while keep && Instant::now() < until && loading() && !lock(&t.0.st).closed {
+                thread::sleep(Duration::from_millis(300));
+            }
             // (turned off, or the app closing, in those seconds: it stays closed)
-            let stopped = lock(&t.0.st).stops != stops;
-            if !stopped && truthy(&t.0.host.setting("remoteTunnel")) {
+            let (stopped, closed) = {
+                let mut st = lock(&t.0.st);
+                st.kept = keep && !st.closed;
+                (st.stops != stops, st.closed)
+            };
+            if !stopped && !closed && truthy(&t.0.host.setting("remoteTunnel")) {
                 Tunnel::start(&t);
+            }
+            if keep {
+                t.keep();
             }
         });
     }

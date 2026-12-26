@@ -173,6 +173,10 @@ The tunnel stopped. Turn it on again.	توقف الاتصال. شغّله مرة
 Show it to everyone	اعرضه للجميع
 A large QR code on the screen: anyone can add photos from their phone’s library	رمز QR كبير على الشاشة: يمكن لأي شخص إضافة صور محفوظة على موبايله
 Take the code off the screen	أزل الرمز من الشاشة
+, drop a recording on this window, or type a sentence below.	، أو أفلت تسجيلًا في هذه النافذة، أو اكتب جملة بالأسفل.
+On 30 seconds	تقدّم ٣٠ ثانية
+−10 s	−١٠ ث
++30 s	+٣٠ ث
 People see: photos added since the code was shown	يرى الناس: الصور المضافة منذ عرض الرمز
 People see: today’s pictures	يرى الناس: صور اليوم
 People see: all pictures	يرى الناس: كل الصور
@@ -182,3 +186,84 @@ The QR code for everyone’s photos	رمز صور الجميع
 Everyone’s photos	صور الجميع
 In the plan: press to take it out	في الترتيب: اضغط لإزالته
 Copy	نسخ
+Boldness	سُمك الخط
+Song name under the words	اسم الترنيمة تحت الكلمات
+Off: the song’s words are larger.	عند الإيقاف: تظهر كلمات الترنيمة أكبر.
+Slide style	شكل الشرائح
+This app’s	شكل هذا البرنامج
+Tasbe7na’s	شكل تطبيق تسبيحنا
+How songs and verses look on the screen.	كيف تظهر الترانيم والآيات على الشاشة.
+Heavy; Tasbe7na’s slides	عريض وغامق، كشرائح تسبيحنا
+The slide style has its own font.	لشكل الشرائح المختار خطه الخاص.
+PowerPoint	باوربوينت
+Find a presentation	ابحث عن عرض تقديمي
+Searching this computer…	يجري البحث في هذا الجهاز…
+No presentations were found on this computer.	لا توجد عروض تقديمية على هذا الجهاز.
+No presentation has that.	لا يوجد عرض تقديمي بهذا الاسم.
+Show more	عرض المزيد
+The newest on this computer and its drives	الأحدث على هذا الجهاز وأقراصه
+Search this computer and its drives again	ابحث مرة أخرى في هذا الجهاز وأقراصه
+In the cloud	على السحابة
+Opening…	جارٍ الفتح…
+Slides	الشرائح
+1 slide	شريحة واحدة
+Press a presentation to see its slides. Press a slide to put it on the screen.	اضغط على عرض تقديمي لترى شرائحه، ثم اضغط على شريحة لعرضها على الشاشة.
+Hidden slide	شريحة مخفية
+Take it out of the plan	أزل من الخطة
+All the slides of this presentation	كل شرائح هذا العرض
+This file is not a presentation that can be read.	هذا الملف ليس عرضًا تقديميًا يمكن قراءته.
+This file is no longer there.	هذا الملف لم يعد موجودًا.
+This file may not be opened.	لا يُسمح بفتح هذا الملف.
+This file could not be read.	تعذّرت قراءة هذا الملف.
+This presentation is damaged: its file ends too soon.	هذا العرض تالف: الملف غير مكتمل.
+This presentation is damaged and cannot be read.	هذا العرض التقديمي تالف ولا يمكن قراءته.
+This presentation is protected with a password.	هذا العرض التقديمي محمي بكلمة مرور.
+This Keynote file is from an old Keynote. In Keynote, export it as PowerPoint (File, Export To).	هذا الملف من إصدار قديم من Keynote. صدّره من Keynote بصيغة PowerPoint (ملف، تصدير إلى).
+There is no such slide.	لا توجد شريحة بهذا الرقم.
+This Keynote file has no pictures of its slides in it. In Keynote, export it as PowerPoint (File, Export To).	لا يحتوي ملف Keynote هذا على صور لشرائحه. صدّره من Keynote بصيغة PowerPoint (ملف، تصدير إلى).
+This presentation could not be read.	تعذّرت قراءة هذا العرض التقديمي.
+This slide could not be drawn.	تعذّر رسم هذه الشريحة.
+Larger slides	شرائح أكبر
+Smaller slides	شرائح أصغر
+A phone's microphone	ميكروفون الموبايل
+This computer does not have a microphone. Scan this QR code to use your phone's microphone.	لا يوجد ميكروفون في هذا الكمبيوتر. امسح رمز QR هذا لاستخدام ميكروفون الموبايل.
+Scan this QR code to use your phone's microphone.	امسح رمز QR هذا لاستخدام ميكروفون الموبايل.
+This needs the internet: a phone gives its microphone only to a secure page (https).	يحتاج هذا إلى الإنترنت: لا يتيح الموبايل ميكروفونه إلا لصفحة آمنة (https).
+A phone	موبايل
+Scan it with the phone's camera, then press the button on the page that opens.	امسحه بكاميرا الموبايل، ثم اضغط الزر في الصفحة التي تفتح.
+Making the link. It can take half a minute…	يُجهَّز الرابط. قد يستغرق ذلك نصف دقيقة…
+Making the link…	يُجهَّز الرابط…
+No link. Is this computer on the internet?	تعذّر إنشاء الرابط. هل هذا الكمبيوتر متصل بالإنترنت؟
+Waiting for the phone	في انتظار الموبايل
+The phone is connected	اتصل الموبايل
+A phone is the microphone now	الميكروفون الآن هو الموبايل
+Use this computer's own sound instead	استخدم صوت هذا الكمبيوتر بدلًا من ذلك
+Not now	ليس الآن
+Show the QR code	اعرض رمز QR
+No sound is coming from the phone.	لا يصل صوت من الموبايل.
+The phone's screen is off, and its microphone with it.	شاشة الموبايل مطفأة، وتوقف ميكروفونه معها.
+Turn it on again. The phone's page can make the screen black instead.	أعد تشغيلها. يمكن لصفحة الموبايل أن تجعل الشاشة سوداء بدلًا من ذلك.
+The phone's microphone gives no sound.	لا يصل صوت من ميكروفون الموبايل.
+It may be turned off in the phone's settings, or in use by another app.	قد يكون موقوفًا في إعدادات الموبايل، أو يستخدمه تطبيق آخر.
+Is its page still open? Listening carries on by itself when the sound is back.	هل ما زالت صفحته مفتوحة؟ يُستأنف الاستماع تلقائيًا عند عودة الصوت.
+No sound is coming from the phone. Is its page still open?	لا يصل صوت من الموبايل. هل ما زالت صفحته مفتوحة؟
+The phone does not answer: this computer's own input is used until it is back.	الموبايل لا يستجيب: يُستخدم مصدر الصوت في هذا الكمبيوتر حتى يعود.
+There is no microphone on this computer. Plug one in, or use a phone's (Listen to → A phone's microphone).	لا يوجد ميكروفون في هذا الكمبيوتر. وصّل ميكروفونًا، أو استخدم ميكروفون الموبايل (الاستماع إلى ← ميكروفون الموبايل).
+Not on screen: Clear quotes is off (the Automatic menu)	ليست على الشاشة: «الاقتباسات الواضحة» غير مفعّلة (قائمة «تلقائي»)
+Not on screen: References is off (the Automatic menu)	ليست على الشاشة: «الشواهد» غير مفعّلة (قائمة «تلقائي»)
+Not on screen: it is set to Card only	ليست على الشاشة: ضُبطت على «بطاقة فقط»
+Not on screen: other verses have the same words	ليست على الشاشة: توجد آيات أخرى بالكلمات نفسها
+Not on screen: not enough of its words were heard clearly	ليست على الشاشة: لم يُسمع ما يكفي من كلماتها بوضوح
+Not on screen: it was heard in short pieces	ليست على الشاشة: سُمعت على أجزاء قصيرة
+Not on screen: Hold is on	ليست على الشاشة: الانتظار مفعّل
+Not on screen: a video is on the screen	ليست على الشاشة: يوجد فيديو على الشاشة
+Not on screen: a picture is on the screen	ليست على الشاشة: توجد صورة على الشاشة
+Not on screen: a song's words are on the screen	ليست على الشاشة: كلمات ترنيمة على الشاشة
+Not on screen: it is being sung	ليست على الشاشة: كلماتها تُرنَّم الآن
+Not on screen: not now	ليست على الشاشة: ليس الآن
+Not on screen: it was heard while the speech model was loading	ليست على الشاشة: سُمعت أثناء تحميل نموذج الكلام
+Not on screen: the reading was being followed	ليست على الشاشة: كانت القراءة تُتابَع
+Not on screen: it is the name of a hymn	ليست على الشاشة: إنها اسم ترنيمة
+Not on screen: it is still being said	ليست على الشاشة: ما زالت تُقال
+Not on screen: a reading is being followed	ليست على الشاشة: تُتابَع قراءة الآن
+Not on screen: the reading is past it already	ليست على الشاشة: تجاوزتها القراءة

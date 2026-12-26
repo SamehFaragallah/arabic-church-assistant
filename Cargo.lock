@@ -20,7 +20,7 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
 name = "aca-app"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-brain",
  "aca-client",
@@ -38,6 +38,7 @@ dependencies = [
  "libc",
  "serde_json",
  "sha2 0.10.9",
+ "tungstenite",
  "windows-sys 0.61.2",
 ]
 
@@ -101,8 +102,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "aca-decks"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "fontdb",
+ "harfrust",
+ "image",
+ "libc",
+ "memmap2",
+ "serde_json",
+ "skrifa 0.37.0",
+ "tiny-skia",
+ "unicode-linebreak",
+ "unicode-script",
+ "windows-sys 0.61.2",
+ "zeno",
+]
+
+[[package]]
 name = "aca-detect"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-speech",
  "serde_json",
@@ -111,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "aca-director"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-quotes",
  "aca-songs",
@@ -139,8 +159,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aca-heavy"
+version = "4.0.5"
+dependencies = [
+ "cosmic-text",
+ "swash",
+]
+
+[[package]]
 name = "aca-host"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-speech-api",
  "serde_json",
@@ -148,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "aca-media"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-host",
  "aca-speech-api",
@@ -166,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "aca-net"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-host",
  "aca-speech-api",
@@ -178,6 +206,7 @@ dependencies = [
  "sha2 0.10.9",
  "tiny_http",
  "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -198,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "aca-quotes"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-text",
  "indexmap",
@@ -209,8 +238,9 @@ dependencies = [
 
 [[package]]
 name = "aca-server"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
+ "aca-decks",
  "aca-host",
  "aca-picture",
  "aca-quotes",
@@ -230,6 +260,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tiny_http",
+ "tungstenite",
 ]
 
 [[package]]
@@ -283,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "aca-songs"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-text",
  "indexmap",
@@ -307,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "aca-speech"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "aca-detect",
  "aca-speech-api",
@@ -334,14 +365,14 @@ dependencies = [
 
 [[package]]
 name = "aca-speech-api"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "aca-text"
-version = "4.0.4"
+version = "4.0.5"
 dependencies = [
  "regex",
  "serde",
@@ -353,6 +384,7 @@ dependencies = [
 name = "aca-ui"
 version = "0.1.0"
 dependencies = [
+ "aca-heavy",
  "iced",
  "iced_graphics",
  "iced_renderer",
@@ -1349,6 +1381,7 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 name = "cryoglyph"
 version = "0.1.0"
 dependencies = [
+ "aca-heavy",
  "cosmic-text",
  "etagere",
  "lru",
@@ -2509,6 +2542,7 @@ dependencies = [
 name = "iced_tiny_skia"
 version = "0.14.1"
 dependencies = [
+ "aca-heavy",
  "bytemuck",
  "cosmic-text",
  "iced_debug",

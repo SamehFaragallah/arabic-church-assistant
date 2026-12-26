@@ -191,6 +191,10 @@ fn respond(rq: tiny_http::Request, r: Response) {
 
 /// One request, on a thread of its own (the live events stay open as long as the page)
 fn serve(server: &Server, mut rq: tiny_http::Request, tunnel: bool, proxied: &Mutex<HashMap<u16, SocketAddr>>) {
+    // (a phone that is the microphone: its connection goes on as long as it speaks)
+    if tunnel && crate::mic::upgrade(&rq) {
+        return crate::mic::connection(server, rq);
+    }
     // (a test recording may be large; nothing else is: the old server refused 2 GB. Over the tunnel a picture or a recording is
     // read only with the right code in its address: without it, no more than a page's own calls have)
     let req = match to_request(&mut rq, tunnel, proxied, |r| if tunnel { server.tunnel_body(r) } else { 1 << 30 }) {
@@ -308,6 +312,7 @@ impl Server {
     /// `shutdown()`: the engine stopped, the modules told, the ports closed, the log and history written.
     pub fn stop(&self) {
         self.set_stopping();
+        self.mic_closing();
         for m in self.modules() {
             m.stop();
         }

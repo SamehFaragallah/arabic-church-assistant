@@ -124,6 +124,10 @@ impl Server {
         if let Some(k @ ("video" | "song")) = it.get("kind").and_then(Value::as_str) {
             return json!({ "kind": k, "id": it.get("id"), "title": it.get("title") });
         }
+        // (a slide of a presentation: not where its file is)
+        if it.get("kind").and_then(Value::as_str) == Some("deck") {
+            return json!({ "kind": "deck", "title": it.get("title"), "i": it.get("i"), "n": it.get("n") });
+        }
         let b = if it.get("verse").is_some_and(|v| !v.is_null()) { self.remote_bible() } else { None };
         let n = |k: &str| js::number(it.get(k)) as i64;
         let text = b.and_then(|b| b.verse(n("book"), n("chapter"), n("verse")).map(|t| crate::phrases::strip_marks(t, false))).unwrap_or_default();
@@ -210,16 +214,22 @@ impl Server {
     /// (the event `tunnel`)
     pub fn open_pictures_link(&self) -> Value {
         self.code_shown(false);
-        let mut l = self.pictures_link(true);
+        self.link_opened(self.pictures_link(true), |t| {
+            t.open_pictures();
+            t.pictures()
+        })
+    }
+    /// A link of the tunnel's, which is opened for it (`open`: back when it is, or could not be, with its state)
+    pub(crate) fn link_opened(&self, mut l: Value, open: fn(&dyn crate::Tunnel) -> Value) -> Value {
         if l["state"] != "on" {
             if l["state"] != "starting" {
                 (l["state"], l["message"]) = (json!("starting"), json!(""));
             }
             let (t, me) = (self.parts().tunnel, self.me.clone());
-            let _ = std::thread::Builder::new().name("aca-pictures-link".into()).spawn(move || {
-                t.open_pictures();
+            let _ = std::thread::Builder::new().name("aca-link".into()).spawn(move || {
+                let state = open(&*t);
                 if let Some(s) = me.upgrade() {
-                    s.broadcast("tunnel", &t.pictures());
+                    s.broadcast("tunnel", &state);
                 }
             });
         }
@@ -584,15 +594,17 @@ impl Server {
         // (lines: the words on the screen, for the phone's picture of it; next: the first lines of the song's next slide)
         let image = sc.get("image").filter(|_| ty == "image");
         let title = [sc.get("title"), sc.get("video").and_then(|v| v.get("title")), song.and_then(|s| s.get("title")),
-            image.filter(|_| viewer.is_none()).and_then(|i| i.get("name"))]
+            image.filter(|_| viewer.is_none()).and_then(|i| i.get("deck").and_then(|d| d.get("name")).or_else(|| i.get("name")))]
             .into_iter().find(|v| js::truthy(*v)).flatten().cloned().unwrap_or(if ty == "link" { json!("Viewer") } else { json!("") });
         let mut scr = Map::new();
         scr.insert("type".into(), sc.get("type").cloned().unwrap_or(Value::Null));
         js::put(&mut scr, "label", sc.get("label").cloned());
         js::put(&mut scr, "labelEn", sc.get("labelEn").cloned());
         scr.insert("title".into(), title);
-        js::put(&mut scr, "slide", song.map(|s| js::num(js::number(s.get("slide")) + 1.0)));
-        js::put(&mut scr, "total", song.map(|s| s.get("total").cloned().unwrap_or(Value::Null)));
+        // (a song's slide, or a presentation's)
+        let deck = image.and_then(|i| i.get("deck"));
+        js::put(&mut scr, "slide", song.map(|s| s.get("slide")).or(deck.map(|d| d.get("i"))).map(|n| js::num(js::number(n) + 1.0)));
+        js::put(&mut scr, "total", song.map(|s| s.get("total").cloned().unwrap_or(Value::Null)).or(deck.and_then(|d| d.get("n")).cloned()));
         scr.insert("key".into(), text.get("key").cloned().unwrap_or(Value::Null));
         // (the picture itself, by its key, and the part of it that is on the screen)
         js::put(&mut scr, "pic", image.map(|i| json!({ "k": i.get("k"), "zoom": i.get("zoom"), "x": i.get("x"), "y": i.get("y") })));

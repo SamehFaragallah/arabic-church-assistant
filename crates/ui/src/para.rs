@@ -43,11 +43,13 @@ pub struct Span {
     /// Laid out on its own and drawn over room left for it in the line (as a raised part is): for a part in the other
     /// direction, the digits of a reference in Arabic (see `shape`).
     pub apart: bool,
+    /// Its strokes thicker by this much, in em of its own size (0: as `Para::heavier`, when it is in the paragraph's font).
+    pub heavier: f32,
 }
 
 impl Span {
     pub fn new(text: impl Into<String>) -> Self {
-        Span { text: text.into(), color: None, font: None, scale: 1.0, raise: 0.0, letter_spacing: 0.0, apart: false }
+        Span { text: text.into(), color: None, font: None, scale: 1.0, raise: 0.0, letter_spacing: 0.0, apart: false, heavier: 0.0 }
     }
     pub fn color(mut self, c: Color) -> Self {
         self.color = Some(c);
@@ -67,6 +69,10 @@ impl Span {
     }
     pub fn letter_spacing(mut self, em: f32) -> Self {
         self.letter_spacing = em;
+        self
+    }
+    pub fn heavier(mut self, em: f32) -> Self {
+        self.heavier = em;
         self
     }
     /// Laid out on its own and drawn over the room left for it (see the field).
@@ -99,6 +105,7 @@ pub struct Para {
     max_width: Option<f32>,
     wrap: bool,
     opacity: f32,
+    heavier: f32,
 }
 
 pub fn para(text: impl Into<String>) -> Para {
@@ -131,6 +138,7 @@ impl Para {
             max_width: None,
             wrap: true,
             opacity: 1.0,
+            heavier: 0.0,
         }
     }
     pub fn font(mut self, f: Font) -> Self {
@@ -174,6 +182,11 @@ impl Para {
     /// Every colour's alpha times this (a fade).
     pub fn opacity(mut self, o: f32) -> Self {
         self.opacity = o.clamp(0.0, 1.0);
+        self
+    }
+    /// Its letters' strokes thicker by this much, in em; the letters stay where they are (the crate aca-heavy).
+    pub fn heavier(mut self, em: f32) -> Self {
+        self.heavier = em.max(0.0);
         self
     }
     pub fn get_size(&self) -> f32 {
@@ -235,6 +248,7 @@ impl Para {
             s.raise.to_bits().hash(&mut h);
             s.letter_spacing.to_bits().hash(&mut h);
             s.apart.hash(&mut h);
+            s.heavier.to_bits().hash(&mut h);
         }
         self.font.hash(&mut h);
         self.size.to_bits().hash(&mut h);
@@ -244,6 +258,7 @@ impl Para {
         self.dir.hash(&mut h);
         self.wrap.hash(&mut h);
         self.opacity.to_bits().hash(&mut h);
+        self.heavier.to_bits().hash(&mut h);
         max_w.to_bits().hash(&mut h);
         h.finish()
     }
@@ -314,14 +329,14 @@ fn width_alone(fs: &mut cosmic_text::FontSystem, p: &Para, i: usize, s: &Span, t
     if x0 == f32::MAX { 0.0 } else { x1 - x0 }
 }
 
-/// The room a part drawn apart leaves in the line: its leading spaces, then letters of the line's own direction (a
-/// kashida in Arabic, "n" otherwise), spaced to the part's width. (21 Dec 2026: cosmic-text 0.15 put the words of a
+/// The room a part drawn apart leaves in the line: its leading spaces, then letters of the line's own direction (in Arabic
+/// the hamza, which joins no letter beside it, "n" otherwise), spaced to the part's width. (21 Dec 2026: cosmic-text 0.15 put the words of a
 /// wrapped right-to-left line out of order when the line held digits or Latin, «يوحنا» before the verse's last word;
 /// with the room in the line's own direction the words stay in order, and the part itself is drawn alone.)
 fn room_text(fs: &mut cosmic_text::FontSystem, p: &Para, i: usize, s: &Span, text: &str) -> (String, f32) {
     let (lead, rest) = split_lead(text);
     let w = width_alone(fs, p, i, s, rest);
-    let ch = if p.dir == Dir::Rtl { "\u{640}" } else { "n" };
+    let ch = if p.dir == Dir::Rtl { "\u{621}" } else { "n" };
     let in_line = Span { font: None, ..s.clone() };
     let t = width_alone(fs, p, i, &in_line, ch).max(0.5);
     let n = ((w / t).floor() as usize).max(1);
@@ -335,6 +350,10 @@ fn span_attrs(p: &Para, i: usize, s: &Span, placeholder: bool, room_ls: f32) -> 
     // (the room in the line is in the paragraph's own font: cosmic-text 0.15 also put a wrapped right-to-left line's
     // last words out of order when the part after them was in another font, the bold of a reference)
     let mut a = gtext::to_attributes(if placeholder { p.font } else { s.font.unwrap_or(p.font) });
+    let heavier = if s.heavier > 0.0 { s.heavier } else if s.font.is_none() { p.heavier } else { 0.0 };
+    if heavier > 0.0 {
+        a = a.cache_key_flags(aca_heavy::flags(heavier));
+    }
     let c = s.color.unwrap_or(p.color);
     a = a.color(if placeholder { cosmic_text::Color::rgba(0, 0, 0, 0) } else { ccolor(c, p.opacity) });
     if (s.scale - 1.0).abs() > 1e-3 {

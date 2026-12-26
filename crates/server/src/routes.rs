@@ -55,7 +55,7 @@ pub(crate) enum As {
     Page,
     /// the remote's page at /viewer
     Viewer,
-    /// the page that adds pictures
+    /// a page with a code of its own: the one that adds pictures, the one that makes a phone the microphone
     Adder,
 }
 
@@ -200,6 +200,14 @@ pub(crate) fn handle(s: &Server, req: &Request) -> Response {
             }
             Response::ok(&s.open_pictures_link())
         }
+        // the page that makes a phone the microphone (its page and its sound: only through the tunnel, mic.rs)
+        ("GET", "/api/mic/link") => Response::ok(&s.mic_link(is_local(req))),
+        ("POST", "/api/mic/link") => {
+            if !is_local(req) {
+                return Response::error(403, "Only on this PC.");
+            }
+            Response::ok(&s.open_mic_link())
+        }
         // the words of a song on the screen, a slide at a time (the console sends the slide's lines)
         ("POST", "/api/lyrics/show") => s.show_lyrics(&b()),
         ("POST", "/api/image") => s.show_image(&b()),
@@ -277,6 +285,21 @@ pub(crate) fn handle(s: &Server, req: &Request) -> Response {
             }
         }
         // ---- service plan
+        // PowerPoint: the presentations on this computer. Files anywhere on it are read, so only its own console may ask.
+        (_, p) if p.starts_with("/api/decks") => {
+            if !is_local(req) {
+                return Response::error(403, "only on this PC");
+            }
+            let q = |k: &str| req.query(k).unwrap_or("").to_string();
+            match (req.method.as_str(), p) {
+                ("GET", "/api/decks") => Response::ok(&s.decks_list(q("n").parse().unwrap_or(5).clamp(1, 2000), &q("q"))),
+                ("POST", "/api/decks/search") => s.decks_search(),
+                ("GET", "/api/decks/open") => s.deck_open(&q("path")),
+                ("GET", "/api/decks/slide") => s.deck_slide(&q("path"), q("i").parse().unwrap_or(0), q("w").parse().unwrap_or(320)),
+                ("POST", "/api/decks/show") => s.deck_show(&b()),
+                _ => not_found(),
+            }
+        }
         ("GET", "/api/plan") => Response::ok(&s.plan()),
         ("POST", "/api/plan") => Response::ok(&s.post_plan(&b())),
         // ---- phone remote (needs the PIN shown in Settings)
@@ -388,7 +411,8 @@ fn other(s: &Server, req: &Request) -> Response {
 }
 
 /// The tunnel's own server (tunnel.js `handle`): the remote's page and its calls, with the code from the QR code, while
-/// "From any network" is on; the page that adds pictures and its call, with the code from its own QR code; nothing else.
+/// "From any network" is on; the page that adds pictures and its call, with the code from its own QR code; the one that makes
+/// a phone the microphone, with its own (its sound: mic.rs); nothing else.
 pub(crate) fn handle_tunnel(s: &Server, req: &Request) -> Response {
     let mut r = tunnel_route(s, req);
     for (k, v) in [("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"), ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY")] {
@@ -404,7 +428,7 @@ fn tunnel_route(s: &Server, req: &Request) -> Response {
     let token = |v: Option<&str>| tunnel.is_token(v.unwrap_or(""));
     let web = |f: &str| s.root_dir().join("web").join(f);
     let code = || tunnel.is_pictures_code(req.query("c").unwrap_or(""));
-    let ended = || Response::json(403, &json!({ "error": "This link has ended. Scan the QR code in the Images tab again.", "ended": true }));
+    let ended = || Response::json(403, &json!({ "error": "This link has ended. Scan the QR code again.", "ended": true }));
     let remote = tunnel.status().get("state").and_then(Value::as_str) == Some("on");
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/add") => return s.send_page(&web("add.html"), "no-store", As::Adder),
@@ -416,6 +440,11 @@ fn tunnel_route(s: &Server, req: &Request) -> Response {
                 return ended();
             }
             return s.phone_picture(req);
+        }
+        ("GET", "/mic") => return s.send_page(&web("mic.html"), "no-store", As::Adder),
+        ("GET", "/api/mic/hello") => {
+            let on = tunnel.is_mic_code(req.query("c").unwrap_or(""));
+            return if on { Response::ok(&s.mic_hello(req.query("by").unwrap_or(""))) } else { ended() };
         }
         ("GET", "/i18n.js") => {}
         ("GET", "/") if !remote => return Response::new(302, "text/plain", Vec::new()).header("Location", "/add"),
@@ -553,7 +582,7 @@ impl Server {
         let how = m.map(|m| {
             let hits = js::number(m.get("hits"));
             let block = js::number(m.get("block"));
-            format!("; {} words{}{}", js::num_string(if hits.is_nan() || hits == 0.0 { 0.0 } else { hits }),
+            format!("; {}{} words{}{}", if js::truthy(m.get("second")) { "second look, " } else { "" }, js::num_string(if hits.is_nan() || hits == 0.0 { 0.0 } else { hits }),
                 if js::truthy(m.get("fuzzy")) { ", some heard differently" } else { "" },
                 if block.is_nan() || block == 0.0 { String::new() } else { format!(", {} in a row", js::num_string(block)) })
         }).unwrap_or_default();
@@ -628,6 +657,12 @@ impl Server {
         song.insert("tag".into(), json!(js::slice(&js::str_or(b.get("tag"), ""), 40)));
         song.insert("lines".into(), Value::Array(lines));
         song.insert("next".into(), Value::Array(next));
+        // (for Tasbe7na's look: the sign before the part, the chorus, where what is sung again begins and ends)
+        if let Some(l) = b.get("look").filter(|l| l.is_object()) {
+            let marks: Vec<Value> = l.get("marks").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]).iter().take(40)
+                .filter_map(|m| Some(json!([m.get(0)?.as_u64()?, m.get(1)?.as_u64()?, m.get(2)?.as_u64()?]))).collect();
+            song.insert("look".into(), json!({ "lead": js::slice(&js::str_or(l.get("lead"), ""), 8), "chorus": js::truthy(l.get("chorus")), "marks": marks }));
+        }
         let why = js::slice(&js::str_or(b.get("why"), "operator"), 30);
         self.locked(|st, fx| {
             // (all: every line of the song, for the model on this computer to listen out for: phraseList)

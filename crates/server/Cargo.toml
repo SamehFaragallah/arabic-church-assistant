@@ -1,11 +1,12 @@
 [package]
 name = "aca-server"
-version = "4.0.4"
+version = "4.0.5"
 edition = "2024"
 
 [dependencies]
 aca-host = { path = "../host" }
 aca-picture = { path = "../picture" }
+aca-decks = { path = "../decks" }
 aca-speech-api = { path = "../speech-api" }
 aca-text = { path = "../text" }
 # the set prayers built in (DEFAULT_PHRASES)
@@ -17,6 +18,8 @@ regex = "1"
 # HTTP on threads (no tokio); HTTPS for the phone remote: rustls (the speech crate's version and features), a
 # certificate made on this computer with rcgen
 tiny_http = "0.12"
+# a phone that is the microphone (src/mic.rs): its connection, a WebSocket (the speech crate's version)
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 # the Bibles as the program ships them (packed: data\<name>.gz)
 flate2 = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

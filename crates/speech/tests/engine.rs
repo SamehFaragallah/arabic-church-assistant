@@ -197,6 +197,8 @@ impl AudioHost for FakeHost {
 struct FakeLive {
     ctx: LiveContext,
     closed: AtomicBool,
+    /// frames it was given: with sound, and of silence
+    fed: [AtomicUsize; 2],
 }
 
 impl LiveService for FakeLive {
@@ -207,7 +209,9 @@ impl LiveService for FakeLive {
         "Soniox (test)".into()
     }
     fn set_listening(&self, _: bool) {}
-    fn feed(&self, _: &[f32], _: f64, _: f64) {}
+    fn feed(&self, f: &[f32], _: f64, _: f64) {
+        self.fed[f.iter().all(|x| *x == 0.0) as usize].fetch_add(1, Ordering::SeqCst);
+    }
     fn configure(&self, _: &str, _: f64, _: f64, _: &[String]) {}
     fn transcribe(&self, _: &[f32], _: &str) -> Result<Heard, String> {
         Ok(Heard { text: "from the service".into(), lang: "en", score: 0.0, took: 0.0 })
@@ -232,7 +236,7 @@ impl LiveFactory for FakeLiveFactory {
         if let Some(e) = &self.refuse {
             return Err(e.clone());
         }
-        let l = Arc::new(FakeLive { ctx: ctx.clone(), closed: AtomicBool::new(false) });
+        let l = Arc::new(FakeLive { ctx: ctx.clone(), closed: AtomicBool::new(false), fed: Default::default() });
         self.started.lock().unwrap().push(l.clone());
         (ctx.ready)("Ready — Soniox (test) is listening.".into());
         Ok(l)
@@ -986,9 +990,8 @@ fn scratch_dir(name: &str) -> PathBuf {
     d
 }
 
-/// No microphone at all (a PC with none, or Windows refusing it): the operator is told once at the first try and again
-/// at the third, the engine tries again at a growing pace (not in a loop), and when one is plugged in listening goes on
-/// by itself, with nothing to restart. (engine.py: the same messages and pace.)
+/// No microphone at all: the operator is told once, nothing is tried again and again (since 26 Dec 2026 the console offers a
+/// phone's then), and when one is plugged in listening goes on by itself, with nothing to restart.
 #[test]
 fn no_microphone_at_all_then_one_is_plugged_in() {
     let (r, s) = room(false);
@@ -999,9 +1002,14 @@ fn no_microphone_at_all_then_one_is_plugged_in() {
     collect(&rx, &mut ev);
     let warns: Vec<String> = ev.iter().filter_map(|e| if let SpeechEvent::Warn(w) = e { Some(w.clone()) } else { None }).collect();
     let tries = ev.iter().filter(|e| matches!(e, SpeechEvent::Log(l) if l.contains("reopening (attempt"))).count();
-    println!("no microphone: {tries} tries in 4 s; told: {warns:?}");
-    assert!(warns.first().is_some_and(|w| w == "The input stopped (no microphone). Reconnecting…"), "{warns:?}");
-    assert!((2..=12).contains(&tries), "tried again at a pace: {tries} in 4 s");
+    assert_eq!((warns.len(), tries), (1, 0), "{warns:?}");
+    assert!(warns[0].starts_with("There is no microphone on this computer."));
+    s.set_listening(false);
+    s.set_listening(true);
+    assert!(wait_for(2.0, || {
+        collect(&rx, &mut ev);
+        ev.iter().filter(|e| matches!(e, SpeechEvent::Warn(_))).count() == 2
+    }), "told when listening is turned on");
     r.mic.store(true, Ordering::SeqCst);
     assert!(wait_for(10.0, || r.fake.opened.lock().unwrap().iter().any(|o| o.1 == "USB mic")), "the microphone plugged in is opened");
     assert!(wait_for(5.0, || {
@@ -1258,4 +1266,57 @@ fn this_pcs_devices_have_the_names_cpal_gives() {
     }
     let default = host.default_input_device().and_then(|d| d.name().ok());
     assert_eq!(mics.iter().find(|m| m.1).map(|m| m.0.clone()), default);
+}
+
+/// 26 Dec 2026: a phone's microphone (its sound comes as `Cmd::Phone`): used like any other, made louder, recorded; a network
+/// that stands still cuts no sentence in two, and is not taken for a microphone that died.
+#[test]
+#[cfg(church_recording)]
+fn a_phones_microphone() {
+    let host = FakeHost::with(&[("Laptop mic", true)]);
+    let dir = scratch_dir("phone");
+    let cfg = json!({ "record": dir.to_string_lossy() });
+    let (out, tx, h) = start(init(cfg, json!({ "kind": "phone" }), true), parts(host.clone(), FakeLoader::new(Script::default(), 0), None, Timing { no_data: 0.4, silent: 1.5, heartbeat: 0.1, ..Timing::default() }));
+    assert!(wait_for(5.0, || out.states().iter().any(|s| s == "ready")));
+    // a voice 26 dB quieter than a good microphone's: a phone gives its sound as it is
+    let voice = aca_speech::wav::read_16k_mono(&church()).expect("the recording");
+    let pcm: Vec<i16> = voice[362 * RATE / 10..].iter().map(|v| (v * 32768.0 * 0.05) as i16).collect();
+    // each piece when it was said, or late, all at once
+    let t0 = aca_speech::wall();
+    let say = |pieces: std::ops::Range<usize>| {
+        for (i, x) in pcm.chunks(1600).enumerate().skip(pieces.start).take(pieces.len()) {
+            let late = aca_speech::wall() - (t0 + 0.1 * (i + 1) as f64);
+            std::thread::sleep(Duration::from_secs_f64((-late).max(0.0)));
+            let _ = tx.send(Cmd::Phone(x.to_vec(), late.max(0.0), 0));
+        }
+    };
+    say(0..30);
+    let finals = || out.finals().len();
+    assert_eq!(finals(), 0, "still being said");
+    // nothing for a while: the live words come once more, the level falls, the sentence waits for its rest, and the input stays open
+    std::thread::sleep(Duration::from_millis(300));
+    let live = || out.ev.lock().unwrap().iter().filter(|e| matches!(e, SpeechEvent::Transcript(t) if t["final"] == false)).count();
+    let n = live();
+    let level = || out.ev.lock().unwrap().iter().rev().find_map(|e| if let SpeechEvent::Level(l) = e { l["db"].as_f64() } else { None });
+    assert!(wait_for(3.0, || level() == Some(-100.0) && live() == n + 1));
+    assert!(wait_for(3.0, || out.logs().iter().any(|l| l.contains("No sound is coming from the phone.")) || out.ev.lock().unwrap().iter().any(|e| matches!(e, SpeechEvent::Warn(w) if w.starts_with("No sound is coming from the phone.")))));
+    assert_eq!((problems(&out), host.opens()), (vec![], 0));
+    assert!(out.inputs.lock().unwrap().iter().all(|i| i["kind"] == "phone" && i["name"] == "A phone's microphone" && i["ok"] == true));
+    // the rest comes, late: one sentence with what was heard before, at the time it was said
+    assert_eq!(finals(), 0);
+    say(30..55);
+    assert!(wait_for(4.0, || finals() > 0), "{:?}", out.logs());
+    let f = |k: &str| out.finals()[0][k].as_f64().unwrap_or(0.0);
+    assert!(f("at") < 1.0 && f("dur") > 3.5 && (f("start") - t0 - f("at")).abs() < 0.3, "{t0} {:?}", out.finals()[0]);
+    // another input: what was being said is finished, and the phone's sound is nobody's any more
+    let _ = tx.send(Cmd::Input(mic()));
+    assert!(wait_for(3.0, || host.opens() == 1));
+    std::thread::sleep(Duration::from_millis(300));
+    let n = finals();
+    say(55..85);
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(finals(), n);
+    quit(tx, h);
+    let kept = std::fs::read_dir(&dir).map_or(0, |d| d.flatten().filter(|f| f.metadata().is_ok_and(|m| m.len() > 5000)).count());
+    assert_eq!(kept, 1, "one recording of it all");
 }

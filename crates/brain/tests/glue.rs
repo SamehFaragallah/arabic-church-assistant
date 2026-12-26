@@ -26,7 +26,7 @@ fn glue() {
     // … known before the Bible (the 'speech' event before /api/bible/ar, as at the program's start), and another Arabic
     // Bible chosen later: the Detector made then has the tuning too (the page's interval tuned whatever detector there was)
     let w = &*WORLD;
-    let mut b1 = AutoBrain::new(None).prebuilt(Prebuilt { quotes: w.qi.clone(), english: None });
+    let mut b1 = AutoBrain::new(None).prebuilt(Prebuilt { quotes: w.qi.clone(), second: None, english: None });
     b1.speech_model("Sameh's AI Speech Model");
     b1.bible(w.ar.clone(), None);
     c.eq("the model known first: the Detector made after it has short runs", b1.director.as_ref().map(|d| d.detector.opts.short_run_ms), Some(6000.0));

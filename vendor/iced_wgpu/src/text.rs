@@ -144,19 +144,29 @@ impl Storage {
                     || upload.group_version != group.version
                     || upload.transformation != new_transformation
                 {
-                    if !cache.text.is_empty() {
-                        let _ = prepare(
-                            device,
-                            queue,
-                            viewport,
-                            encoder,
-                            &mut upload.renderer,
-                            &mut group.atlas,
-                            &mut upload.buffer_cache,
-                            &cache.text,
-                            bounds,
-                            new_transformation,
-                        );
+                    for _ in 0..2 {
+                        if cache.text.is_empty()
+                            || prepare(
+                                device,
+                                queue,
+                                viewport,
+                                encoder,
+                                &mut upload.renderer,
+                                &mut group.atlas,
+                                &mut upload.buffer_cache,
+                                &cache.text,
+                                bounds,
+                                new_transformation,
+                            )
+                            .is_ok()
+                        {
+                            break;
+                        }
+
+                        // No room: emptied, and prepared again (the group's
+                        // other texts are with their next drawing).
+                        group.atlas.clear();
+                        group.version += 1;
                     }
 
                     // Only trim if glyphs have changed
@@ -306,6 +316,9 @@ impl Pipeline {
 pub struct State {
     renderers: Vec<cryoglyph::TextRenderer>,
     prepare_layer: usize,
+    /// Where this frame's renderers begin (not at 0 when its texts were
+    /// prepared again).
+    first_layer: usize,
     cache: BufferCache,
     storage: Storage,
 }
@@ -325,7 +338,7 @@ impl State {
         batch: &Batch,
         layer_bounds: Rectangle,
         layer_transformation: Transformation,
-    ) {
+    ) -> bool {
         let mut atlas = pipeline.atlas.write().expect("Write to text atlas");
 
         for item in batch {
@@ -357,15 +370,11 @@ impl State {
                         layer_transformation * *transformation,
                     );
 
-                    match result {
-                        Ok(()) => {
-                            self.prepare_layer += 1;
-                        }
-                        Err(cryoglyph::PrepareError::AtlasFull) => {
-                            // If the atlas cannot grow, then all bets are off.
-                            // Instead of panicking, we will just pray that the result
-                            // will be somewhat readable...
-                        }
+                    self.prepare_layer += 1;
+
+                    // No room left in the atlas: see `prepare_again`.
+                    if let Err(cryoglyph::PrepareError::AtlasFull) = result {
+                        return false;
                     }
                 }
                 Item::Cached {
@@ -386,6 +395,17 @@ impl State {
                 }
             }
         }
+
+        true
+    }
+
+    /// After `prepare` said that the atlas has no room left (`false`): it is
+    /// emptied, and every text of the frame is to be prepared again, from the
+    /// first. (The original drew the renderer as an earlier frame had left it:
+    /// its places held other letters by then.)
+    pub fn prepare_again(&mut self, pipeline: &Pipeline) {
+        pipeline.atlas.write().expect("Write to text atlas").clear();
+        self.first_layer = self.prepare_layer;
     }
 
     pub fn render<'a>(
@@ -410,7 +430,8 @@ impl State {
         for item in batch {
             match item {
                 Item::Group { .. } => {
-                    let renderer = &self.renderers[start + layer_count];
+                    let renderer = &self.renderers
+                        [self.first_layer + start + layer_count];
 
                     renderer
                         .render(&atlas, &viewport.0, render_pass)
@@ -437,6 +458,7 @@ impl State {
         self.storage.trim();
 
         self.prepare_layer = 0;
+        self.first_layer = 0;
     }
 }
 

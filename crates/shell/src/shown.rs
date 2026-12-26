@@ -95,8 +95,8 @@ impl Shown {
     /// is: nothing stands still meanwhile, and the screen does not go black.
     pub fn screen(&mut self, sc: &Value, now: Instant) {
         self.coming = None;
-        if let (Some(read), Screen::Image { name, turn, .. }, Some(dir)) = (&self.reader, Screen::from_json(sc), &self.st.images_dir) {
-            let path = dir.join(PathBuf::from(&name).file_name().unwrap_or_default());
+        let file = |sc: &Value| match Screen::from_json(sc) { Screen::Image { name, turn, .. } => self.st.picture_file(&name).map(|p| (p, turn)), _ => None };
+        if let (Some(read), Some((path, turn))) = (&self.reader, file(sc)) {
             if !aca_display::widgets::picture_ready(&path, turn, self.st.preview) {
                 self.coming = Some(sc.clone());
                 return read(path, turn);
@@ -107,8 +107,8 @@ impl Shown {
     /// The picture that was waited for is read: true when it is up now.
     pub fn picture_came(&mut self, now: Instant) -> bool {
         let Some(sc) = self.coming.take() else { return false };
-        let ready = match (Screen::from_json(&sc), &self.st.images_dir) {
-            (Screen::Image { name, turn, .. }, Some(dir)) => aca_display::widgets::picture_ready(&dir.join(PathBuf::from(&name).file_name().unwrap_or_default()), turn, self.st.preview),
+        let ready = match Screen::from_json(&sc) {
+            Screen::Image { name, turn, .. } => self.st.picture_file(&name).is_none_or(|p| aca_display::widgets::picture_ready(&p, turn, self.st.preview)),
             _ => true,
         };
         // (another one was: this one is still being read)
@@ -117,9 +117,9 @@ impl Shown {
     }
     /// The picture that is up or on its way, if there is one.
     pub fn picture(&self) -> Option<PathBuf> {
-        match (&self.coming, &self.st.images_dir) {
-            (Some(sc), Some(dir)) => sc.get("image").and_then(|i| i.get("name")).and_then(Value::as_str).map(|n| dir.join(n)),
-            _ => self.st.picture_path(),
+        match &self.coming {
+            Some(sc) => sc.get("image").and_then(|i| i.get("name")).and_then(Value::as_str).and_then(|n| self.st.picture_file(n)),
+            None => self.st.picture_path(),
         }
     }
     fn put(&mut self, sc: &Value, now: Instant) {
@@ -259,13 +259,15 @@ pub struct ConsolePreview {
     /// the video whose picture was asked for last
     asked: String,
     spot: Rc<crate::live::Spot>,
+    /// small pictures of other screens (the plan's rows): a name, what it was made of, the picture
+    small: Vec<(String, String, Shown)>,
 }
 impl ConsolePreview {
     pub fn new(images: Option<PathBuf>, spot: Rc<crate::live::Spot>, read: Option<Reader>) -> ConsolePreview {
         let (mut now, mut next) = (Shown::new(images.clone()), Shown::new(images));
         now.reader = read;
         (now.st.preview, next.st.preview) = (true, true);
-        ConsolePreview { now, next, thumbs: None, came: std::sync::Arc::new(|| {}), pictures: Default::default(), asked: String::new(), spot }
+        ConsolePreview { now, next, thumbs: None, came: std::sync::Arc::new(|| {}), pictures: Default::default(), asked: String::new(), spot, small: Vec::new() }
     }
     /// Where a video's picture comes from (the console's `Shell::video_thumb`); `came` is called when one has come.
     pub fn with_thumbs(mut self, f: std::sync::Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>, came: impl Fn() + Send + Sync + 'static) -> ConsolePreview {
@@ -330,6 +332,30 @@ impl Preview for ConsolePreview {
             (self.now.trans, self.now.old) = (None, None);
         }
         self.apply();
+    }
+    fn small(&mut self, screens: &[(String, Value)], settings: &Value) {
+        let mut was = std::mem::take(&mut self.small);
+        let set = settings.to_string();
+        for (name, sc) in screens {
+            let of = format!("{sc}|{set}");
+            // (one that is as it was is not made again)
+            let s = match was.iter().position(|x| x.0 == *name && x.1 == of) {
+                Some(i) => was.swap_remove(i).2,
+                None => {
+                    let mut s = Shown::new(self.now.st.images_dir.clone());
+                    s.st.preview = true;
+                    s.settings(settings);
+                    s.screen(sc, Instant::now());
+                    (s.trans, s.old) = (None, None);
+                    s
+                }
+            };
+            self.small.push((name.clone(), of, s));
+        }
+    }
+    fn small_view(&self, name: &str, width: f32) -> Option<Element<'_, ()>> {
+        let s = &self.small.iter().find(|x| x.0 == name)?.2;
+        Some(iced::widget::container(s.view(Instant::now())).width(width).height((width * 9.0 / 16.0).round()).clip(true).into())
     }
     fn view(&self, which: Which, width: f32) -> Element<'_, ()> {
         let s = if which == Which::Now { &self.now } else { &self.next };

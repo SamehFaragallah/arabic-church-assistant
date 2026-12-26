@@ -26,6 +26,7 @@ fn states(st: &mut Settings, name: &str) {
             send(st, Message::EnPick);
             send(st, Message::FbOpen);
             send(st, Message::TunnelToggle(true));
+            send(st, Message::PhoneMic);
             send(st, Message::Event(Event { name: "speech".into(), data: json!({ "state": "listening", "ready": true, "inputState": { "kind": "mic", "ok": true, "raw": false, "name": "Microphone Array (Intel® Smart Sound Technology for Digital Microphones)" } }) }));
         }
         "a banner and a search" => send(st, Message::Search("the".into())),
@@ -37,6 +38,7 @@ fn states(st: &mut Settings, name: &str) {
 #[test]
 fn every_window_and_scale_holds_all_of_it() {
     let s = stand();
+    s.answer("POST /api/mic/link", 200, json!({ "state": "on", "message": "", "url": "https://quiet-river.trycloudflare.com/mic#abcdefghijklmnop", "phone": false }));
     let _w = words_lock();
     aca_ui::fonts::load().expect("fonts");
     let r = fits::renderer();

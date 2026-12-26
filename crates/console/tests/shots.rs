@@ -61,6 +61,8 @@ fn pictured(c: &mut Console, name: &str) {
     image::DynamicImage::ImageRgba8(img).to_rgb8().save(&out).expect("saved");
 }
 
+/// The presentation that is open
+const DECK: &str = "C:/Church/ترنيمة يا من تسمع الصلاة.pps";
 /// what /api/pictures/link says
 static LINK: std::sync::Mutex<Value> = std::sync::Mutex::new(Value::Null);
 
@@ -95,7 +97,8 @@ fn service(st: &Stand) -> Console {
         { "kind": "verse", "book": 43, "chapter": 3, "verse": 16, "verseEnd": null, "label": "يوحنا ٣: ١٦", "labelEn": "John 3:16" },
         { "kind": "verse", "book": 19, "chapter": 23, "verse": 1, "verseEnd": 3, "label": "مزمور ٢٣: ١-٣", "labelEn": "Psalm 23:1-3" },
         { "kind": "video", "id": "abc123", "title": "ترنيمة أبانا الذي في السموات" },
-        { "kind": "verse", "book": 45, "chapter": 8, "verse": 28, "verseEnd": 30, "label": "رومية ٨: ٢٨-٣٠", "labelEn": "Romans 8:28-30" }
+        { "kind": "verse", "book": 45, "chapter": 8, "verse": 28, "verseEnd": 30, "label": "رومية ٨: ٢٨-٣٠", "labelEn": "Romans 8:28-30" },
+        { "kind": "deck", "path": DECK, "i": 2, "n": 7, "title": "ترنيمة يا من تسمع الصلاة" }
     ] }));
     event(&mut c, "screen", json!({ "type": "show", "ref": { "book": 43, "chapter": 3, "verse": 16 }, "label": "يوحنا ٣: ١٦", "labelEn": "John 3:16" }));
     timers(&mut c);
@@ -141,7 +144,7 @@ fn tabs(c: &mut Console, l: &str) {
         }
         event(c, "tunnel", json!({ "state": state, "message": message }));
     };
-    let (web, lan) = ("https://universities-south-career-sociology.trycloudflare.com/add#abcdefghijklmnop", "http://192.168.1.20:5050/add");
+    let (web, lan) = ("https://quietest-rivers-nearby-mountainside.trycloudflare.com/add#abcdefghijklmnop", "http://192.168.1.20:5050/add");
     for (what, state, message, url, lan) in [
         ("starting", "starting", "Opening a temporary address on trycloudflare.com…", "", lan),
         ("getting", "starting", "Getting cloudflared from Cloudflare (once, about 40 MB)…", "", lan),
@@ -157,6 +160,15 @@ fn tabs(c: &mut Console, l: &str) {
     fits_in(c, &format!("images-link-large-{l}"));
     pictured(c, &format!("images-link-large-{l}"));
     act(c, Message::Images(ImgMsg::PhoneBig));
+    event(c, "screen", verse.clone());
+    timers(c);
+    // PowerPoint: the files found, one of them open, its third slide on the screen and one slide left out of the show
+    act(c, Message::Frame(FrameMsg::View(View::Decks)));
+    act(c, Message::Decks(DeckMsg::Open(DECK.into())));
+    (0..7).for_each(|i| act(c, Message::Decks(DeckMsg::Want(DECK.into(), i, 300.0))));
+    event(c, "screen", json!({ "type": "image", "image": { "name": "deck~1~3.jpg", "zoom": 1, "x": 0.5, "y": 0.5, "deck": { "path": DECK, "name": "ترنيمة يا من تسمع الصلاة", "i": 2, "n": 7 } } }));
+    timers(c);
+    shot(c, &format!("decks-{l}"));
     event(c, "screen", verse.clone());
     timers(c);
     // History: today's service
@@ -241,6 +253,23 @@ fn shots_router() -> Router {
             ("GET", "/api/images") => Some(Answer::Json(200, json!({ "images": [
                 { "name": "Easter sunrise.jpg" }, { "name": "Welcome slide.png" }, { "name": "Offering.png" }, { "name": "Prayer requests.jpg" }, { "name": "Youth night.png" }
             ] }))),
+            ("GET", "/api/decks") => {
+                let f = |path: &str, name: &str, ext: &str, drive: &str, folder: &str, online: bool| json!({ "path": path, "name": name, "ext": ext, "modified": 1_640_000_000_000u64, "drive": drive, "folder": folder, "online": online });
+                Some(Answer::Json(200, json!({ "files": [
+                    f(DECK, "ترنيمة يا من تسمع الصلاة", "pps", "", "Church", false),
+                    f("E:/a.pptx", "Sunday announcements", "pptx", "E: · SANDISK", "", false),
+                    f("C:/b.ppt", "اجتماع الشباب والخدام يوم الجمعة من بعد صلاة الغروب وحتى نهاية اليوم الروحي الكبير", "ppt", "", "Youth", false),
+                    f("C:/c.key", "Christmas play, the second act with every song in both languages (final, really final)", "key", "", "Keynote", false),
+                    f("C:/d.pptx", "Conference", "pptx", "", "OneDrive", true)
+                ], "more": true, "found": null, "searching": u.contains("n=5"), "seen": 1_234_567 })))
+            }
+            ("GET", "/api/decks/open") => Some(Answer::Json(200, json!({ "path": DECK, "name": "ترنيمة يا من تسمع الصلاة", "w": 960, "h": 720, "slides": (0..7).map(|i| json!({ "text": "", "hidden": i == 4 })).collect::<Vec<_>>() }))),
+            ("GET", "/api/decks/slide") => {
+                let i = u.split("i=").nth(1).and_then(|x| x.split('&').next()).and_then(|x| x.parse::<u8>().ok()).unwrap_or(0);
+                let mut b = [320u32.to_le_bytes(), 240u32.to_le_bytes()].concat();
+                (0..240u32).for_each(|y| (0..320u32).for_each(|x| b.extend([20 + i * 14, (x / 4) as u8, 60 + (y / 2) as u8, 255])));
+                Some(Answer::Bytes(b))
+            }
             (_, "/api/pictures/link") => LINK.lock().ok().map(|l| Answer::Json(200, l.clone())).filter(|_| m == "GET"),
             ("GET", "/images/Easter%20sunrise.jpg") => Some(Answer::Bytes(png(1600, 1000, 30))),
             ("GET", p) if p.starts_with("/images/") => Some(Answer::Bytes(png(800, 450, (p.len() * 37 % 255) as u8))),

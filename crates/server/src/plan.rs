@@ -15,10 +15,10 @@ pub(crate) fn load(data: &Path) -> Value {
 fn clean_item(x: &Value) -> Value {
     let g = |k: &str| x.get(k);
     let kind = match g("kind").and_then(Value::as_str) {
-        Some(k @ ("video" | "message" | "song")) => k,
+        Some(k @ ("video" | "message" | "song" | "deck")) => k,
         _ => "verse",
     };
-    json!({
+    let mut out = json!({
         "text": js::slice(&js::str_or(g("text"), ""), 200),
         "label": js::slice(&js::str_or(g("label"), ""), 100),
         "labelEn": js::slice(&js::str_or(g("labelEn"), ""), 100),
@@ -29,7 +29,14 @@ fn clean_item(x: &Value) -> Value {
         "kind": kind,
         "id": js::slice(&js::str_or(g("id"), ""), 20),
         "title": js::slice(&js::str_or(g("title"), ""), 300),
-    })
+    });
+    // (a slide of a presentation: its file, and which slide of how many)
+    if kind == "deck" {
+        out["path"] = json!(js::slice(&js::str_or(g("path"), ""), 1000));
+        out["i"] = json!(js::int32(g("i")).max(0));
+        out["n"] = json!(js::int32(g("n")).max(0));
+    }
+    out
 }
 
 impl Server {

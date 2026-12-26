@@ -59,6 +59,10 @@ pub trait SpeechEngine: Send + Sync {
     fn input(&self) -> Value;
     /// A test recording: `play | pause | stop | seek` (t: seconds).
     fn file_control(&self, action: &str, t: Option<f64>);
+    /// A piece of the sound of the phone that is the microphone (the input `{ kind: "phone" }`): 16 kHz mono, 16 bits.
+    /// `late`: it came this many seconds later than it should have (a network that stood still); `lost`: so many samples
+    /// before it never came.
+    fn phone_sound(&self, _pcm: &[i16], _late: f64, _lost: usize) {}
 
     /// The lines likely to be said now: the songs' (used while singing is heard) and the verses' (always).
     fn set_phrases(&self, songs: Vec<String>, verses: Vec<String>);

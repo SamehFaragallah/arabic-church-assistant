@@ -549,6 +549,11 @@ impl AutoBrain {
         clear.then_some(top.si)
     }
 
+    /// the song of the video on the screen, once it is known
+    pub(crate) fn sing_song_on(&self) -> Option<i64> {
+        self.sing.song.as_ref().filter(|_| self.sing.up.starts_with("v:")).map(|s| s.si as i64)
+    }
+
     /// the rules for the song cards found a song in the words (lyrics_heard, song_card_early): perhaps one the title does
     /// not name
     pub(crate) fn sing_hit(&mut self, si: i64) {

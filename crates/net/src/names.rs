@@ -3,9 +3,9 @@
 //! after it is given. Whoever is asked for it earlier remembers "no such name" for a minute: a phone, a church's router, the
 //! public name servers. Cloudflare's own 1.1.1.1, asked from the start, still said no after 40 seconds, and says so to the
 //! phones that ask it, too.)
-use crate::{http_agent, lock};
+use crate::{http_agent, http_settings, lock};
 use serde_json::Value;
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
@@ -29,6 +29,33 @@ pub fn servers(public: &str, zone: &str) -> Vec<SocketAddr> {
 /// One of them asked for a name. `None`: no answer within `wait`, or one that is not its own (a router that answers in its
 /// place).
 pub fn has(server: SocketAddr, name: &str, wait: Duration) -> Option<bool> {
+    ask(server, name, wait).map(|a| u16::from_be_bytes([a[6], a[7]]) > 0)
+}
+/// The first IPv4 address one of them has for a name
+pub fn place(server: SocketAddr, name: &str, wait: Duration) -> Option<IpAddr> {
+    let a = ask(server, name, wait)?;
+    // (a name in an answer: its parts, each after its length, or where it stands already)
+    let past = |mut i: usize| loop {
+        match *a.get(i)? {
+            0 => return Some(i + 1),
+            n if n & 0xc0 == 0xc0 => return Some(i + 2),
+            n => i += n as usize + 1,
+        }
+    };
+    let mut i = past(12)? + 4;
+    for _ in 0..u16::from_be_bytes([a[6], a[7]]) {
+        i = past(i)?;
+        let (kind, long) = (a.get(i..i + 2)?, u16::from_be_bytes([*a.get(i + 8)?, *a.get(i + 9)?]) as usize);
+        let data = a.get(i + 10..i + 10 + long)?;
+        if let ([0, 1], [w, x, y, z]) = (kind, data) {
+            return Some(Ipv4Addr::new(*w, *x, *y, *z).into());
+        }
+        i += 10 + long;
+    }
+    None
+}
+// its answer, whole
+fn ask(server: SocketAddr, name: &str, wait: Duration) -> Option<Vec<u8>> {
     static ASKED: AtomicU16 = AtomicU16::new(1);
     let id = ASKED.fetch_add(1, Ordering::Relaxed).to_be_bytes();
     // (one question, for its IPv4 address; no "look further for me")
@@ -49,8 +76,8 @@ pub fn has(server: SocketAddr, name: &str, wait: Duration) -> Option<bool> {
         if n < 12 || b[..2] != id || b[2] & 0x80 == 0 {
             continue;
         }
-        let (its_own, code, answers) = (b[2] & 4 != 0, b[3] & 15, u16::from_be_bytes([b[6], b[7]]));
-        return (its_own && (code == 0 || code == 3)).then_some(answers > 0);
+        let (its_own, code) = (b[2] & 4 != 0, b[3] & 15);
+        return (its_own && (code == 0 || code == 3)).then(|| b[..n].to_vec());
     }
 }
 
@@ -74,4 +101,37 @@ pub fn asker(public: &str, zone: &str) -> impl Fn(&str) -> Option<bool> + Send +
         }
         Some(there)
     }
+}
+
+/// Whether an address of `zone` leads to this computer by now: its page asked for, through Cloudflare. (26 Dec 2026: a name was
+/// known 7 s after it was given, and for 45 s more whoever opened it got Cloudflare's own error 530, which says that it has no
+/// connection to this computer.) Asked at the place the zone's own servers name, for the reason above; where those cannot be
+/// asked (a network that lets no such question out), at the one `look` finds. `None`: that cannot be asked from here.
+pub fn answers(public: &str, zone: &str, look: fn(&str) -> Option<IpAddr>) -> impl Fn(&str) -> Option<bool> + Send + Sync + 'static {
+    let (public, zone, held) = (public.to_string(), zone.to_string(), Mutex::new(None));
+    move |name| {
+        let mut held = lock(&held);
+        let held = held.get_or_insert_with(|| servers(&public, &zone));
+        let at = if held.is_empty() { look(name) } else { held.iter().find_map(|s| place(*s, name, Duration::from_secs(1))) }?;
+        led(&format!("https://{name}/up"), SocketAddr::new(at, 443))
+    }
+}
+/// Where this computer finds a name, as any program on it does
+pub fn found_here(name: &str) -> Option<IpAddr> {
+    (name, 443).to_socket_addrs().ok()?.map(|a| a.ip()).find(IpAddr::is_ipv4)
+}
+/// The page at `url` asked for at this place, whatever its name says. Any answer but a server's error is this computer's.
+pub fn led(url: &str, at: SocketAddr) -> Option<bool> {
+    use ureq::unversioned::{resolver::{ResolvedSocketAddrs, Resolver}, transport::{DefaultConnector, NextTimeout}};
+    #[derive(Debug)]
+    struct At(SocketAddr);
+    impl Resolver for At {
+        fn resolve(&self, _: &ureq::http::Uri, _: &ureq::config::Config, _: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
+            let mut a = self.empty();
+            a.push(self.0);
+            Ok(a)
+        }
+    }
+    let agent = ureq::Agent::with_parts(http_settings(Some(Duration::from_secs(5))), DefaultConnector::default(), At(at));
+    Some(agent.get(url).call().ok()?.status().as_u16() < 500)
 }

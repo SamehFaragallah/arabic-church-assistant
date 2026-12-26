@@ -55,7 +55,7 @@ fn the_page_itself() {
     let j: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     // (the page in the dump has no English Bibles: this PC's server says it has none)
     let srv = Srv { english: vec!["none"], youtube_down: true, ..Srv::default() };
-    let mut k = Page::custom(json!({}), srv, Some(Prebuilt { quotes: WORLD.qi.clone(), english: None }));
+    let mut k = Page::custom(json!({}), srv, Some(Prebuilt { quotes: WORLD.qi.clone(), second: None, english: None }));
     k.b.settle();
     let db = {
         let mut seen = std::collections::HashSet::new();

@@ -3,7 +3,8 @@
 //!
 //! `NoDevices` (`--speech silent`): the sound devices of the real engine replaced by none, so the real engine (the model,
 //! the voice and singing detectors) can be tried or measured on a test recording without hearing the room or playing a
-//! sound: its microphone is digital silence, and test recordings are read but never played.
+//! sound: its microphone is digital silence, and test recordings are read but never played. `NoMicrophone` (`--speech none`):
+//! the same, as on a computer without any microphone.
 use aca_speech::input::{AudioHost, FileInput, FrameQueue, Input, InputCore, InputSpec, ThreadInput};
 use aca_speech::pipeline::Emit;
 use aca_speech_api::{SpeechEngine, SpeechEvent};
@@ -32,6 +33,17 @@ impl AudioHost for NoDevices {
             }
             Ok(())
         })?))
+    }
+}
+
+/// A computer without a microphone (`--speech none`): the list is read, and nothing is in it.
+pub struct NoMicrophone;
+impl AudioHost for NoMicrophone {
+    fn list(&self) -> Value {
+        aca_speech::devices::list_json(&[], &[("Speakers".into(), true)], "")
+    }
+    fn open(&self, spec: &InputSpec, q: Arc<FrameQueue>, emit: Emit) -> Result<Box<dyn Input>, String> {
+        if spec.kind == "mic" { Err("no microphone".into()) } else { NoDevices.open(spec, q, emit) }
     }
 }
 
@@ -67,7 +79,7 @@ impl SpeechEngine for Quiet {
             "backlog": 0, "speed": null, "recording": null, "device": "none", "where": "nowhere", "gpu": "", "model": "", "test": null })
     }
     fn devices(&self) -> Value {
-        json!({ "mics": [], "speakers": [], "error": null, "loopback": false, "os": std::env::consts::OS })
+        json!({ "mics": [], "speakers": [], "error": "not looked at (--speech off)", "loopback": false, "os": std::env::consts::OS })
     }
     fn log(&self) -> Vec<String> {
         lk(&self.log).clone()

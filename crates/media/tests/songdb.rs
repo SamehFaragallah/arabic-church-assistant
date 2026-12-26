@@ -98,6 +98,7 @@ fn channels_playlists_new_videos_and_routes() {
     assert_eq!(p["sources"][0]["count"], 6, "once only");
     assert!(host.log_text().contains("Video database: 1 new in Church & Choir (New & good)"), "{}", host.log_text());
     assert_eq!(s.count("/@church?hl=ar"), 1, "read just now: not read again when the app starts");
+    std::thread::sleep(Duration::from_millis(150)); // (one that was on its way, on a busy computer)
     let feeds = s.count("feeds/videos.xml");
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(s.count("feeds/videos.xml"), feeds, "stopped");

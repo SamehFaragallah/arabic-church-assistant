@@ -8,6 +8,7 @@ description = "What every native screen of Arabic Church Assistant shares: the P
 [dependencies]
 iced = { version = "0.14", features = ["advanced", "image-without-codecs", "canvas", "tokio"] }
 iced_graphics = "0.14"
+aca-heavy = { path = "../heavy" }
 ttf-parser = "0.25"
 regex = "1"
 unicode-linebreak = "0.1"

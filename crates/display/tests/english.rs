@@ -79,7 +79,9 @@ fn the_english_grows_and_the_arabic_stays() {
                 let what = format!("{}\t{layout}\t{size}\t{w}x{h}", verse.0);
                 let (a, e) = sizes(&st, w, h, &what);
                 let (a0, e0) = before[&what];
-                assert!((a - a0).abs() < 0.06, "{what}: the Arabic is {a} px, it was {a0}");
+                // (26 Dec 2026: the word after a verse's number is not joined to it any more, its first letter is a little wider:
+                //  one part in a hundred at the most, where five verses are up)
+                assert!((a - a0).abs() < 0.01 * a0, "{what}: the Arabic is {a} px, it was {a0}");
                 assert!(e > e0 - 0.06, "{what}: the English is {e} px, it was {e0}");
                 writeln!(table, "| {} | {layout} | {size} | {w}x{h} | {a:.0} | {e0:.0} | {e:.0} | x{:.2} |", verse.0, e / e0).unwrap();
                 if layout == "full" {

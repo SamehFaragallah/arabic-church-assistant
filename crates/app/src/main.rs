@@ -4,12 +4,13 @@
 //! from this computer with the header `x-aca-app: 1`).
 //!
 //!   arabic-church-assistant [--headless] [--data <folder>] [--root <folder>] [--port <n>] [--host <address>]
-//!                           [--speech off|silent] [--offline] [--window-test <folder>] [--no-display]
+//!                           [--speech off|silent|none] [--offline] [--window-test <folder>] [--no-display]
 //!
 //! --data: the data folder (as `VF_DATA_DIR`); --root: the app's folder (as `ACA_ROOT`); --port: as `PORT` (5050);
 //! --host: the address to listen on (as `ACA_HOST`; every network by default, as the old app); --speech off: a speech
 //! engine that hears nothing (no microphone, no model); --speech silent: the real engine (the model, the detectors)
-//! with no sound devices (a microphone of silence; test recordings read, never played); --offline: no service on the internet is reached (YouTube,
+//! with no sound devices (a microphone of silence; test recordings read, never played); --speech none: that, as on a
+//! computer without any microphone; --offline: no service on the internet is reached (YouTube,
 //! Google Fonts, the ESV, API.Bible, Google's translator, the developer's server, GitHub, Cloudflare).
 //!
 //! --window-test: the windows' self-check (pictures of each window and windows.json into the folder, then it quits);
@@ -25,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-const USE: &str = "Use: arabic-church-assistant [--headless] [--data <folder>] [--root <folder>] [--port <n>] [--host <address>] [--speech off|silent] [--offline] [--window-test <folder>] [--no-display]";
+const USE: &str = "Use: arabic-church-assistant [--headless] [--data <folder>] [--root <folder>] [--port <n>] [--host <address>] [--speech off|silent|none] [--offline] [--window-test <folder>] [--no-display]";
 
 struct Args {
     headless: bool,
@@ -35,13 +36,14 @@ struct Args {
     host: Option<std::net::IpAddr>,
     speech_off: bool,
     speech_silent: bool,
+    no_microphone: bool,
     offline: bool,
     window_test: Option<PathBuf>,
     no_display: bool,
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
-    let mut a = Args { headless: false, data: None, root: None, port: None, host: None, speech_off: false, speech_silent: false, offline: false, window_test: None,
+    let mut a = Args { headless: false, data: None, root: None, port: None, host: None, speech_off: false, speech_silent: false, no_microphone: false, offline: false, window_test: None,
         no_display: false };
     let mut it = args.iter();
     while let Some(k) = it.next() {
@@ -58,8 +60,9 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--speech" => match value()?.as_str() {
                 "off" => a.speech_off = true,
                 "silent" => a.speech_silent = true,
+                "none" => a.no_microphone = true,
                 "on" => a.speech_off = false,
-                _ => return Err("--speech is on, off or silent".into()),
+                _ => return Err("--speech is on, off, silent or none".into()),
             },
             // (some versions of macOS give an app opened from the Finder its process number)
             _ if k.starts_with("-psn_") => {}
@@ -183,10 +186,14 @@ fn main() {
     if let Some(h) = a.host {
         o.host = h;
     }
+    // (for this computer alone, as when it is tried out: no way in from the internet by itself)
+    o.net.tunnel_at_start &= !o.host.is_loopback();
     if a.speech_off {
         o.speech = SpeechChoice::Off;
     } else if a.speech_silent {
         o.speech = SpeechChoice::Silent;
+    } else if a.no_microphone {
+        o.speech = SpeechChoice::NoMicrophone;
     }
     if a.offline {
         o.services = aca_media::Services::all_at(OFFLINE);

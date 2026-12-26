@@ -24,10 +24,13 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// An HTTP(S) client (rustls on ring) whose answers of any status come back as answers, not errors.
-#[allow(deprecated)] // (ring's provider has no post-quantum key exchange; the speech crate uses it too)
 pub fn http_agent(timeout: Option<Duration>) -> ureq::Agent {
+    http_settings(timeout).into()
+}
+#[allow(deprecated)] // (ring's provider has no post-quantum key exchange; the speech crate uses it too)
+fn http_settings(timeout: Option<Duration>) -> ureq::config::Config {
     let tls = ureq::tls::TlsConfig::builder()
         .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
         .build();
-    ureq::Agent::config_builder().tls_config(tls).timeout_global(timeout).http_status_as_error(false).build().into()
+    ureq::Agent::config_builder().tls_config(tls).timeout_global(timeout).http_status_as_error(false).build()
 }

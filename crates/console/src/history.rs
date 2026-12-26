@@ -101,6 +101,7 @@ fn key_of(x: &Value) -> String {
         "song" => format!("s:{}", x.get("id").map(|i| i.to_string()).unwrap_or_default()),
         "video" => format!("y:{}", s(x, "id")),
         "image" => format!("i:{}", s(x, "name")),
+        "deck" => format!("d:{}", s(x, "path")),
         "link" => format!("l:{}", s(x, "kind")),
         "message" => format!("m:{}|{}", s(x, "title"), s(x, "text")),
         _ => String::new(),
@@ -139,6 +140,7 @@ fn row_words(x: &Value, n: usize, in_order: bool) -> (String, String) {
             "QR code on the screen".to_string(),
         ),
         "image" => (s(x, "name").to_string(), format!("Picture{why}")),
+        "deck" => (s(x, "name").to_string(), format!("PowerPoint · slide {}{why}", num(x.get("i")).unwrap_or(0) + 1)),
         // (the page's <small> ran the lines together: white-space normal)
         _ => (format!("Message: {}", s(x, "title")), s(x, "text").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect()),
     };
@@ -178,7 +180,7 @@ impl Console {
         self.hist.days = days.iter().map(|(dd, n)| DayOpt { day: dd.clone(), label: format!("{} · {n} shown", day_label(dd)) }).collect();
         self.hist.day = day;
         let rows = d.get("rows").and_then(Value::as_array).cloned().unwrap_or_default();
-        let shown: Vec<&Value> = rows.iter().filter(|x| matches!(s(x, "type"), "shown" | "video" | "message" | "clear" | "image" | "song" | "link")).collect();
+        let shown: Vec<&Value> = rows.iter().filter(|x| matches!(s(x, "type"), "shown" | "video" | "message" | "clear" | "image" | "deck" | "song" | "link")).collect();
         // Everything that went up, once each, newest first, to put back with a click (the user, 8 Dec 2026: «history tab
         // should show a full list of songs and things the user pressed on, in case they want to go back to it during this
         // session»)
@@ -270,6 +272,7 @@ impl Console {
                 "link" => self.show_link(s(&x, "kind")),
                 "image" if !s(&x, "name").is_empty() => self.send_image(s(&x, "name"), (1.0, 0.5, 0.5), false),
                 "image" => Task::none(),
+                "deck" => self.show_deck_slide(s(&x, "path").into(), num(x.get("i")).unwrap_or(0).max(0) as usize, "history"),
                 _ => self.or_lost("/api/message", json!({ "title": x.get("title"), "text": x.get("text") })),
             },
             HistMsg::AllOpen => {

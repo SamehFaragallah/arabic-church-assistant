@@ -31,8 +31,15 @@ fn python_import(src: &Path, out: &Path) -> Option<Result<String, String>> {
         Err(String::from_utf8_lossy(&r.stderr).trim().lines().last().unwrap_or("").to_string())
     })
 }
-fn no_time(s: &str) -> String {
-    regex::Regex::new(r#""imported":[0-9]+"#).unwrap().replace(s, "\"imported\":0").into_owned()
+/// The file as format 4 had it, without its time: the old script knows no places of what is sung again (format 5)
+fn as_before(s: &str) -> Value {
+    let mut v: Value = serde_json::from_str(s).unwrap();
+    v["imported"] = json!(0);
+    v["format"] = json!(4);
+    for x in v["songs"].as_array_mut().unwrap() {
+        x.as_array_mut().unwrap().truncate(4);
+    }
+    v
 }
 
 #[test]
@@ -43,10 +50,51 @@ fn the_real_song_database_as_the_old_python_made_it() {
     assert!(r.count > 11000 && r.patterns > 100, "{r:?}");
     let ours = std::fs::read_to_string(dir.join("lyrics.json")).unwrap();
     let j: Value = serde_json::from_str(&ours).unwrap();
-    assert_eq!((j["format"].as_i64(), j["source"].as_str(), j["count"].as_u64()), (Some(4), Some("songs.db"), Some(r.count as u64)));
+    assert_eq!((j["format"].as_i64(), j["source"].as_str(), j["count"].as_u64()), (Some(5), Some("songs.db"), Some(r.count as u64)));
+    // where what is sung again begins and ends: each beginning has an end, in the song, inside its line
+    let (mut begins, mut ends) = (0, 0);
+    for x in j["songs"].as_array().unwrap() {
+        let slides: Vec<&Value> = x[3].as_array().unwrap().iter().flat_map(|p| p[1].as_array().unwrap()).collect();
+        for m in x[4].as_array().into_iter().flatten() {
+            let at = |i: usize| m[i].as_u64().unwrap() as usize;
+            let line = slides[at(0)][at(1)].as_str().expect("the line is there");
+            let words = line.split(" ×").next().unwrap();
+            assert!(at(2) <= words.chars().count(), "{x}: {m}");
+            if at(3) == 0 { begins += 1 } else { ends += 1 }
+        }
+    }
+    assert_eq!(begins, ends);
+    assert!(begins > 9900, "{begins}");
     let Some(py) = python_import(&src, &dir.join("py.json")) else { return };
     let py = py.expect("the old script read it");
-    assert!(no_time(&ours) == no_time(&py), "lyrics.json differs from lyrics_import.py's ({} and {} bytes)", ours.len(), py.len());
+    assert!(as_before(&ours) == as_before(&py), "lyrics.json differs from lyrics_import.py's ({} and {} bytes)", ours.len(), py.len());
+}
+
+/// Where a repeated part begins and ends (Tasbe7na's brackets): over two lines, inside one, with odd spaces before it
+#[test]
+fn where_what_is_sung_again_begins_and_ends() {
+    let dir = scratch("lyrics-marks");
+    let made = dir.join("made.sqlite");
+    let db = rusqlite::Connection::open(&made).unwrap();
+    db.execute_batch(
+        "create table songs (id integer primary key, item_id integer, title text);
+         create table verses (id integer primary key, item_id integer, type integer);
+         create table slides (id integer primary key, verse integer);
+         create table segments (id integer primary key, slide integer, content text);
+         create table repetitions (id integer primary key, start_segment integer, end_segment integer, opening_position integer, closing_position integer, repetitions integer);
+         insert into songs values (1, 10, 'a'), (2, 20, 'b');
+         insert into verses values (100, 10, 0), (101, 10, 1), (102, 20, 0);
+         insert into slides values (1000, 100), (1001, 101), (1002, 102);
+         insert into segments values (1, 1000, 'one two'), (2, 1000, ''), (3, 1000, 'three'), (4, 1001, '  da   elly m3aya  '), (5, 1002, 'none');
+         insert into repetitions values (1, 1, 3, 0, 5, 2), (2, 4, 4, 7, 17, 3), (3, 5, 5, 0, 4, 1);",
+    )
+    .unwrap();
+    drop(db);
+    import(&made, &dir.join("ours.json")).unwrap();
+    let ours: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("ours.json")).unwrap()).unwrap();
+    // [slide, line, letter, times]: «(one two / three)2», then in the chorus «da (elly m3aya)3»
+    assert_eq!(ours["songs"][0], json!([1, "a", "", [[0, [["one two", "three ×2"]]], [1, [["da elly m3aya ×3"]]]], [[0, 0, 0, 0], [0, 1, 5, 2], [1, 0, 3, 0], [1, 0, 13, 3]]]));
+    assert_eq!(ours["songs"][1], json!([2, "b", "", [[0, [["none"]]]]]), "one that is not sung again has none");
 }
 
 /// A small database with what the real one may not have: an unknown author, two authors, lines sung more than once,
@@ -93,7 +141,7 @@ fn a_made_database_and_the_routes() {
     rq.headers.push(("x-file-name".into(), "C%3A%5Cmy%20songs.sqlite".into()));
     let (code, info) = answer(l.handle(&rq));
     assert_eq!(code, 200, "{info}");
-    assert_eq!((info["count"].as_u64(), info["source"].as_str(), info["v"].as_i64()), (Some(2), Some("my songs.sqlite"), Some(4)));
+    assert_eq!((info["count"].as_u64(), info["source"].as_str(), info["v"].as_i64()), (Some(2), Some("my songs.sqlite"), Some(5)));
     let keys: Vec<&String> = info.as_object().unwrap().keys().collect();
     assert_eq!(keys, ["count", "source", "imported", "sig", "v"]);
     let ours: Value = serde_json::from_str(&std::fs::read_to_string(host.data.join("lyrics.json")).unwrap()).unwrap();
@@ -104,7 +152,7 @@ fn a_made_database_and_the_routes() {
             import(&made, &dir.join("ours.json")).unwrap();
             std::fs::read_to_string(dir.join("ours.json")).unwrap()
         });
-        assert_eq!(no_time(&ours), no_time(&py.unwrap()), "the made database as lyrics_import.py reads it");
+        assert_eq!(as_before(&ours), as_before(&py.unwrap()), "the made database as lyrics_import.py reads it");
     }
     let ev = host.events_named("lyrics");
     assert_eq!(ev[0], json!({ "importing": true }));

@@ -10,6 +10,7 @@ pub mod ui;
 mod bible;
 mod cards;
 pub mod cover;
+mod decks;
 mod frame;
 mod gsearch;
 mod history;
@@ -17,6 +18,7 @@ mod images;
 mod live;
 mod lyrics;
 mod net;
+mod phone;
 mod screen;
 mod sounds;
 mod tiles;
@@ -25,6 +27,7 @@ mod widgets;
 
 pub use bible::{BibleMsg, PlanMsg};
 pub use cards::{CardMsg, OtherKind};
+pub use decks::DeckMsg;
 pub use frame::{FrameMsg, Menu};
 pub use gsearch::{GsAct, GsMsg};
 pub use history::{DayOpt, HistMsg};
@@ -35,6 +38,7 @@ pub mod images_math {
 }
 pub use live::LiveMsg;
 pub use lyrics::LyMsg;
+pub use phone::PhoneMsg;
 pub use model::{Card, Lyrics, PlanItem, Slide, Song, VRef, Vid};
 pub use screen::ScreenMsg;
 pub use seams::{Act, Brain, DisplayInfo, Framing, Heard, NoBrain, NoShell, PlainPreview, Preview, Shell, SoundAsk, Which};
@@ -62,6 +66,9 @@ pub fn zoom(w: f32, h: f32) -> f32 {
     if w > 0.0 && h > 0.0 { (w / ROOM.0).min(h / ROOM.1).clamp(0.6, 1.0) } else { 1.0 }
 }
 
+/// The files the PowerPoint tab opens (aca-decks KINDS)
+const PRESENTATIONS: [&str; 11] = ["pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot", "odp", "key"];
+
 /// The rail's views (VIEWS)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
@@ -70,12 +77,13 @@ pub enum View {
     Lyrics,
     Hymns,
     Images,
+    Decks,
     Sounds,
     Plan,
     History,
 }
 impl View {
-    pub const ALL: [View; 8] = [View::Live, View::Bible, View::Lyrics, View::Hymns, View::Images, View::Sounds, View::Plan, View::History];
+    pub const ALL: [View; 9] = [View::Live, View::Bible, View::Lyrics, View::Hymns, View::Images, View::Decks, View::Sounds, View::Plan, View::History];
     /// selectView's names ('detected' and 'videos' too)
     pub fn from_name(n: &str) -> Option<View> {
         Some(match n {
@@ -84,6 +92,7 @@ impl View {
             "lyrics" => View::Lyrics,
             "hymns" | "videos" => View::Hymns,
             "images" => View::Images,
+            "decks" | "powerpoint" => View::Decks,
             "sounds" => View::Sounds,
             "plan" => View::Plan,
             "history" => View::History,
@@ -114,11 +123,14 @@ pub enum Message {
     Lyrics(LyMsg),
     Videos(VidMsg),
     Images(ImgMsg),
+    Decks(DeckMsg),
     Sounds(SndMsg),
     History(HistMsg),
     Search(GsMsg),
     /// the hymn, song and video cards
     Cards(CardMsg),
+    /// the dialog that makes a phone the microphone
+    Phone(PhoneMsg),
     /// from the program: the display window opened or closed (desktop.onDisplayState)
     DisplayState(bool),
     /// from the program: a screen was plugged in, taken out or changed (desktop.onScreens)
@@ -148,6 +160,8 @@ pub(crate) enum Timer {
     SndSend,
     SndVolume,
     SndFresh,
+    Decks,
+    PhoneHere,
     PeekGone(u64),
 }
 
@@ -208,9 +222,11 @@ pub struct Console {
     pub(crate) ly: lyrics::LyUi,
     pub(crate) vid: videos::VidUi,
     pub(crate) img: images::ImgUi,
+    pub(crate) decks: decks::DeckUi,
     pub(crate) snd: sounds::SndUi,
     pub(crate) hist: history::HistUi,
     pub(crate) gs: gsearch::GsUi,
+    pub(crate) phone: phone::PhoneUi,
     /// what the status line last said of the quote indexes (the Brain's ready())
     pub(crate) brain_ready: (bool, bool),
 }
@@ -254,9 +270,11 @@ impl Console {
             ly: lyrics::LyUi::default(),
             vid: videos::VidUi::default(),
             img: images::ImgUi::default(),
+            decks: decks::DeckUi::default(),
             snd: sounds::SndUi::default(),
             hist: history::HistUi::default(),
             gs: gsearch::GsUi::default(),
+            phone: phone::PhoneUi::default(),
             brain_ready: (true, true),
         };
         // (the page's first state of the speech engine until its 'speech' event: the status line says "starting…")
@@ -357,7 +375,18 @@ impl Console {
             }
             Message::Dropped(p) => {
                 self.img.over = false;
-                if self.view == View::Sounds { self.sounds_dropped(vec![p]) } else { self.images_dropped(vec![p]) }
+                // (26 Dec 2026: a recording dropped anywhere but on the Sounds tab is listened to)
+                let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+                if PRESENTATIONS.contains(&ext.as_str()) {
+                    self.deck_dropped(p.to_string_lossy().into_owned())
+                } else if self.view == View::Sounds {
+                    self.sounds_dropped(vec![p])
+                } else if frame::RECORDINGS.contains(&ext.as_str()) {
+                    let t = self.select_view(View::Live);
+                    Task::batch([t, self.start_file(p.to_string_lossy().into_owned(), 0.0)])
+                } else {
+                    self.images_dropped(vec![p])
+                }
             }
             Message::Frame(m) => self.frame_update(m),
             Message::Screen(m) => self.screen_update(m),
@@ -367,10 +396,12 @@ impl Console {
             Message::Lyrics(m) => self.ly_update(m),
             Message::Videos(m) => self.vid_update(m),
             Message::Images(m) => self.img_update(m),
+            Message::Decks(m) => self.decks_update(m),
             Message::Sounds(m) => self.snd_update(m),
             Message::History(m) => self.hist_update(m),
             Message::Search(m) => self.gs_update(m),
             Message::Cards(m) => self.cards_update(m),
+            Message::Phone(m) => self.phone_update(m),
             Message::DisplayState(open) => self.on_display_state(open),
             Message::ScreensChanged => {
                 if self.frame.menu == Some(Menu::Display) {
@@ -425,8 +456,10 @@ impl Console {
             "segIds": self.live.segs.iter().map(|s| s.id).collect::<Vec<_>>(),
             "chosen": self.chosen_text(),
             "interim": self.live.interim,
+            "writing": self.live.writing,
             "results": self.live.results.as_ref().map(|r| r.0.iter().map(|(v, f)| format!("{}{}", v.label_en(), if *f { " ≈" } else { "" })).collect::<Vec<_>>()),
             "plan": self.plan.items.iter().map(PlanItem::key).collect::<Vec<_>>(),
+            "decks": self.decks_probe(),
             "planPos": self.plan.pos,
             "picker": { "book": self.picker.book, "chapter": self.picker.chapter, "anchor": self.picker.anchor, "found": self.picker.found },
             "inputs": self.frame.inputs.iter().map(|o| o.0.clone()).collect::<Vec<_>>(),
@@ -438,8 +471,10 @@ impl Console {
             "imgOn": self.scr.img_on.as_ref().map(|i| json!({ "name": i.name, "zoom": i.zoom })),
             "playing": self.scr.playing,
             "file": self.frame.file.is_some(),
+            "places": self.live.segs.iter().map(|s| s.place.as_ref().map(|p| p.1)).collect::<Vec<_>>(),
             "tabs": self.probe_tabs(),
             "sounds": self.snd_probe(),
+            "phone": self.phone_probe(),
         })
     }
     pub fn banner_text(&self) -> Option<String> {
@@ -483,8 +518,13 @@ impl Console {
                 if self.view == View::Images {
                     t.push(self.load_phone_add());
                 }
+                t.push(self.load_phone_link());
                 Task::batch(t)
             }
+            // (the presentations found so far: more of them, or a drive came or went)
+            "decks" => if self.view == View::Decks { self.load_decks() } else { Task::none() },
+            // a phone became the microphone, or is not any more
+            "mic" => self.on_phone(&d),
             "sounds" => self.set_sounds(&d),
             "lyrics" => self.load_lyrics(),
             "video-status" => {
@@ -493,18 +533,18 @@ impl Console {
             }
             "plan" => {
                 self.set_plan(&d);
-                Task::none()
+                self.plan_pictures()
             }
             "speech" => {
                 self.on_speech(d);
-                Task::none()
+                self.no_microphone()
             }
             "devices" => {
                 if !d.is_null() {
                     self.frame.devices = d;
                 }
                 self.refresh_inputs();
-                Task::none()
+                self.no_microphone()
             }
             "level" => {
                 self.on_level(&d);
@@ -539,7 +579,9 @@ impl Console {
                         self.frame.last_latency = Some(ms);
                     }
                     let lang = d.get("lang").and_then(Value::as_str).map(str::to_string);
-                    let t = self.handle_final(&text, lang, model::truthy(d.get("late")), seg);
+                    // (rec: the sound file it is in, `at` seconds into it: the service's own recording, or the one tested with)
+                    let place = Some(model::s(&d, "rec").to_string()).filter(|n| !n.is_empty() && self.frame.tested.as_deref() == Some(n)).zip(model::fnum(d.get("at")));
+                    let t = self.handle_final(&text, lang, model::truthy(d.get("late")), seg, place);
                     self.update_status_line();
                     t
                 } else {
@@ -619,8 +661,13 @@ impl Console {
             Timer::ImgLive => self.send_framing(),
             Timer::SndSend => self.snd_send(),
             Timer::SndVolume => self.snd_send_volume(),
+            Timer::Decks => self.decks_in_view(),
             Timer::SndFresh => {
                 self.snd_settled();
+                Task::none()
+            }
+            Timer::PhoneHere => {
+                self.phone.open = None;
                 Task::none()
             }
             Timer::PeekGone(id) => {
@@ -688,7 +735,8 @@ impl Console {
             self.schedule_next();
         }
         self.update_status_line();
-        if ver0 != format!("{}|{}", self.ss("englishVersion"), self.ss("apiBibleId")) { self.load_display_english() } else { Task::none() }
+        let phone = self.no_microphone(); // (the welcome was read just now)
+        if ver0 != format!("{}|{}", self.ss("englishVersion"), self.ss("apiBibleId")) { Task::batch([phone, self.load_display_english()]) } else { phone }
     }
 
     // ------------------------------------------------------------------ requests (api.get / api.post)

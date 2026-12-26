@@ -1,0 +1,8 @@
+[package]
+name = "aca-heavy"
+version = "4.0.5"
+edition = "2024"
+
+[dependencies]
+cosmic-text = "0.15"
+swash = "0.2"

@@ -2,7 +2,7 @@
 //! Cloudflare's sent, 24 Dec 2026). The internet is never asked.
 mod common;
 
-use aca_net::names::{PUBLIC, asker, has, servers};
+use aca_net::names::{PUBLIC, answers, asker, found_here, has, led, place, servers};
 use common::{Reply, StandIn};
 use serde_json::json;
 use std::net::{SocketAddr, UdpSocket};
@@ -68,7 +68,7 @@ fn one_that_cannot_be_asked() {
     let t = Instant::now();
     let (silent, _) = stand(|_, _| None);
     assert_eq!(has(silent, "a.trycloudflare.com", WAIT), None);
-    assert!(t.elapsed() >= WAIT);
+    assert!(t.elapsed() + Duration::from_millis(20) >= WAIT); // (Windows waits whole milliseconds, now and then one less)
     let (router, _) = stand(|_, _| Some(([0x81, 0x83], 0)));
     assert_eq!(has(router, "a.trycloudflare.com", WAIT), None);
     let (trouble, _) = stand(|_, _| Some(([0x84, 2], 0)));
@@ -77,6 +77,52 @@ fn one_that_cannot_be_asked() {
     assert_eq!(has(gone, "a.trycloudflare.com", WAIT), None);
     // (not a name at all)
     assert_eq!((has(router, "", WAIT), has(router, "a..b", WAIT), has(router, &"x".repeat(70), WAIT)), (None, None, None));
+}
+
+/// Where a name is, out of an answer as Cloudflare's server gave it (26 Dec 2026): another record first, then two addresses
+#[test]
+fn where_a_name_is() {
+    let s = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let at = s.local_addr().unwrap();
+    let t = std::thread::spawn(move || {
+        for all in [true, false] {
+            let mut b = [0u8; 600];
+            let (n, from) = s.recv_from(&mut b).unwrap();
+            let mut a = b[..n].to_vec();
+            (a[2], a[7]) = (0x84, 3);
+            a.extend(b"\xc0\x0c\0\x05\0\x01\0\0\x01\x2c\0\x04\x01x\xc0\x18"); // (another name for it)
+            a.extend(b"\x01x\xc0\x18\0\x01\0\x01\0\0\x01\x2c\0\x04\x68\x10\xe6\x84");
+            a.extend(b"\xc0\x0c\0\x01\0\x01\0\0\x01\x2c\0\x04\x68\x10\xe7\x84");
+            // (the second time it is cut off in the middle)
+            s.send_to(&a[..if all { a.len() } else { n + 20 }], from).unwrap();
+        }
+    });
+    assert_eq!(place(at, "quiet-river.trycloudflare.com", WAIT), Some("104.16.230.132".parse().unwrap()));
+    assert_eq!(place(at, "quiet-river.trycloudflare.com", WAIT), None);
+    t.join().unwrap();
+    let (none, _) = stand(|_, _| Some(NOT_THERE));
+    assert_eq!(place(none, "loud-river.trycloudflare.com", WAIT), None);
+}
+
+/// Whether it leads to this computer: anything but a server's error (Cloudflare's 530 until then), asked at the place named
+/// whatever the name says
+#[test]
+fn whether_it_leads_here() {
+    let page = StandIn::start(|hit| Reply { status: if hit.url == "/up" { 404 } else { 530 }, ..Reply::json(&json!({})) });
+    let at: SocketAddr = page.url.trim_start_matches("http://").parse().unwrap();
+    assert_eq!(led("http://quiet-river.trycloudflare.com/up", at), Some(true));
+    assert_eq!(led("http://quiet-river.trycloudflare.com/early", at), Some(false));
+    let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    assert_eq!(led("http://quiet-river.trycloudflare.com/up", gone), None);
+    // the zone's servers cannot be asked: as this computer finds the name (here: at a place where nobody answers), asked for once
+    static LOOKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let leads = answers("http://127.0.0.1:9/dns-query", "trycloudflare.com", |n| {
+        assert_eq!(n, "a.trycloudflare.com");
+        (LOOKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0).then(|| "127.0.0.9".parse().unwrap())
+    });
+    assert_eq!((leads("a.trycloudflare.com"), leads("a.trycloudflare.com")), (None, None));
+    assert_eq!(LOOKED.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(found_here("127.0.0.1"), Some("127.0.0.1".parse().unwrap()));
 }
 
 #[test]
@@ -112,5 +158,11 @@ fn on_the_internet() {
         let t = Instant::now();
         assert_eq!((has(s, "api.trycloudflare.com", Duration::from_secs(2)), has(s, &nobody, Duration::from_secs(2))), (Some(true), Some(false)), "{s}");
         println!("{s}: both asked in {:.0?}", t.elapsed());
+        assert!(place(s, "api.trycloudflare.com", Duration::from_secs(2)).is_some());
     }
+    // (a page of Cloudflare's own at that name; and a name with nothing behind it is not asked for)
+    let leads = answers(PUBLIC, "trycloudflare.com", |_| None);
+    assert_eq!((leads("api.trycloudflare.com"), leads(&nobody)), (Some(true), None));
+    // (where only this computer's own way of finding names is left)
+    assert_eq!(answers("http://127.0.0.1:9/dns-query", "trycloudflare.com", found_here)("api.trycloudflare.com"), Some(true));
 }

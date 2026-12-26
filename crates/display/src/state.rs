@@ -54,8 +54,10 @@ fn verses(v: Option<&Value>) -> Vec<VerseText> {
 pub enum Screen {
     /// a verse or a passage: `label`, `labelEn`, `verses`, `en`, `enVersion`, `forceEnglish`
     Show { label: String, label_en: String, verses: Vec<VerseText>, en: Vec<VerseText>, en_version: String, force_english: bool },
-    /// a song's slide: `song.lines` (« ×2» at a line's end), `song.title`, `song.tag`
-    Lyrics { title: String, tag: String, lines: Vec<String>, slide: f64, total: f64 },
+    /// a song's slide: `song.lines` (« ×2» at a line's end), `song.title`, `song.tag`; for Tasbe7na's look `song.look`: the
+    /// sign before its part ("1", "ق"), whether it is the chorus, and where what is sung again begins and ends (line,
+    /// letter, times; 0: it begins)
+    Lyrics { title: String, tag: String, lines: Vec<String>, slide: f64, total: f64, lead: String, chorus: bool, marks: Vec<(usize, usize, u32)> },
     /// the operator's own message: `title`, `text`
     Message { title: String, text: String },
     /// a picture: `image.name`, `url`, `zoom` (1 whole), `x`, `y` (0..1: the point in the middle of the screen), `turn`
@@ -105,7 +107,12 @@ impl Screen {
             "lyrics" if truthy(o("song")) => {
                 let s = o("song");
                 let g = |k: &str| s.and_then(|s| s.get(k));
+                let look = |k: &str| g("look").and_then(|l| l.get(k));
+                let mark = |m: &Value| Some((m.get(0)?.as_u64()? as usize, m.get(1)?.as_u64()? as usize, m.get(2)?.as_u64()? as u32));
                 Screen::Lyrics {
+                    lead: string(look("lead")),
+                    chorus: truthy(look("chorus")),
+                    marks: look("marks").and_then(Value::as_array).map(|a| a.iter().filter_map(mark).collect()).unwrap_or_default(),
                     title: string(g("title")),
                     tag: string(g("tag")),
                     lines: g("lines").and_then(Value::as_array).map(|a| a.iter().map(|x| string(Some(x))).collect()).unwrap_or_default(),
@@ -136,7 +143,8 @@ pub struct DisplaySettings {
 impl Default for DisplaySettings {
     fn default() -> Self {
         let cfg = serde_json::json!({ "font": "naskh", "layout": "full", "background": "dark", "showEnglish": false,
-            "textSize": 1, "lineSpacing": 1, "tashkeel": true, "transition": "rise", "transitionMs": 450, "showReference": true });
+            "textSize": 1, "lineSpacing": 1, "tashkeel": true, "transition": "rise", "transitionMs": 450, "showReference": true,
+            "textBold": 0, "showSongName": true, "slideLook": "own" });
         DisplaySettings { cfg: cfg.as_object().cloned().unwrap_or_default() }
     }
 }
@@ -157,7 +165,11 @@ impl DisplaySettings {
         string(self.get("font"))
     }
     pub fn font(&self) -> &'static aca_ui::fonts::ArabicFont {
-        aca_ui::fonts::arabic_font(&self.font_key())
+        aca_ui::fonts::arabic_font(if self.tasbe7na() { "jomhuria" } else { self.cfg.get("font").and_then(Value::as_str).unwrap_or("naskh") })
+    }
+    /// slides as the Tasbe7na app shows them
+    pub fn tasbe7na(&self) -> bool {
+        self.get("slideLook").and_then(Value::as_str) == Some("tasbe7na")
     }
     pub fn lower(&self) -> bool {
         self.get("layout").and_then(Value::as_str) == Some("lower")
@@ -190,6 +202,14 @@ impl DisplaySettings {
     /// `c.showReference !== false`
     pub fn show_reference(&self) -> bool {
         self.get("showReference") != Some(&Value::Bool(false))
+    }
+    /// the song's name and «القرار» under a song's words (off: larger words)
+    pub fn show_song_name(&self) -> bool {
+        self.get("showSongName") != Some(&Value::Bool(false))
+    }
+    /// how bold the Arabic words are: 0 as the font is, 1 its bold, 2 as much heavier again
+    pub fn boldness(&self) -> f32 {
+        number(self.get("textBold")).unwrap_or(0.0).clamp(0.0, 2.0) as f32
     }
     /// "rise", "fade", "slideup", "slide", "zoom", "none" (unknown: rise)
     pub fn transition(&self) -> &str {
@@ -244,9 +264,13 @@ impl DisplayState {
     /// The file of the picture on the screen, if one is.
     pub fn picture_path(&self) -> Option<PathBuf> {
         let Some(Screen::Image { name, .. }) = &self.screen else { return None };
+        self.picture_file(name)
+    }
+    /// The file of a picture: one of data\images, or a presentation's slide, which is beside them (data\decks, `deck~…`).
+    pub fn picture_file(&self, name: &str) -> Option<PathBuf> {
         let dir = self.images_dir.as_ref()?;
         let n = std::path::Path::new(name).file_name()?;
-        Some(dir.join(n))
+        if n.to_string_lossy().starts_with("deck~") { Some(dir.parent()?.join("decks").join(n)) } else { Some(dir.join(n)) }
     }
     /// A state from a file holding `{"screen": …, "settings": …}` (or a screen alone); pictures next to it in `images`.
     pub fn from_file(path: &std::path::Path) -> Result<DisplayState, String> {

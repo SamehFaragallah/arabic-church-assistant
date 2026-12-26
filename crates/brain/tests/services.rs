@@ -7,6 +7,10 @@
 //!   ACA_LOGS="<log.txt>;<log.txt>…" ACA_OUT=<folder> [ACA_SET='{"quoteMatch":2}'] [ACA_OLD=1] [ACA_TAG=before] cargo test --profile fast
 //!     -p aca-brain --target-dir target/rel --test services -- --ignored --nocapture
 //!
+//! ACA_SECOND=0: without the second look (aca-quotes' second.rs), to compare.
+//! ACA_PUT=<file>: songs that the operator puts on the screen besides, one a line, "19:20:15.0<tab>its title": what a song's
+//! words on the screen change for the song after it.
+//!
 //! The logs are a church's own: they stay where they are, and so does what this writes.
 mod common;
 use aca_console::model::VRef;
@@ -102,6 +106,11 @@ fn read(path: &str) -> Vec<(f64, Ev)> {
             _ => {}
         }
     }
+    if let Ok(put) = std::env::var("ACA_PUT") {
+        let list = std::fs::read_to_string(&put).unwrap_or_else(|e| panic!("{put}: {e}"));
+        let put = list.lines().filter_map(|l| l.split_once('\t')).filter_map(|(at, title)| Some((clock(at)?, format!("song: {title}"))));
+        out.extend(put.map(|(t, what)| (t, Ev::Screen(what, "operator".to_string()))));
+    }
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out
 }
@@ -140,11 +149,17 @@ fn services_again() {
             }
         };
         set(&mut settings, &over);
-        let mut k = Page::new(settings.clone());
+        let (w, with_second) = (&*WORLD, !std::env::var("ACA_SECOND").is_ok_and(|x| x == "0"));
+        let pre = aca_brain::Prebuilt { quotes: w.qi.clone(), second: with_second.then(|| w.second.clone()), english: Some((w.qe.clone(), w.fe.clone(), w.en.clone())) };
+        let mut k = Page::custom(settings.clone(), Srv::default(), Some(pre));
         k.b.video_db(DB.clone());
         k.b.lyrics(SONGS.lyrics.clone(), SONGS.slides.clone(), &SONGS.passes);
         k.b.speech_model(&std::env::var("ACA_MODEL").unwrap_or_else(|_| "Soniox (live)".into()));
         k.b.settle();
+        // (ACA_SURE=0.6: how sure the second look must be)
+        if let (Some(x), Some(d)) = (std::env::var("ACA_SURE").ok().and_then(|x| x.parse().ok()), k.b.director.as_mut()) {
+            d.detector.second.sure = x;
+        }
         // (ACA_OLD=1: the rules as they were before 23 Dec 2026)
         if std::env::var("ACA_OLD").is_ok_and(|x| x == "1") {
             k.b.as_before();
@@ -289,6 +304,8 @@ fn write_acts(out: &mut String, acts: &[Act], t: f64, said: &str, seg: f64) {
                 if c.auto == Some(true) { "up".to_string() } else { format!("card: {}", c.held.as_deref().unwrap_or("-")) }
             ),
             Act::Show(r, why) => writeln!(out, "{t}\tshow\t{}\t{why}\t\t#{seg} {said}", r.label_en()),
+            Act::Slide { song, slide, why } => writeln!(out, "{t}\tslide\t{}, slide {}\t{why}\t\t#{seg} {said}",
+                SONGS.lyrics.get(*song).map_or("", |s| s.title.as_str()), slide + 1),
             Act::Play(v, why) => writeln!(out, "{t}\tplay\t{}\t{}\t\t#{seg} {said}", v.title, why.as_deref().unwrap_or("")),
             Act::SongsCard(v) => writeln!(
                 out,

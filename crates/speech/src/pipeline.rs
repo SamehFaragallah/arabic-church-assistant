@@ -480,6 +480,14 @@ impl Pipeline {
             self.schedule(p);
         }
     }
+    /// The sound stopped coming (a phone's, held up on the way): the level shown falls, and the live words are brought up to it.
+    pub fn no_sound(&mut self) {
+        if let Some(p) = self.seg.so_far() {
+            self.schedule(p);
+        }
+        self.speech_p = 0.0;
+        self.sh.send(SpeechEvent::Level(json!({"db": -100.0, "speech": 0.0})));
+    }
     /// One short recording to text (a spoken command from the phone), between the live sentences: made louder when
     /// quiet (phone recordings can be), at most 30 s.
     pub fn transcribe_once(&self, audio: &[f32]) -> Result<Heard, String> {

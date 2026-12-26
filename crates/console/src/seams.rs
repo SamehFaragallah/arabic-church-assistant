@@ -285,6 +285,11 @@ pub trait Preview {
     /// a video's time (video-status), for a preview that plays the video itself
     fn video_at(&mut self, _status: &Value) {}
     fn view(&self, which: Which, width: f32) -> Element<'_, ()>;
+    /// small pictures of other screens, each by a name of its own (the plan's rows), in place of the ones there were
+    fn small(&mut self, _screens: &[(String, Value)], _settings: &Value) {}
+    fn small_view(&self, _name: &str, _width: f32) -> Option<Element<'_, ()>> {
+        None
+    }
 }
 
 /// The stand-in: a dark 16:9 box with what is up written small in it.

@@ -48,6 +48,22 @@ fn every_kind_at_its_place() {
     }
 }
 
+/// A livestream's sound (HE-AAC: its file says 48 kHz, its sound is 24): two seconds of 440 Hz, then two of 880, at their own speed
+#[test]
+fn a_livestreams_sound_at_its_own_speed() {
+    let f = Path::new(env!("CARGO_MANIFEST_DIR")).join("../speech/tests/data/tone_he.m4a");
+    let hz = |at: f64| {
+        let x = from(&f, at, 24000);
+        assert!(x.len() >= 24000, "at {at}: {} frames", x.len());
+        x[..24000].windows(2).filter(|w| w[0][0] < 0.0 && w[1][0] >= 0.0).count() as f64 * 2.0
+    };
+    for (at, want) in [(0.4, 440.0), (1.2, 440.0), (2.4, 880.0), (3.2, 880.0), (0.6, 440.0)] {
+        assert!((hz(at) - want).abs() < 12.0, "at {at}: {} Hz, not {want}", hz(at));
+    }
+    let (heard, _) = look(&f, &|| false).expect("reads");
+    assert!((heard - 4.0).abs() < 0.2, "{heard} s");
+}
+
 #[test]
 fn a_file_is_as_long_as_it_is_heard() {
     for (f, want) in [("tone.mp3", 6.0), ("tone.m4a", 6.0), ("tone.ogg", 6.0), ("tone.opus", 6.0), ("tone.flac", 2.0)] {

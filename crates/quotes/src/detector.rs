@@ -8,15 +8,16 @@
 use crate::fuzzy::{FuzzyQuoteIndex, QueryOpts, Told};
 use crate::index::{AtHand, More, QuoteIndex, QuoteMatch, VerseRef};
 use crate::phrases::{PhraseItem, PhraseOn, Phrases, default_phrases_json};
+use crate::second::{Held, Looker, Second, SecondLook};
 use crate::words::{en_tokens, fillers, idle_words, is_english, is_written, soft, verse_similarity, without_note};
-use aca_text::books::V_KW;
+use aca_text::books::{RANGE_KW, V_KW};
 use aca_text::refs::is_chapter_word;
 use aca_text::util::jlen;
-use aca_text::{Bible, BookNamed, Passage, Ref, RefKind, SINGLE_CHAPTER, find_refs, find_refs_said, parse_number, qtokens, ref_label, tokenize};
+use aca_text::{Bible, BookNamed, Passage, PlaceAlone, Ref, RefKind, SINGLE_CHAPTER, find_refs, find_refs_said, parse_number, places_alone, qtokens, ref_label, tokenize};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 /// `opts`: { dedupMs, contextMs, tailTokens, quoteWindow, partMs, phraseMs, quotes, shortRunMs, shortRunWords } and
@@ -134,6 +135,9 @@ pub struct CardMatch {
     /// how much of the verse was said (QuoteMatch.said)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<Told>,
+    /// found by the second look (second.rs): hits, the verse's different words that were said, in any order; block, the longest run
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub second: bool,
 }
 
 /// `card.alsoIn[i]`: the same words in another place
@@ -223,6 +227,40 @@ pub struct Part {
     pub added: usize,
     pub time: f64,
     pub near: bool,
+}
+
+/// A reference in the words still being said (`Detector::references_live`)
+#[derive(Debug, Clone)]
+struct EarlyRef {
+    /// the place (`Detector::key`), and as it was said (its book and chapter may have been said before)
+    key: String,
+    said: String,
+    book: u8,
+    /// when it was first there, in how many previews one after the other, and the last of them
+    first: f64,
+    looks: u32,
+    last: u64,
+    /// it has its card; it was certain, and was given as that
+    card: bool,
+    given: bool,
+}
+/// A reference found before its sentence was finished: its card; sure: it may go on the screen; has_card: its card came with
+/// a preview before
+#[derive(Debug, Clone)]
+pub struct EarlyCard {
+    pub card: Card,
+    pub sure: bool,
+    pub has_card: bool,
+}
+
+/// A text's words after the last few said before it, where they begin, and the references and books named among them
+#[derive(Debug, Clone)]
+struct Said {
+    text: String,
+    all: Vec<String>,
+    offset: usize,
+    refs: Vec<Ref>,
+    names: Vec<BookNamed>,
 }
 
 /// short sentences just said that found nothing: their words, and when (_look)
@@ -364,6 +402,8 @@ pub struct Detector {
     /// («إنجيل يوحنا»); and the last verse quoted (24 Dec 2026: see `other_book`)
     named: Option<(u8, f64, bool)>,
     quoted: Option<Ctx>,
+    /// (… and the one before it: `forget`)
+    quoted_was: Option<Ctx>,
     pub tail: Vec<String>,
     pub quote_words: Vec<String>,
     pub en_quote_words: Vec<String>,
@@ -380,8 +420,20 @@ pub struct Detector {
     pub phrase_on: Option<PhraseOnAt>,
     /// the references the last preview had (processInterim); None before the first
     pub interim_refs: Option<Vec<String>>,
+    /// the references in the sentence being said (`references_live`), the sentence, and how many previews there were
+    early: Vec<EarlyRef>,
+    early_seg: Option<f64>,
+    previews: u64,
+    /// one of the last finished sentence's references was given while it was being said
+    pub said_early: bool,
+    /// the words said last, this sentence's among them, and whether they are English (`own_words`)
+    hearing: (Vec<String>, bool),
     /// the words were a verse found or shown a moment ago: no card, but they were scripture
     pub quoted_seen: bool,
+    /// the second look at the words (second.rs)
+    pub second: Looker,
+    /// the references in the text at hand (`said`), found once for all who ask
+    at_hand_refs: Option<Said>,
     /// the Bible's verses of two to four words, by their soft words (built when first needed)
     short: OnceLock<HashMap<String, Vec<VerseRef>>>,
     clock: Box<dyn Fn() -> f64 + Send + Sync>,
@@ -401,6 +453,7 @@ impl Detector {
             guess: None,
             named: None,
             quoted: None,
+            quoted_was: None,
             tail: Vec::new(),
             quote_words: Vec::new(),
             en_quote_words: Vec::new(),
@@ -414,7 +467,14 @@ impl Detector {
             phrases,
             phrase_on: None,
             interim_refs: None,
+            early: Vec::new(),
+            early_seg: None,
+            previews: 0,
+            said_early: false,
+            hearing: (Vec::new(), false),
             quoted_seen: false,
+            second: Looker::default(),
+            at_hand_refs: None,
             short: OnceLock::new(),
             clock: Box::new(system_ms),
         }
@@ -444,6 +504,9 @@ impl Detector {
     }
     pub fn set_fuzzy_quote_index(&mut self, fi: Arc<FuzzyQuoteIndex>) {
         self.fuzzy_index = Some(fi);
+    }
+    pub fn set_second_look(&mut self, s: Arc<SecondLook>) {
+        self.second.index = Some(s);
     }
     pub fn set_english_quote_index(&mut self, qi: Arc<QuoteIndex>) {
         self.en_quote_index = Some(qi);
@@ -475,6 +538,9 @@ impl Detector {
         self.part = [None, None];
         self.short_run = [None, None];
         self.phrase_on = None;
+        self.early.clear();
+        self.second.reset();
+        self.at_hand_refs = None;
     }
 
     fn key(r: &Req) -> String {
@@ -483,10 +549,13 @@ impl Detector {
         format!("{}:{}:{v}{end}", js(r.book.map(i64::from)), js(r.chapter))
     }
 
-    /// "حبقوق 317": the speech engine wrote chapter and verse as one number
+    /// "حبقوق 317": the speech engine wrote chapter and verse as one number. «رومية 51 إذ قد تبررنا»: two digits as well, when the
+    /// book has no such chapter (26 Dec 2026, Romans 5:1), a guess unless the verse's own words are there; of two ways to read
+    /// it, the one whose words were said.
     fn split_joined(&self, r: Req) -> Option<Req> {
         let s = js(r.chapter);
-        if r.verse.is_some() || !(3..=4).contains(&s.len()) || !s.bytes().all(|b| b.is_ascii_digit()) {
+        let old = self.opts.old_rules;
+        if r.verse.is_some() || !(if old { 3 } else { 2 }..=4).contains(&s.len()) || !s.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
         let book = r.book.map_or(0, i64::from);
@@ -497,10 +566,46 @@ impl Detector {
                 ok.push((c, v));
             }
         }
-        let &(c, v) = ok.first()?;
-        Some(Req { chapter: Some(c), verse: Some(v), probable: r.probable || ok.len() > 1, ..r }) // two ways to read it: a guess
+        let own = if old { None } else { ok.iter().find(|x| self.own_words(book, x.0, x.1)) };
+        let &(c, v) = own.or(ok.first())?;
+        let guess = own.is_none() && (ok.len() > 1 || s.len() == 2); // two ways to read it: a guess
+        Some(Req { chapter: Some(c), verse: Some(v), probable: r.probable || guess, ..r })
+    }
+    /// Were words of this verse said just now, with its place: three of them or more in a row, not only little ones, or two that
+    /// hardly another verse has («قد تبررنا»; not «بالروح القدس», which everybody says)?
+    fn own_words(&self, book: i64, chapter: i64, verse: i64) -> bool {
+        let (words, english) = &self.hearing;
+        let fi = if *english { &self.en_fuzzy_index } else { &self.fuzzy_index };
+        let Some(f) = fi.as_deref().filter(|f| f.ready() && !words.is_empty()) else { return false };
+        let as_written = (!english).then(|| qtokens(self.bible.verse(book, chapter, verse).unwrap_or("")));
+        let Some(t) = f.told(&f.hear(words), (book, chapter, verse), 0, as_written.as_deref()).filter(|t| t.pieces_w >= 8.0) else { return false };
+        // (the verses that have them all)
+        let mut lists: Vec<&[u32]> = t.words.iter().filter_map(|w| f.post_of(w)).collect();
+        lists.sort_by_key(|p| p.len());
+        let all = lists.split_first().map_or(&[][..], |x| x.0);
+        let verses: HashSet<[i64; 3]> = all.iter().filter(|id| lists[1..].iter().all(|p| p.binary_search(id).is_ok())).map(|&id| f.ids()[id as usize]).collect();
+        t.pieces >= 3 || (t.pieces == 2 && (1..=3).contains(&verses.len()))
+    }
+    /// … the words of the sentence being heard, after the last few said before it
+    fn hears(&mut self, text: &str) {
+        let english = is_english(text);
+        let before = if english { &self.en_quote_words } else { &self.quote_words };
+        let mut words = last_n(before, 12);
+        words.extend(if english { en_tokens(text) } else { qtokens(text) });
+        self.hearing = (words, english);
     }
 
+    /// The words of a text, and the references in them: worked out once, for the second look and the rules after it
+    fn said(&mut self, text: &str) -> Said {
+        if let Some(x) = self.at_hand_refs.take().filter(|x| x.text == text) {
+            return x;
+        }
+        let mut all = self.tail.clone();
+        let offset = all.len();
+        all.extend(tokenize(text));
+        let (refs, names) = self.refs_in(&all);
+        Said { text: text.to_string(), all, offset, refs, names }
+    }
     /// The references in the words, and the books named with no place in them
     fn refs_in(&self, all: &[String]) -> (Vec<Ref>, Vec<BookNamed>) {
         if self.opts.old_rules { (find_refs(all), Vec::new()) } else { find_refs_said(all) }
@@ -600,6 +705,10 @@ impl Detector {
                         r.verse = Some(cv);
                     }
                 }
+            }
+            // («متى 28 آخر اسم.» «إنجيل مادة 28 عدد 20»: the chapter just named, said again, is certain. 26 Dec 2026)
+            if !self.opts.old_rules && r.chapter == Some(ctx.chapter) {
+                r.probable = false;
             }
             r.book = Some(ctx.book);
             r.chapter = Some(r.chapter.unwrap_or(ctx.chapter));
@@ -725,18 +834,25 @@ impl Detector {
         self.quoted_seen = false; // (the words were a verse found or shown a moment ago: no card, but they were scripture)
         let english = is_english(text);
         let lang = if english { Lang::En } else { Lang::Ar };
-        let mut all = self.tail.clone();
-        let offset = all.len();
-        all.extend(tokenize(text));
+        let Said { all, offset, refs, names, .. } = self.said(text);
         let mut out = Vec::new();
-        let (refs, names) = self.refs_in(&all);
         let last = refs.last().map_or(0, |r| r.end);
+        // (those that were given while it was being said are not said again)
+        let early = std::mem::take(&mut self.early);
+        self.said_early = early.iter().any(|x| x.given);
+        if !self.opts.old_rules {
+            self.hears(text);
+        }
         for r in refs {
             if r.end <= offset {
                 continue;
             }
             let source = if r.kind == RefKind::Context { Source::Context } else { Source::Reference };
             let req = self.turned(Req::of(&r), text, now);
+            let (said, key) = (Self::key(&Req::of(&r)), Self::key(&req));
+            if early.iter().any(|x| x.given && (x.said == said || x.key == key)) {
+                continue;
+            }
             if let Some(mut c) = self.accept(req, source, now, false) {
                 c.lang = Some(lang);
                 out.push(c);
@@ -1340,7 +1456,9 @@ impl Detector {
             more: q.more.clone(),
             at_hand: q.at_hand,
             said: q.said.clone(),
+            second: false,
         });
+        self.quoted_was = self.quoted;
         self.quoted = Some(Ctx { book: c.book, chapter: c.chapter, verse: c.verse, time: now, quote: true });
         self.context = ctx; // quoted words do not decide what a later «عدد ٩» means: the last reference, or the verse on screen, does
         c.also_in = Some(
@@ -1386,5 +1504,147 @@ impl Detector {
         }
         self.interim_refs = Some(now_);
         out
+    }
+    /// References in the words still being said (26 Dec 2026, the user: "While the AI model is writing the text, if a verse
+    /// reference is found mentioned before the sentence ends, show it"). Book, chapter and verse; the book and chapter may
+    /// have been said a moment before («متى أصحاح 1.» … «عدد 23»). One is certain when
+    /// - two previews one after the other have it, and something was said after it; or, at the very end of both, when no
+    ///   word came for 0.6 s (the number may go on, «واحد وعشرين»);
+    /// - or the verse's own words are there too («رومية 8:31 إن كان الله معنا»);
+    /// - or it is another number in place of the one that was given («8:1», then «8:31»): the right one, at once.
+    /// Before that it has its card, which never goes on the screen by itself. seg: the sentence's number.
+    pub fn references_live(&mut self, text: &str, seg: Option<f64>, now: f64) -> Vec<EarlyCard> {
+        let now = self.when(now);
+        if self.early_seg != seg {
+            self.early.clear();
+            self.early_seg = seg;
+        }
+        self.previews += 1;
+        let n = self.previews;
+        let Said { all, offset, refs, .. } = self.said(text);
+        self.hears(text);
+        // the places in it
+        let mut found: Vec<(Req, String, bool)> = Vec::new();
+        let mut chapter: Option<(u8, i64)> = None; // (one named in these words, its verse still to come)
+        for r in refs.iter().filter(|r| r.end > offset) {
+            let mut req = Req::of(r);
+            let said = Self::key(&req);
+            if r.kind == RefKind::Context {
+                let named = chapter.or_else(|| self.context.filter(|c| c.verse.is_none() && !c.quote && now - c.time <= 90000.0).map(|c| (c.book, c.chapter)));
+                let Some((b, c)) = named.filter(|x| !req.up_to && req.verse.is_some() && req.chapter.is_none_or(|c| c == x.1)) else { continue };
+                (req.book, req.chapter, req.probable) = (Some(b), Some(c), false);
+            } else if let (Some(b), Some(c), None) = (req.book, req.chapter, req.verse) {
+                if self.bible.valid(b as i64, Some(c), None) {
+                    chapter = Some((b, c));
+                    continue;
+                }
+                let Some(x) = self.split_joined(req) else { continue };
+                req = x;
+            }
+            let to_come = req.verse_end.is_none() && all.get(r.end).is_some_and(|w| RANGE_KW.contains(&w.as_str())); // («من 3 ل …»)
+            if to_come || req.verse.is_none() || (req.chapter.is_some() && !self.bible.valid(req.book.map_or(0, i64::from), req.chapter, req.verse)) {
+                continue;
+            }
+            found.push((self.turned(req, text, now), said, r.end >= all.len()));
+        }
+        let mut out = Vec::new();
+        let keys: Vec<String> = found.iter().map(|x| Self::key(&x.0)).collect();
+        for ((req, said, end), key) in found.into_iter().zip(&keys) {
+            let book = req.book.unwrap_or(0);
+            let was = self.early.iter().position(|x| x.key == *key);
+            let i = was.unwrap_or_else(|| {
+                self.early.push(EarlyRef { key: key.clone(), said, book, first: now, looks: 0, last: n, card: false, given: false });
+                self.early.len() - 1
+            });
+            let x = &mut self.early[i];
+            if x.last + 1 < n {
+                (x.first, x.looks) = (now, 0);
+            }
+            (x.looks, x.last) = (x.looks + 1, n);
+            let x = x.clone();
+            if x.given {
+                continue;
+            }
+            let (c, v) = (req.chapter.unwrap_or(0), req.verse.unwrap_or(0));
+            let instead = || self.early.iter().any(|o| o.given && o.book == book && o.last + 1 == n && !keys.contains(&o.key));
+            let twice = x.looks >= 2 && (!end || now - x.first >= 600.0);
+            let sure = twice || (!req.probable && (instead() || self.own_words(book as i64, c, v)));
+            // (a card at once, unless it is a guess or the number may go on)
+            if !sure && (x.card || req.probable || (end && v < 10)) {
+                continue;
+            }
+            let was = (self.context, self.preached, self.guess, self.named, self.recent.get(key).copied());
+            let Some(mut card) = self.accept(req, Source::Reference, now, false) else { continue };
+            card.lang = Some(if self.hearing.1 { Lang::En } else { Lang::Ar });
+            if !sure {
+                // (as if it had not been looked at: the next preview says whether it was)
+                (self.context, self.preached, self.guess, self.named) = (was.0, was.1, was.2, was.3);
+                match was.4 {
+                    Some(t) => self.recent.insert(card.key.clone(), t),
+                    None => self.recent.shift_remove(&card.key),
+                };
+            }
+            let sure = sure && !card.probable;
+            (self.early[i].card, self.early[i].given) = (true, sure);
+            out.push(EarlyCard { card, sure, has_card: x.card });
+        }
+        out
+    }
+
+    // ---- the second look (26 Dec 2026: second.rs)
+    /// These words are being said (or were, fin: the sentence is finished): what the second look goes by, and the places in them whose
+    /// book was not understood («في موضوع 34 عدد 6»). Not for English.
+    pub fn look_again(&mut self, text: &str, now: f64, fin: bool) {
+        if self.opts.old_rules || self.second.index.is_none() || is_english(text) {
+            return;
+        }
+        let now = self.when(now);
+        self.second.hear(text, now);
+        let x = self.said(text);
+        for p in places_alone(&x.all, &x.refs, text) {
+            // (the last word of a preview is often half a word)
+            if p.end > x.offset && (fin || p.end < x.all.len()) && (1..=66).any(|b| self.bible.valid(b, Some(p.chapter), Some(p.verse))) {
+                self.second.place(p, now);
+            }
+        }
+        self.at_hand_refs = Some(x);
+    }
+    /// What the second look makes of them, when it is news: a verse, and the verse of a place whose book was not understood.
+    /// (Asked once for each time `look_again` was told.)
+    pub fn seen_again(&mut self, now: f64) -> (Option<Second>, Option<(Second, PlaceAlone)>) {
+        let now = self.when(now);
+        let (verse, place) = self.second.see(now);
+        (verse.filter(|s| !self.known((s.book, s.chapter, s.verse), now)), place.filter(|p| !self.known((p.0.book, p.0.chapter, p.0.verse), now)))
+    }
+    /// This verse was found or shown in the last minute and a half, alone or in a passage
+    fn known(&self, (book, chapter, verse): (i64, i64, i64), now: f64) -> bool {
+        let there = |k: &str| {
+            let v = k.strip_prefix(&format!("{book}:{chapter}:"))?;
+            let (a, b) = v.split_once('-').unwrap_or((v, v));
+            Some((a.parse::<i64>().ok()?..=b.parse::<i64>().ok()?).contains(&verse))
+        };
+        [&self.recent, &self.guessed].into_iter().flatten().any(|(k, t)| now - t < self.opts.dedup_ms && there(k) == Some(true))
+    }
+    /// A quote's card that would not go up by itself: does the second look doubt it, so that it is better held back? (partial: from words
+    /// still being said)
+    pub fn doubts(&self, c: &CardMatch, verse: (i64, i64, i64), partial: bool, now: f64) -> bool {
+        let held = Held {
+            hits: c.hits,
+            coverage: c.coverage,
+            fresh: c.fresh.unwrap_or(0),
+            block: c.block.unwrap_or(0),
+            block_w: c.block.and(c.block_w).unwrap_or(0.0),
+            weight: c.weight,
+            fuzzy: c.fuzzy,
+            live: partial,
+            intro: c.intro,
+            whole: c.whole,
+        };
+        !self.opts.old_rules && self.second.doubts(&held, verse, self.when(now))
+    }
+    /// The card of a quote just found was held back: it is as if the verse had not been found, so more of it can still be
+    pub fn forget(&mut self, key: &str) {
+        self.recent.shift_remove(key);
+        self.quoted = self.quoted_was;
     }
 }

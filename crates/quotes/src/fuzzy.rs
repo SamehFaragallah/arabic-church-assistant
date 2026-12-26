@@ -155,6 +155,41 @@ pub struct FuzzyQuoteIndex {
     sims: Mutex<Sims>,
 }
 
+/// Sums by item (a map from its number, faster: thousands of items share a word), in the order the items came. Kept from one
+/// look to the next.
+#[derive(Default)]
+struct Tally {
+    /// the look an item's sum is of
+    look: Vec<u32>,
+    now: u32,
+    sum: Vec<f64>,
+    ids: Vec<u32>,
+}
+impl Tally {
+    fn begin(&mut self, n: usize) {
+        if self.look.len() < n || self.now == u32::MAX {
+            (self.look, self.sum, self.now) = (vec![0; n], vec![0.0; n], 0);
+        }
+        self.now += 1;
+        self.ids.clear();
+    }
+    fn add(&mut self, id: u32, x: f64) {
+        let i = id as usize;
+        if self.look[i] == self.now {
+            self.sum[i] += x;
+        } else {
+            (self.look[i], self.sum[i]) = (self.now, x);
+            self.ids.push(id);
+        }
+    }
+    fn of(&self, id: u32) -> f64 {
+        if self.look[id as usize] == self.now { self.sum[id as usize] } else { 0.0 }
+    }
+}
+thread_local! {
+    static TALLIES: std::cell::Cell<Option<Box<[Tally; 3]>>> = const { std::cell::Cell::new(None) };
+}
+
 impl Default for FuzzyQuoteIndex {
     fn default() -> Self {
         FuzzyQuoteIndex::new(Tokenizer::Arabic)
@@ -527,11 +562,11 @@ impl FuzzyQuoteIndex {
         // just said. (12 Dec at church: «أما أنا فقد أتيت لأكون لهم حياة وليكن لهم أفضل», John 10:10 with two words heard
         // differently, came after «… يدي لك حياة أبدية»: the verses with «حياة أبدية» filled the 40, and John 10:10, found
         // at once on its own, was never looked at. No card.)
-        let mut score: IndexMap<u32, f64> = IndexMap::new();
-        let mut recent: IndexMap<u32, f64> = IndexMap::new();
+        let mut tallies = TALLIES.with(|t| t.take()).unwrap_or_default();
+        tallies.iter_mut().for_each(|t| t.begin(self.ids.len()));
         // (and, as verses are said, the 12 that share the most when a word has an «و» in front of it, or is without its own:
         //  «حامل كل الأشياء» for «وحامل كل الأشياء», Hebrews 1:3)
-        let mut anded: IndexMap<u32, f64> = IndexMap::new();
+        let [score, recent, anded] = &mut *tallies;
         let mut seen: HashSet<&str> = HashSet::new();
         for (i, t) in w.iter().enumerate() {
             if seen.contains(t.as_str()) || jlen(t) < 2 {
@@ -543,31 +578,35 @@ impl FuzzyQuoteIndex {
             if let Some((p, f)) = with(t) {
                 let now = new_from > 0 && w.iter().skip(new_from).any(|x| x == t);
                 for &id in p {
-                    *score.entry(id).or_insert(0.0) += f;
+                    score.add(id, f);
                     if now {
-                        *recent.entry(id).or_insert(0.0) += f;
+                        recent.add(id, f);
                     }
                 }
             }
             if arabic && idle.is_some() {
                 for (p, f) in [with(&format!("و{t}")), with(&h.bare[i])].into_iter().flatten() {
-                    p.iter().for_each(|&id| *anded.entry(id).or_insert(0.0) += f);
+                    p.iter().for_each(|&id| anded.add(id, f));
                 }
             }
         }
-        let top = |m: &IndexMap<u32, f64>, n: usize| -> Vec<(u32, f64)> {
-            let mut v: Vec<(u32, f64)> = m.iter().filter(|x| *x.1 >= self.min_cand).map(|(&a, &b)| (a, b)).collect();
+        let top = |m: &Tally, n: usize| -> Vec<(u32, f64)> {
+            let mut v: Vec<(u32, f64)> = m.ids.iter().map(|&a| (a, m.sum[a as usize])).filter(|x| x.1 >= self.min_cand).collect();
             v.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
             v.truncate(n);
             v
         };
-        let mut cands = top(&score, 40);
-        anded.iter_mut().for_each(|(id, x)| *x += score.get(id).copied().unwrap_or(0.0));
-        for c in top(&recent, 40).into_iter().chain(top(&anded, 12)) {
+        let mut cands = top(score, 40);
+        for k in 0..anded.ids.len() {
+            let id = anded.ids[k];
+            anded.sum[id as usize] += score.of(id);
+        }
+        for c in top(recent, 40).into_iter().chain(top(anded, 12)) {
             if !cands.iter().any(|x| x.0 == c.0) {
                 cands.push(c);
             }
         }
+        TALLIES.with(|t| t.set(Some(tallies)));
         struct Found {
             id: u32,
             score: f64,

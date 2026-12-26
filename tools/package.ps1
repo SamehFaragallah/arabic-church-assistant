@@ -100,6 +100,25 @@ function Get-Sha([string]$path) {
   if (-not $hashes.ContainsKey($path)) { $hashes[$path] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLower() }
   return $hashes[$path]
 }
+# cloudflared (the phones' way in from any network), the version tools\cloudflared.json names: from this computer's release kit,
+# fetched there once from Cloudflare's releases; never one whose SHA-256 or signature is not Cloudflare's
+function Get-Cloudflared {
+  $cf = Get-Content -LiteralPath (Join-Path $rust 'tools\cloudflared.json') -Raw | ConvertFrom-Json
+  $one = $cf.'windows-amd64'
+  $dir = Join-Path $env:LOCALAPPDATA "ArabicChurchAssistant-ReleaseKit\cloudflared\$($cf.version)"
+  $file = Join-Path $dir $one.file
+  if (-not (Test-Path -LiteralPath $file)) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Say "Getting cloudflared $($cf.version) from Cloudflare (once, about 56 MB)..."
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -UseBasicParsing -Uri "$($cf.from)$($cf.version)/$($one.file)" -OutFile "$file.part"
+    if ((Get-FileHash -LiteralPath "$file.part" -Algorithm SHA256).Hash -ne $one.sha256) { Remove-Item -LiteralPath "$file.part" -Force; Stop-With 'cloudflared did not arrive as Cloudflare released it: run this again.' }
+    Move-Item -LiteralPath "$file.part" -Destination $file -Force
+  }
+  $signed = Get-AuthenticodeSignature -LiteralPath $file
+  if ((Get-Sha $file) -ne $one.sha256 -or $signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch 'O="?Cloudflare, Inc') { Stop-With "$file is not Cloudflare's: delete it and run this again." }
+  return $file
+}
 # the sha256 of a .gz file's unpacked bytes (.NET's own unpacker: a check independent of the one that packed it)
 function Get-GunzipSha([string]$gz) {
   $fs = [IO.File]::OpenRead($gz)
@@ -128,6 +147,8 @@ Add-Shipped $exe "$name.exe" 'program'
 Add-Folder (Join-Path $rust 'web') 'web'                         # the phone remote, viewer, cast page, web display (never web-dev\)
 Add-Folder (Join-Path $rust 'engine') 'engine'                   # the speech model and the voice and singing detectors
 Add-Folder (Join-Path $rust 'assets\fonts') 'assets\fonts'       # the windows' fonts
+Add-Shipped (Get-Cloudflared) 'engine\cloudflared\cloudflared.exe' 'program'
+Add-Shipped (Join-Path $rust 'assets\licenses\cloudflared.txt') 'engine\cloudflared\LICENSE.txt' 'program'
 foreach ($f in @('songs.db', 'songs-given.json', 'README.txt')) {
   Add-Shipped (Join-Path $rust "data\$f") "data\$f" 'program'
 }
@@ -221,6 +242,7 @@ if ($moved.Count) { Say "  moved to $aside (shipped before, no longer): $($moved
 $parts = [ordered]@{}
 foreach ($f in $files) {
   $part = switch -Regex ($f.Rel) {
+    '^engine\\cloudflared\\' { 'cloudflared'; break }
     '\.exe$' { 'program (exe)'; break }
     '^engine\\models\\' { 'speech model'; break }
     '^engine\\' { 'voice + singing detectors'; break }

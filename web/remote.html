@@ -791,8 +791,8 @@
   // ---- what is on the screen: its words in a black 16:9 picture, the song's slides (tap one to show it), the next slide
   let stripSig = '';
   function renderNow(sc) {
-    const type = sc.type || 'clear', lyr = type === 'lyrics', lines = sc.lines || [];
-    $('#nowKind').textContent = { show: 'Verse', message: 'Message', clear: 'Clear', image: 'Picture', video: 'Video', link: 'QR code' }[type]
+    const type = sc.type || 'clear', lyr = type === 'lyrics', lines = sc.lines || [], deck = type === 'image' && !!sc.total;   // (deck: a presentation's slide)
+    $('#nowKind').textContent = { show: 'Verse', message: 'Message', clear: 'Clear', image: deck ? `PowerPoint · slide ${sc.slide} of ${sc.total}` : 'Picture', video: 'Video', link: 'QR code' }[type]
       || (lyr ? 'Song' + (sc.total ? ` · slide ${sc.slide} of ${sc.total}` : '') : '');
     const now = $('#now'), box = $('#nowLines');
     now.hidden = type === 'video';
@@ -809,6 +809,7 @@
       const b = old || document.createElement('div');
       if (!old) { b.className = 'shot'; now.prepend(b); }
       if (sc.pic) shot(b, sc.pic);
+      if (deck) { lab = sc.title || ''; num = `${sc.slide} / ${sc.total}`; }
     } else if (type === 'link') put(sc.link === 'pictures' ? 'The QR code for adding pictures is showing' : 'The viewer’s QR code is showing');
     else if (type !== 'video') put('The screen is clear');
     now.classList.toggle('n3', lyr && lines.length >= 3 && lines.length < 5);
@@ -835,7 +836,7 @@
     const next = lyr && sc.next && sc.next.length ? sc.next.join(' / ') : '';
     $('#nextLine').textContent = next;
     $('#nextBox').hidden = !next;
-    $('#nextLabel').textContent = lyr ? 'Next slide' : 'Next verse';
+    $('#nextLabel').textContent = lyr || deck ? 'Next slide' : 'Next verse';
   }
 
   // ---- buttons in rows
@@ -871,12 +872,12 @@
       items.forEach((it, i) => {
         const row = document.createElement('div');
         row.className = 'row';
-        const titled = it.kind === 'video' || it.kind === 'song';
-        row.dataset.key = it.kind === 'video' ? 'v:' + it.id : it.kind === 'song' ? 's:' + it.id : 'r:' + it.labelEn;
+        const titled = it.kind === 'video' || it.kind === 'song' || it.kind === 'deck';
+        row.dataset.key = it.kind === 'video' ? 'v:' + it.id : it.kind === 'song' ? 's:' + it.id : it.kind === 'deck' ? 'd:' + it.title + '#' + it.i : 'r:' + it.labelEn;
         row.innerHTML = '<span class="pn"></span><div class="rt"><b dir="auto"></b><small dir="auto"></small></div>';
         row.querySelector('.pn').textContent = i + 1;
         row.querySelector('b').textContent = titled ? it.title : (it.label || it.labelEn);
-        row.querySelector('small').textContent = it.kind === 'video' ? 'Hymn · video' : it.kind === 'song' ? 'Song lyrics' : [it.labelEn, it.text].filter(Boolean).join(' · ');
+        row.querySelector('small').textContent = it.kind === 'video' ? 'Hymn · video' : it.kind === 'song' ? 'Song lyrics' : it.kind === 'deck' ? 'PowerPoint · slide ' + (it.i + 1) : [it.labelEn, it.text].filter(Boolean).join(' · ');
         row.appendChild(mkBtn(it.kind === 'video' ? 'Play' : 'Show', async () => { const j = await act('plan-go', { index: i }); if (j) { toast(j.message || 'Done'); later(800); } }, 'ghost'));
         box.appendChild(row);
       });

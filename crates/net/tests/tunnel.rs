@@ -3,7 +3,7 @@
 mod common;
 
 use aca_host::{Body, Host, Module, Request, Response};
-use aca_net::tunnel::{EXE, NamesFn, RELEASES, Tunnel, TunnelOptions, TunnelWaits};
+use aca_net::tunnel::{EXE, NOT_LED, NamesFn, RELEASES, Tunnel, TunnelOptions, TunnelWaits};
 use aca_net::updater::{CmdOut, RunFn};
 use common::{Reply, StandIn, TestHost, scratch};
 use serde_json::{Value, json};
@@ -173,15 +173,20 @@ impl Setup {
             port: Some(Arc::new(|| Some(PORT))),
             releases: "http://127.0.0.1:9/".into(), // (never the real one: nothing answers there)
             names: None,
+            answers: None,
             system: false,
             program: Some(fake_exe()),
             waits: TunnelWaits {
                 address: Duration::from_secs(20),
                 known: Duration::from_secs(20),
                 unasked: Duration::from_secs(20),
+                answers: Duration::from_secs(20),
                 restart: Duration::from_millis(300),
                 auto_start: Duration::from_millis(200),
+                look: Duration::from_millis(200),
+                refused: Duration::from_millis(400),
             },
+            reach: Some(Arc::new(|| true)), // (never the real one)
             ..Default::default()
         }
     }
@@ -192,10 +197,14 @@ impl Setup {
     fn events(&self) -> Vec<Value> {
         self.host.events.lock().unwrap().iter().filter(|(e, _)| e == "tunnel").map(|(_, v)| v.clone()).collect()
     }
-    fn logged(&self) -> Vec<String> {
+    /// The lines in the log; how cloudflared got on with its own connection by themselves (they come when they come).
+    fn logs(&self, connection: bool) -> Vec<String> {
         let logs = self.host.logs.lock().unwrap();
         assert!(logs.iter().all(|(tag, _)| tag == "app"));
-        logs.iter().map(|(_, l)| l.clone()).collect()
+        logs.iter().map(|(_, l)| l.clone()).filter(|l| (l.contains("connected to Cloudflare") || l.contains("connIndex=")) == connection).collect()
+    }
+    fn logged(&self) -> Vec<String> {
+        self.logs(false)
     }
     fn files(&self) -> Vec<String> {
         let mut f: Vec<String> = std::fs::read_dir(&self.tools)
@@ -244,14 +253,18 @@ fn what_it_is_made_with() {
         address: Duration::from_secs(45),
         known: Duration::from_secs(40),
         unasked: Duration::from_secs(20),
+        answers: Duration::from_secs(90),
         restart: Duration::from_secs(3),
-        auto_start: Duration::from_secs(5)
+        auto_start: Duration::from_secs(5),
+        look: Duration::from_secs(20),
+        refused: Duration::from_secs(60)
     });
     let o = TunnelOptions::default();
     assert_eq!(o.releases, RELEASES);
     assert_eq!(RELEASES, "https://github.com/cloudflare/cloudflared/releases/latest/download/");
-    assert!(o.names.is_some());
+    assert!(o.names.is_some() && o.answers.is_some());
     assert!(o.system && o.program.is_none() && o.port.is_none() && o.tools.is_none());
+    assert!(!o.at_start, "never by itself in a test: the program says so (NetServices)");
     assert_eq!(EXE, if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" });
     let s = setup("made");
     let t = s.tunnel(TunnelOptions { program: None, ..s.options() });
@@ -383,6 +396,7 @@ fn keeps_opening_again_while_it_keeps_dropping() {
     assert_eq!(t.status()["state"], "off");
     assert!(!s.events().iter().any(|e| e["state"] == "error"));
     assert!(s.logged().iter().filter(|l| *l == "Tunnel: cloudflared stopped (1)").count() >= 4);
+    assert!(s.logs(true).contains(&"Tunnel: Connection terminated error=\"connection with edge closed\" connIndex=0".to_string()), "{:?}", s.logs(true));
 }
 
 #[test]
@@ -767,6 +781,43 @@ fn open_when_nobody_can_say() {
     }
 }
 
+/// Known, but Cloudflare does not lead from there to this computer yet (26 Dec 2026: for 45 s everyone got its error 530): the
+/// QR code waits for that too. It never does: no address, and why; nobody can say: open all the same.
+#[test]
+fn open_once_its_address_leads_here() {
+    let s = setup("led");
+    s.orders("stay");
+    let ((known, asked), (leads, tried)) = (names(2), names(3));
+    let count = || (asked.lock().unwrap().len(), tried.lock().unwrap().len());
+    let t = s.tunnel(TunnelOptions { names: Some(known), answers: Some(leads), ..s.options() });
+    let u = t.clone();
+    let opening = thread::spawn(move || u.open_mic());
+    assert!(wait_until(Duration::from_secs(10), || count().1 >= 1));
+    assert_eq!((t.mic()["state"].clone(), count().0), (json!("starting"), 2), "asked only once the name is known");
+    let m = opening.join().unwrap();
+    assert_eq!((m["state"].clone(), count()), (json!("on"), (2, 3)), "{m}");
+    assert_eq!(tried.lock().unwrap()[0], s.watch.run(0).address.trim_start_matches("https://"));
+    assert!(wait_until(Duration::from_secs(5), || s.logs(true) == ["Tunnel: connected to Cloudflare (fra08, quic)"]), "{:?}", s.logs(true));
+    t.close();
+    let (short, long) = (Duration::from_millis(500), Duration::from_millis(1500));
+    let nobody: NamesFn = Arc::new(|_| None);
+    for (name, leads, state, wait) in [("led-nobody", nobody, "on", short), ("led-never", names(usize::MAX).0, "error", long)] {
+        let s = setup(name);
+        s.orders("stay");
+        let o = s.options();
+        let t = s.tunnel(TunnelOptions { answers: Some(leads), waits: TunnelWaits { answers: long, unasked: short, ..o.waits.clone() }, ..o });
+        let t0 = Instant::now();
+        let m = t.open_mic();
+        assert_eq!((m["state"].as_str(), m["url"].is_null()), (Some(state), state == "error"), "{m}");
+        assert!((wait..Duration::from_secs(15)).contains(&t0.elapsed()), "{name}: {:?}", t0.elapsed());
+        if state == "error" {
+            assert_eq!(m["message"], json!(NOT_LED));
+            assert!(s.watch.run(0).gone_within(Duration::from_secs(5)) && s.logged().contains(&format!("Tunnel: {NOT_LED}")));
+        }
+        t.close();
+    }
+}
+
 /// Closed, or cloudflared gone, while its address is not known yet.
 #[test]
 fn stopped_or_dropped_before_it_is_known() {
@@ -817,4 +868,129 @@ fn the_pictures_link_opens_again_when_it_drops() {
     assert_eq!(t.status()["state"], "off", "the remote stays off");
     t.close();
     assert!(second.gone_within(Duration::from_secs(5)));
+}
+
+/// The code in a link to `page`, and its address.
+fn link(st: &Value, page: &str) -> (String, String) {
+    let url = st["url"].as_str().unwrap_or_else(|| panic!("no address in {st}"));
+    let (base, code) = url.split_once(page).unwrap_or_else(|| panic!("{page} in {url}"));
+    (base.to_string(), code.to_string())
+}
+
+/// 26 Dec 2026 (the user: "Cloudflared should be downloaded and used right away"): it opens by itself after the start, once
+/// there is internet, and stays open; each use is still switched on by itself, with its own code.
+#[test]
+fn kept_open_from_the_start() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    let s = setup("kept");
+    s.orders("die 900");
+    let (net, looked) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+    let (n, l) = (net.clone(), looked.clone());
+    let reach = Arc::new(move || {
+        l.fetch_add(1, SeqCst);
+        n.load(SeqCst)
+    });
+    let t = s.tunnel(TunnelOptions { at_start: true, reach: Some(reach), ..s.options() });
+    let off = json!({ "state": "off", "message": "", "url": null });
+    Module::start(&t);
+    // no internet: looked for now and then, and nobody is told
+    assert!(wait_until(Duration::from_secs(10), || looked.load(SeqCst) >= 3));
+    assert_eq!((s.watch.count(), s.events().len(), s.logged().len()), (0, 0, 0));
+    // it is there: open, for nobody yet
+    net.store(true, SeqCst);
+    let first = s.watch.run(0);
+    s.orders("stay");
+    assert!(wait_until(Duration::from_secs(10), || s.events().contains(&change("on", ""))));
+    assert_eq!((t.status(), t.pictures(), t.mic()), (off.clone(), off.clone(), off.clone()));
+    assert!(!t.is_token("") && !t.is_pictures_code("") && !t.is_mic_code(""));
+    // it drops: open again by itself
+    let run = s.watch.run(1);
+    assert!(first.gone_within(Duration::from_secs(5)));
+    assert!(wait_until(Duration::from_secs(10), || s.events().last() == Some(&change("on", ""))));
+    // asked for: there at once, each with a code of its own
+    let t0 = Instant::now();
+    let (m, p) = (t.open_mic(), t.open_pictures());
+    assert!(t0.elapsed() < Duration::from_millis(500) && s.watch.count() == 2);
+    let ((base, mic), (b2, pic)) = (link(&m, "/mic#"), link(&p, "/add#"));
+    assert_eq!((base.as_str(), b2.as_str(), mic.len()), (run.address.as_str(), run.address.as_str(), 16));
+    assert!(t.is_mic_code(&mic) && !t.is_mic_code(&pic) && !t.is_mic_code(&mic[1..]) && !t.is_pictures_code(&mic) && !t.is_token(&mic));
+    assert_eq!(t.status(), off, "\"From any network\" stays off");
+    // the remote on, a new link for it while a phone may be the microphone, and off: the address stays
+    let (_, tok) = parts(&t.start());
+    let (b3, tok2) = parts(&t.renew());
+    assert!(b3 == base && tok2 != tok && t.is_token(&tok2) && !t.is_token(&tok) && t.is_mic_code(&mic));
+    assert_eq!(t.stop(), off);
+    assert!(!t.is_token(&tok2) && t.mic() == m && run.alive());
+    // the app closes
+    Module::stop(&t);
+    assert!(run.gone_within(Duration::from_secs(5)) && !t.is_mic_code(&mic));
+    thread::sleep(Duration::from_millis(900));
+    assert_eq!((t.mic(), s.watch.count()), (off, 2), "not opened again");
+}
+
+/// Cloudflare gives no address (it gives only so many): asked again less and less often.
+#[test]
+fn cloudflare_refuses() {
+    let s = setup("refuses");
+    s.orders("fail");
+    let t = s.tunnel(TunnelOptions { at_start: true, ..s.options() });
+    Module::start(&t);
+    // (0.4, 0.8, 1.6, 3.2 s after one another)
+    for i in 0..3 {
+        s.watch.run(i);
+    }
+    let (a, b, c) = (s.watch.run(0).at, s.watch.run(1).at, s.watch.run(2).at);
+    assert!(b - a >= Duration::from_millis(400) && c - b >= Duration::from_millis(800), "{:?} {:?}", b - a, c - b);
+    s.orders("stay");
+    assert!(wait_until(Duration::from_secs(10), || s.events().last() == Some(&change("on", ""))));
+    Module::stop(&t);
+}
+
+/// The one that comes with the app is used; one downloaded before is not needed any more.
+#[test]
+fn the_one_that_comes_with_the_app() {
+    let s = setup("packed");
+    s.orders("stay");
+    let dir = s.host.root.join("engine").join("cloudflared");
+    std::fs::create_dir_all(&dir).expect("folder");
+    let copy = |to: PathBuf| std::fs::copy(fake_exe(), to).expect("copy");
+    copy(s.tools.join(EXE));
+    let t = s.tunnel(TunnelOptions { program: None, ..s.options() });
+    assert_eq!(t.installed(), Some(s.tools.join(EXE)));
+    copy(dir.join(EXE));
+    assert_eq!(t.installed(), Some(dir.join(EXE)));
+    assert_eq!(t.open_mic()["state"], "on");
+    assert_eq!(s.logged()[0], "Tunnel: starting cloudflared (it comes with the app)");
+    assert_eq!(s.files(), ["cloudflared-quick.yml", "fake-cloudflared.txt"]);
+    t.close();
+}
+
+/// It ends with the program, also when that is ended from outside: this test's own program, started again as one that opens a
+/// tunnel and waits (`opens_a_tunnel_and_waits`), is killed.
+#[test]
+fn it_ends_with_the_program() {
+    let s = setup("killed");
+    s.orders("stay");
+    let mut p = Command::new(std::env::current_exe().expect("this test"))
+        .args(["--exact", "opens_a_tunnel_and_waits", "--ignored", "--nocapture"])
+        .envs([("ACA_TUNNEL_DATA", s.host.root.as_os_str()), ("ACA_TUNNEL_PROGRAM", fake_exe().as_os_str())])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("started");
+    let run = s.watch.run(0);
+    thread::sleep(Duration::from_millis(500));
+    assert!(run.alive() && p.try_wait().expect("asked").is_none());
+    p.kill().expect("killed");
+    let _ = p.wait();
+    assert!(run.gone_within(Duration::from_secs(5)), "cloudflared goes on without its program");
+}
+#[test]
+#[ignore = "started by it_ends_with_the_program"]
+fn opens_a_tunnel_and_waits() {
+    let (Some(dir), Some(program)) = (std::env::var_os("ACA_TUNNEL_DATA"), std::env::var_os("ACA_TUNNEL_PROGRAM")) else { return };
+    let host = TestHost::new(Path::new(&dir));
+    let o = TunnelOptions { port: Some(Arc::new(|| Some(PORT))), names: None, answers: None, system: false, program: Some(program.into()), ..Default::default() };
+    let t = Tunnel::new(host, o);
+    t.open_mic();
+    thread::sleep(Duration::from_secs(60));
 }

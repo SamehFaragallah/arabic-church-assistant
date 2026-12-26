@@ -2,7 +2,7 @@
 //! one stands for is named with it): words (always through `Para`), buttons, icons, panels, boxes to tick.
 //! A CSS border is inside the box and takes its own pixel: the paddings here are the stylesheet's plus that pixel.
 use crate::Message;
-pub use crate::widgets::{Dashed, Icon, Pulse, aspect, at_foot, at_least, at_most, at_rest, auto_grid, beside_mouse, clamp, drop, flow, flow_mid, focus_box, head_line, heavy, hover, one_line, rail, ringed, sentence, share, show_item, snug, stack_up, sticky, tall_at_least, under_mouse, wrap};
+pub use crate::widgets::{Dashed, Icon, Pulse, aspect, at_foot, at_least, at_most, at_rest, auto_grid, beside_mouse, clamp, drop, flow, flow_mid, focus_box, grid_of, head_line, heavy, hover, one_line, rail, ringed, sentence, share, show_item, snug, stack_up, sticky, tall_at_least, under_mouse, wrap};
 use aca_ui::i18n::{is_rtl, t};
 use aca_ui::theme::{self as th, Btn, Tb, Tone};
 use aca_ui::{Align, Dir, Para, Span, fonts, para};
@@ -569,6 +569,8 @@ const ICONS: &[(&str, &str)] = &[
     ("book", r#"<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>"#),
     ("music", r#"<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>"#),
     ("image", r#"<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>"#),
+    // (a presentation on its stand: 26 Dec 2026)
+    ("slides", r#"<path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/>"#),
     ("list", r#"<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>"#),
     ("clock", r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>"#),
     ("mic", r#"<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>"#),
@@ -593,6 +595,7 @@ const ICONS: &[(&str, &str)] = &[
     ("link", r#"<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>"#),
     ("upload", r#"<path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>"#),
     ("plus", r#"<path d="M12 5v14M5 12h14"/>"#),
+    ("minus", r#"<path d="M5 12h14"/>"#),
     ("external", r#"<path d="M15 3h6v6M10 14 21 3M21 14v7H3V3h7"/>"#),
     ("restart", r#"<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>"#),
     ("volume", r#"<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>"#),

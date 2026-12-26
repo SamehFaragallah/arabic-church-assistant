@@ -181,12 +181,15 @@ pub enum PlanItem {
     Verse { r: VRef, label: String, label_en: String },
     Video { id: String, title: String },
     Song { id: i64, title: String },
+    /// a slide of a presentation (26 Dec 2026): its file, which slide (from 0) of how many, the presentation's name
+    Deck { path: String, i: usize, n: usize, name: String },
 }
 impl PlanItem {
     pub fn key(&self) -> String {
         match self {
             PlanItem::Video { id, .. } => format!("v:{id}"),
             PlanItem::Song { id, .. } => format!("s:{id}"),
+            PlanItem::Deck { path, i, .. } => format!("d:{path}#{i}"),
             PlanItem::Verse { r, .. } => format!("{}:{}:{}-{}", r.book, r.chapter, r.verse.unwrap_or(0), r.verse_end.unwrap_or(0)),
         }
     }
@@ -198,6 +201,10 @@ impl PlanItem {
         if s(v, "kind") == "song" {
             return s(v, "id").parse().ok().map(|id| PlanItem::Song { id, title: s(v, "title").into() });
         }
+        if s(v, "kind") == "deck" {
+            let at = |k: &str| num(v.get(k)).unwrap_or(0).max(0) as usize;
+            return (!s(v, "path").is_empty()).then(|| PlanItem::Deck { path: s(v, "path").into(), i: at("i"), n: at("n"), name: s(v, "title").into() });
+        }
         let r = VRef::from_json(v)?;
         let label = if s(v, "label").is_empty() { r.label() } else { s(v, "label").into() };
         let label_en = if s(v, "labelEn").is_empty() { r.label_en() } else { s(v, "labelEn").into() };
@@ -207,6 +214,7 @@ impl PlanItem {
         match self {
             PlanItem::Video { id, title } => json!({ "kind": "video", "id": id, "title": title }),
             PlanItem::Song { id, title } => json!({ "kind": "song", "id": id.to_string(), "title": title }),
+            PlanItem::Deck { path, i, n, name } => json!({ "kind": "deck", "path": path, "i": i, "n": n, "title": name }),
             PlanItem::Verse { r, label, label_en } => json!({ "kind": "verse", "book": r.book, "chapter": r.chapter,
                 "verse": r.verse, "verseEnd": r.verse_end, "label": label, "labelEn": label_en }),
         }
@@ -245,7 +253,7 @@ impl Vid {
     }
 }
 
-/// One song of the song database (/api/lyrics): [id, title, author, [[kind, [[line, ...], ...]], ...]]
+/// One song of the song database (/api/lyrics): [id, title, author, [[kind, [[line, ...], ...]], ...], marks]
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Song {
     pub id: i64,
@@ -253,6 +261,8 @@ pub struct Song {
     pub author: String,
     /// each part: Tasbe7na's kind (0 verse, 1 chorus, 2 bridge, 3 translation, 4 other, None not said) and its slides
     pub verses: Vec<(Option<i64>, Vec<Vec<String>>)>,
+    /// where what is sung again begins and ends: (slide, line, letter, times; 0: it begins), for Tasbe7na's look
+    pub marks: Vec<[i64; 4]>,
     /// VE.normalize(title)
     pub key: String,
 }
@@ -270,8 +280,10 @@ impl Song {
             });
             verses.push((kind, slides.unwrap_or_default()));
         }
+        let marks = a.get(4).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]).iter();
+        let marks = marks.filter_map(|m| Some([num(m.get(0))?, num(m.get(1))?, num(m.get(2))?, num(m.get(3))?])).collect();
         let key = aca_text::normalize(&title);
-        Some(Song { id, title, author, verses, key })
+        Some(Song { id, title, author, verses, marks, key })
     }
 }
 
@@ -285,6 +297,15 @@ pub struct Slide {
     pub tag: String,
     /// the place of its part in the order sung
     pub part: usize,
+    /// its part's first slide
+    pub first: bool,
+}
+/// What a slide of a song sends to the screen beside its words, for Tasbe7na's look: `lead`, the sign before its part's first
+/// slide ("1", "ق", "ق2"); whether it is the chorus; where what is sung again begins and ends in it.
+pub fn slide_look(s: &Song, sl: &Slide) -> Value {
+    let lead: String = if sl.first { sl.tag.chars().map(|c| ('٠'..='٩').position(|d| d == c).map_or(c, |i| char::from(b'0' + i as u8))).collect() } else { String::new() };
+    let marks: Vec<Value> = s.marks.iter().filter(|m| m[0] == sl.src as i64).map(|m| serde_json::json!([m[1], m[2], m[3]])).collect();
+    serde_json::json!({ "lead": lead, "chorus": sl.chorus, "marks": marks })
 }
 
 /// The song database as the console holds it.
@@ -369,8 +390,8 @@ pub fn song_slides(s: &Song) -> Vec<Slide> {
             }
             _ => String::new(),
         };
-        for (lines, src) in &p.1 {
-            out.push(Slide { lines: lines.clone(), src: *src, chorus: p.0 == Some(1), tag: tag.clone(), part });
+        for (k, (lines, src)) in p.1.iter().enumerate() {
+            out.push(Slide { lines: lines.clone(), src: *src, chorus: p.0 == Some(1), tag: tag.clone(), part, first: k == 0 });
         }
     }
     out
@@ -386,7 +407,11 @@ pub fn slide_name(sl: Option<&Slide>, i: usize, n: usize) -> String {
 
 /// m:ss
 pub fn fmt_time(s: f64) -> String {
-    if s.is_finite() && s >= 0.0 { format!("{}:{:02}", (s / 60.0).floor() as i64, (s % 60.0).floor() as i64) } else { "0:00".into() }
+    if !(s.is_finite() && s >= 0.0) {
+        return "0:00".into();
+    }
+    let s = s.floor() as i64;
+    if s < 3600 { format!("{}:{:02}", s / 60, s % 60) } else { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) }
 }
 
 /// 1,234 (toLocaleString)

@@ -57,6 +57,11 @@ fn the_added_lines() {
     assert_eq!(ar("All the results for «الرب راعي», in the Videos view"), "كل نتائج «الرب راعي»، في صفحة الفيديوهات");
     assert_eq!(ar("YouTube search didn't work: timed out"), "تعذّر البحث في يوتيوب: timed out");
     assert_eq!(ar("Results for "), "نتائج ");
+    // (why a card stays a card: every reason the director gives has its Arabic)
+    let why = include_str!("../../director/src/director.rs");
+    let held: Vec<&str> = i18n::ADDED_TSV.lines().filter_map(|l| l.strip_prefix("Not on screen: ")?.split_once('\t')).map(|x| x.0).collect();
+    assert!(held.len() == 18 && held.iter().all(|h| why.contains(&format!("\"{h}\""))), "{held:?}");
+    assert_eq!(ar("Not on screen: Hold is on"), "ليست على الشاشة: الانتظار مفعّل");
     assert_eq!(ar("● processor · 0.4 s"), "● المعالج · 0.4 s");
     assert_eq!(ar("muted"), "صامت");
     assert_eq!(ar("our playlists and 3 saved titles"), "قوائمنا و3 عناوين محفوظة");

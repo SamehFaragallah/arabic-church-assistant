@@ -11,7 +11,7 @@ use aca_speech::resample::Resampler;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{CODEC_TYPE_NULL, CODEC_TYPE_OPUS, CodecParameters, Decoder, DecoderOptions};
+use symphonia::core::codecs::{CODEC_TYPE_AAC, CODEC_TYPE_NULL, CODEC_TYPE_OPUS, CodecParameters, Decoder, DecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
@@ -106,7 +106,8 @@ impl Reader {
             (Dec::Opus(opus::Decoder::new(RATE, ch)?), ch, RATE, lead)
         } else {
             let d = symphonia::default::get_codecs().make(c, &DecoderOptions::default()).map_err(|_| OTHER_KIND.to_string())?;
-            (Dec::Sym(d), c.channels.map_or(0, |c| c.count()), c.sample_rate.unwrap_or(0), 0)
+            let real = if c.codec == CODEC_TYPE_AAC { real_rate(path) } else { None };
+            (Dec::Sym(d), c.channels.map_or(0, |c| c.count()), real.or(c.sample_rate).unwrap_or(0), 0)
         };
         if rate == 0 {
             return Err(OTHER_KIND.into());
@@ -203,6 +204,20 @@ impl Reader {
         (self.at, self.goes_on) = (frame, None);
         Ok(())
     }
+}
+
+/// The rate of an AAC file's sound, by its first piece: HE-AAC's is half of what the file says (its other half is made up by
+/// players that know how; 26 Dec 2026: Facebook's sound would have played at twice its speed)
+fn real_rate(path: &Path) -> Option<u32> {
+    let mut p = Packets::open(path).ok()?;
+    let mut d = symphonia::default::get_codecs().make(&p.params, &DecoderOptions::default()).ok()?;
+    for _ in 0..50 {
+        let packet = p.next().ok()??;
+        if let Ok(b) = d.decode(&packet) {
+            return Some(b.spec().rate);
+        }
+    }
+    None
 }
 
 /// `n` units of `numer`/`denom` seconds as frames at `rate`

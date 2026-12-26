@@ -63,6 +63,8 @@ impl TextRenderer {
     ) -> Result<(), PrepareError> {
         self.staging_belt.recall();
         self.glyph_vertices.clear();
+        // (nothing of an earlier frame is drawn if there is no room for this one)
+        self.glyphs_to_render = 0;
 
         let resolution = viewport.resolution();
 
@@ -87,7 +89,7 @@ impl TextRenderer {
                 .take_while(is_run_visible);
 
             for run in layout_runs {
-                for glyph in run.glyphs.iter() {
+                'glyphs: for glyph in run.glyphs.iter() {
                     let physical_glyph =
                         glyph.physical((text_area.left, text_area.top), text_area.scale);
 
@@ -103,7 +105,7 @@ impl TextRenderer {
                         details
                     } else {
                         let Some(image) =
-                            cache.get_image_uncached(font_system, physical_glyph.cache_key)
+                            aca_heavy::image(font_system, cache, physical_glyph.cache_key)
                         else {
                             continue;
                         };
@@ -137,7 +139,12 @@ impl TextRenderer {
                                             cache,
                                             content_type,
                                         ) {
-                                            return Err(PrepareError::AtlasFull);
+                                            if !atlas.emptied {
+                                                return Err(PrepareError::AtlasFull);
+                                            }
+
+                                            // More letters than the largest memory holds: this one is left out.
+                                            continue 'glyphs;
                                         }
 
                                         inner = atlas.inner_for_content_mut(content_type);

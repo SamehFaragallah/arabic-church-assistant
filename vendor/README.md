@@ -44,6 +44,19 @@ letter whose colour is light, a point covered `c` is drawn as `c + 0.8 c (1 - c)
 same rule in both: `cryoglyph` 0.1.0 (the letters on the graphics card, MIT / Apache-2.0 / zlib), `src/shader.wgsl`; and
 `iced_tiny_skia`, `src/text.rs` (`lightness`, `covers`).
 
+**The memory for letters** (26 Dec 2026, the user: "when text size goes above 140 % it starts showing weird stuff on the main
+projector"): the letters' bodies were right, and in the places of their dots and of the reference stood bits of the console's
+words. All windows share one memory for letters on the graphics card (`cryoglyph`, `src/text_atlas.rs`); letters stand in it in
+rows, a row keeps its height, and small letters take every free row in time, so a letter larger than any before it found no
+room; iced then drew the frame from the places of an earlier one, which were other letters' by then. Now nothing of an earlier
+frame is ever drawn; when there is no room the memory is emptied and the frame's texts are prepared again (`iced_wgpu`,
+`src/text.rs`, `prepare_again`, and `src/lib.rs`), and it grows past 1024 points only when that did not help within 10 seconds
+(so it also stays small: over a service it went to 8192, 64 MB). Test: `crates/shell/tests/letters.rs`.
+
+**Heavier letters** (26 Dec 2026, Settings → Display → Boldness): where both ways of drawing asked cosmic-text for a letter's
+picture they ask `crates/heavy` (`aca_heavy::image`): the same picture, with a line around the letter when its flags say so
+(`cryoglyph`, `src/text_render.rs`; `iced_tiny_skia`, `src/text.rs`).
+
 **Typing in Arabic** (23 Dec 2026, the user: "the selected location bar that is showing where the next letter will be is
 coming behind the letter"): iced takes every line for one that runs to the right. `iced_graphics`, `src/text/bidi.rs` (new):
 where each letter of a line stands and which way it runs, so where the caret is after it and what a selection covers, in

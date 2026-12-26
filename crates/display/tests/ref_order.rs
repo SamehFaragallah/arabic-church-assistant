@@ -10,8 +10,8 @@ fn reference_after_the_last_word() {
                 let b = &blocks[0];
                 let lines = b.para.clusters(Some(b.width));
                 let last = lines.last().unwrap();
-                let k = last.iter().find(|c| c.0 == "\u{640}").map(|c| c.1).unwrap_or(f32::MAX);
-                let others = last.iter().filter(|c| c.0 != "\u{640}" && !c.0.trim().is_empty() && c.0 != "\u{200f}").map(|c| c.1).fold(f32::MAX, f32::min);
+                let k = last.iter().find(|c| c.0 == "\u{621}").map(|c| c.1).unwrap_or(f32::MAX);
+                let others = last.iter().filter(|c| c.0 != "\u{621}" && !c.0.trim().is_empty() && c.0 != "\u{200f}").map(|c| c.1).fold(f32::MAX, f32::min);
                 assert!(k < others, "{name} at {w}: the reference is not after the last word");
             }
         }
