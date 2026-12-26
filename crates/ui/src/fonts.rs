@@ -35,6 +35,11 @@ impl ArabicFont {
     pub fn at(&self, boldness: f32) -> (u16, f32) {
         if boldness < 0.995 || !self.bold { (400, boldness.max(0.0) * self.bolder) } else { (700, (boldness - 1.0) * self.bolder) }
     }
+    /// Its bold; the font itself when it has none. (Asked for a bold that is not there, each system puts in another font: a
+    /// typewriter's on a Mac, 26 Dec 2026.)
+    pub fn strong(&self) -> iced::Font {
+        font(self.family, if self.bold { 700 } else { 400 })
+    }
 }
 
 pub const NASKH: &str = "Noto Naskh Arabic";

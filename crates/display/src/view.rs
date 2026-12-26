@@ -178,7 +178,7 @@ fn link<'a, M: 'a>(st: &DisplayState, kind: &str, url: &str, lower: bool, w: f32
         Para::rich(vec![Span::new(t)]).font(f).size(size * vh).line_height(lh).color(col).align(Align::Center).dir(dir).width(Length::Fixed(text_w))
     };
     let mut texts = column![
-        p(ar, font(st.settings.font().family, 700), sizes[0], 1.4, c.text, Dir::Rtl),
+        p(ar, st.settings.font().strong(), sizes[0], 1.4, c.text, Dir::Rtl),
         p(en, font(fonts::GARAMOND, 400), sizes[1], 1.25, c.text, Dir::Ltr),
         p(sub, font(fonts::GARAMOND, 400), sizes[2], 1.35, c.label, Dir::Ltr),
     ]

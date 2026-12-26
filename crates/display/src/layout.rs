@@ -128,7 +128,7 @@ fn blocks(st: &DisplayState, sc: &Screen, fs: f32, w: f32, h: f32) -> Vec<Block>
     let lyr = if lower { lh } else { r3(1.75 * ls) };
     let (weight, heavier) = f.at(s.boldness());
     let ar = font(f.family, weight);
-    let ar_bold = font(f.family, 700);
+    let ar_bold = f.strong();
     let text_w = if lower { w - 14.0 * vw } else { w - 10.0 * vw };
     let text_px = fs * vh * scale * f.scale;
     let align = if lower { Align::Right } else { Align::Center };

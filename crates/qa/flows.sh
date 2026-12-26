@@ -148,7 +148,8 @@ for i in 4 5 6 7 8 9; do r "move?w=console&x=$((1871-i*20))&y=$((846-i*12))" 0.0
 ok "7a a verse that came up while the picture was moved stays" "curl -s $A/api/state | grep -q '\"labelEn\":\"John 3:16\"'"; snap display 07a-verse 0.3
 
 # (25 Dec 2026: what people see on the page that adds pictures, chosen under its code)
-click 830 270 "" "" 0.6; click 830 359 "" "" 0.8; ok "7a what people see of the pictures: all" "grep -q '\"picturesSeen\": *\"all\"' $DATA/settings.json && [ \$(curl -s $A/api/pictures/list | grep -o '\",1[0-9.]*,' | wc -l) -ge 6 ]"
+click 830 270 "" "" 0.6; click 830 359 "" "" 0.8; for i in 1 2 3 4 5 6 7 8; do grep -q '"picturesSeen": *"all"' $DATA/settings.json && break; sleep 0.5; done # (written a moment later: seconds, on a busy disk)
+ok "7a what people see of the pictures: all" "grep -q '\"picturesSeen\": *\"all\"' $DATA/settings.json && [ \$(curl -s $A/api/pictures/list | grep -o '\",1[0-9.]*,' | wc -l) -ge 6 ]"
 
 # 7b. a sound (23 Dec 2026; added as the console's Add files does; nothing is heard: without the speech model's devices the
 # mixer runs into nowhere): its tile plays it and stops it, its key plays it, Stop stops all

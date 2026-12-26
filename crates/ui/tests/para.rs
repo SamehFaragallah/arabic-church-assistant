@@ -29,13 +29,13 @@ fn families_and_weights() {
     assert!(nl > 1.0 && nl < 3.0, "normal line height {nl}");
 }
 
-fn verse_para(family: &'static str, size: f32, label: &str) -> Para {
+fn verse_para(f: &fonts::ArabicFont, size: f32, label: &str) -> Para {
     let gold = Color::from_rgb8(0xD9, 0xB2, 0x6A);
     Para::rich(vec![
         Span::new(VERSE),
-        Span::new(format!("\u{a0}\u{a0}{label}")).nowrap().color(gold).font(fonts::font(family, 700)).scale(0.52),
+        Span::new(format!("\u{a0}\u{a0}{label}")).nowrap().color(gold).font(f.strong()).scale(0.52),
     ])
-    .font(fonts::font(family, 400))
+    .font(fonts::font(f.family, 400))
     .size(size)
     .line_height(1.55)
     .align(Align::Center)
@@ -49,7 +49,7 @@ fn reference_never_splits() {
     for key in DISPLAY_FONT_KEYS {
         let f = fonts::arabic_font(key);
         for w in [300.0f32, 420.0, 555.0, 700.0, 900.0, 1250.0] {
-            let p = verse_para(f.family, 54.0, label);
+            let p = verse_para(f, 54.0, label);
             let lines = p.lines(Some(w));
             let joined = aca_ui::para::nowrap(label);
             let with_ref: Vec<_> = lines.iter().filter(|l| l.0.contains('٣') || l.0.contains('١')).collect();
@@ -76,7 +76,7 @@ fn no_line_past_its_box() {
         let f = fonts::arabic_font(key);
         for size in [30.0f32, 54.0, 80.0] {
             for w in [480.0f32, 777.0, 960.0, 1728.0] {
-                let p = verse_para(f.family, size * f.scale, "يوحنا ٣: ١٦");
+                let p = verse_para(f, size * f.scale, "يوحنا ٣: ١٦");
                 for (t, x0, x1) in p.lines(Some(w)) {
                     assert!(x0 >= -0.5 && x1 <= w + 0.5, "{key} size {size} width {w}: a line from {x0} to {x1}: {t}");
                 }
