@@ -226,6 +226,14 @@ pub trait Shell: Send + Sync {
     fn pick_sounds(&self) -> Vec<PathBuf> {
         vec![]
     }
+    /// its Export: where the one file with all the sounds goes (a name offered; none: not now)
+    fn place_for_sounds(&self, _name: &str) -> Option<PathBuf> {
+        None
+    }
+    /// its Import: such a file, or the folder it was unpacked into
+    fn pick_sound_set(&self) -> Option<PathBuf> {
+        None
+    }
     /// the Sounds tab's YouTube: a window to search it, listen, and keep a video's sound or a part of it
     fn youtube_sound(&self, _ask: SoundAsk) {}
     /// Lyrics → Song database…: songs.db or a newer tasbe7na_db_….sqlite

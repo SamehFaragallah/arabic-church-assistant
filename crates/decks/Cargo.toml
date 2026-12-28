@@ -8,6 +8,7 @@ description = "The PowerPoint tab's files: the presentations on this computer fo
 [dependencies]
 serde_json = { workspace = true }
 # the parts of a .pptx, .odp or .key file (they are zip files)
+aca-zip = { path = "../zip" }
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 # drawing: shapes and pictures (iced draws with it on computers without a graphics card), letters' outlines (as swash does)

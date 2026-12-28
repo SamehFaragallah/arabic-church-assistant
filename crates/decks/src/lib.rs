@@ -21,8 +21,8 @@ mod scene;
 mod shapes;
 mod text;
 mod xml;
-mod zip;
 
+use aca_zip as zip;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

@@ -198,6 +198,185 @@ fn a_press_plays_and_a_press_stops() {
     assert_eq!(t.post("/api/sounds/press", json!({ "id": "nothing" })).0, 400);
 }
 
+/// The place a hand is on, over the wave: of a sound that plays, and of one that does not.
+#[test]
+fn heard_from_another_place() {
+    let d = folder("seek");
+    let t = tab(&d);
+    let p = d.join("a.wav");
+    wav(&p, 48000, &whole(48000));
+    let id = t.ok("/api/sounds/add", json!({ "paths": [p] }))["added"][0]["id"].clone();
+    t.all_ready();
+    let lines = |what: &str| t.app.log.lock().expect("log").iter().filter(|l| l.starts_with(what)).count();
+    // it does not play: it begins there
+    let v = t.ok("/api/sounds/seek", json!({ "id": id, "at": 2.0, "from": 2.0, "to": 5.0 }));
+    assert_eq!((v[0]["id"].clone(), v[0]["at"].as_f64(), v[0]["from"].as_f64(), v[0]["to"].as_f64(), v.as_array().map(Vec::len)), (id.clone(), Some(2.0), Some(2.0), Some(5.0), Some(1)));
+    until("it is heard", || t.s.heard(id.as_str().unwrap_or("")).is_some());
+    // it plays: the same one, elsewhere; the answer says so, and only that
+    let n = t.app.events("sounds").len();
+    for k in 0..20 {
+        let at = 0.3 + k as f64 * 0.25;
+        let v = t.ok("/api/sounds/seek", json!({ "id": id, "at": at, "from": 2.0, "to": 5.0 }));
+        assert_eq!((v.as_array().map(Vec::len), v[0]["n"].as_u64(), v[0]["at"].as_f64()), (Some(1), Some(1), Some(at)));
+        // (after its part: on to the end of the file, once)
+        assert_eq!(v[0]["to"].as_f64(), Some(if at >= 5.0 { 6.0 } else { 5.0 }));
+        std::thread::sleep(Duration::from_millis(12));
+    }
+    assert_eq!((t.app.events("sounds").len(), lines("Played"), lines("Over")), (n, 1, 0));
+    t.ok("/api/sounds/seek", json!({ "id": id, "at": 5.9, "from": 2.0, "to": 5.0 }));
+    until("it is over by itself, at the end of its file", || t.playing().is_empty());
+    assert_eq!((lines("Played"), lines("Over")), (1, 1));
+    // a press on another one with its place still awaited; that one goes, and nothing is left behind
+    t.ok("/api/sounds/seek", json!({ "id": id, "at": 1.0 }));
+    t.ok("/api/sounds/seek", json!({ "id": id, "at": 3.0 }));
+    t.ok("/api/sounds/stop", json!({ "over": 0 }));
+    until("quiet", || t.playing().is_empty());
+    // a volume while it moves: heard, not kept; no page is told
+    t.ok("/api/sounds/play", json!({ "id": id }));
+    let n = t.app.events("sounds").len();
+    t.ok("/api/sounds/live", json!({ "id": id, "volume": 35 }));
+    t.ok("/api/sounds/live", json!({ "volume": 40 }));
+    let v = t.get("/api/sounds").1;
+    assert_eq!((v["playing"][0]["volume"].as_f64(), v["sounds"][0]["volume"].as_f64(), v["volume"].as_f64(), t.app.events("sounds").len()), (Some(35.0), Some(100.0), Some(100.0), n));
+    t.ok("/api/sounds/change", json!({ "id": id, "volume": 35 }));
+    assert_eq!(t.sound("a")["volume"], 35.0);
+    assert_eq!(t.post("/api/sounds/seek", json!({ "id": "nothing", "at": 1 })).0, 400);
+}
+
+/// The user (28 Dec 2026): "give us a button to export and import all of these sounds at once, with all of their settings."
+#[test]
+fn all_of_them_to_another_computer() {
+    let (d, d2) = (folder("export"), folder("import"));
+    let t = tab(&d);
+    let p = d.join("twice.wav");
+    wav(&p, 48000, &whole(48000));
+    let ar = d.join("جرس الكنيسة.mp3");
+    std::fs::copy(data("tone.mp3"), &ar).expect("copied");
+    t.ok("/api/sounds/add", json!({ "paths": [ar, p, data("film.mp4"), p] }));
+    t.all_ready();
+    let id = |t: &Tab, n: &str| t.sound(n)["id"].clone();
+    // (one file twice, each with its own part)
+    t.ok("/api/sounds/change", json!({ "id": id(&t, "twice"), "volume": 135, "fadeIn": 0.5, "fadeOut": 2.5, "from": 1.25, "to": 4.5 }));
+    t.ok("/api/sounds/change", json!({ "id": id(&t, "twice (2)"), "repeat": true, "name": "Five minutes: «hymn» / 2" }));
+    t.ok("/api/sounds/order", json!({ "ids": [id(&t, "film"), id(&t, "twice"), id(&t, "جرس الكنيسة")] }));
+    t.ok("/api/sounds/options", json!({ "solo": false, "duck": true, "volume": 64 }));
+    let zip = d.join("كل الأصوات 2026-12-28.zip");
+    assert_eq!(t.ok("/api/sounds/export", json!({ "path": zip })), json!({ "count": 4 }));
+    assert!(!d.join("كل الأصوات 2026-12-28.zip.part").exists());
+    // (over the last one; to a place that is not there; as another kind of file)
+    t.ok("/api/sounds/export", json!({ "path": zip }));
+    for (p, says) in [(d.join("nowhere").join("x.zip"), "not there any more"), (d.join("sounds").join("sounds.json"), "has to end in .zip"), (d.clone(), "has to end in .zip")] {
+        let (st, v) = t.post("/api/sounds/export", json!({ "path": p }));
+        assert!(st == 400 && v["error"].as_str().is_some_and(|e| e.contains(says)), "{v}");
+    }
+    // a computer with none: all of them in their order, as they were, and the tab plays as it did there
+    let how = |t: &Tab| {
+        let mut v = t.get("/api/sounds").1;
+        v["sounds"].as_array_mut().into_iter().flatten().for_each(|s| {
+            for k in ["id", "file"] {
+                s[k] = Value::Null;
+            }
+        });
+        v
+    };
+    let u = tab(&d2);
+    let v = u.ok("/api/sounds/import", json!({ "path": zip }));
+    assert_eq!(v, json!({ "added": 4, "there": 0, "set": 0, "other": [], "failed": [] }));
+    u.all_ready();
+    assert_eq!(how(&u), how(&t));
+    // each with its own sound in it, and it is all there when the program starts again
+    for s in t.get("/api/sounds").1["sounds"].as_array().expect("sounds") {
+        let there = u.sound(s["name"].as_str().unwrap_or(""));
+        let of = |d: &Path, s: &Value| std::fs::read(d.join("sounds").join(s["file"].as_str().unwrap_or(""))).expect("its file");
+        assert!(of(&d, s) == of(&d2, &there), "{s}");
+    }
+    let was = how(&u);
+    drop(u);
+    let u = tab(&d2);
+    assert_eq!(how(&u), was);
+    // once more: nothing is there twice, nothing changes
+    let none = json!({ "added": 0, "there": 4, "set": 0, "other": [], "failed": [] });
+    assert_eq!(u.ok("/api/sounds/import", json!({ "path": zip })), none);
+    // played another way here meanwhile, or named otherwise: said, and left alone until the operator wants it as in the
+    // file; one deleted here is added again; what is only here stays
+    u.ok("/api/sounds/change", json!({ "id": id(&u, "twice"), "volume": 80, "to": 6 }));
+    u.ok("/api/sounds/change", json!({ "id": id(&u, "film"), "name": "Film" }));
+    u.ok("/api/sounds/remove", json!({ "id": id(&u, "جرس الكنيسة") }));
+    u.ok("/api/sounds/add", json!({ "paths": [data("tone.ogg")] }));
+    u.ok("/api/sounds/options", json!({ "volume": 90 }));
+    let v = u.ok("/api/sounds/import", json!({ "path": zip }));
+    assert_eq!(v, json!({ "added": 1, "there": 1, "set": 0, "other": ["film", "twice"], "failed": [] }));
+    assert_eq!((u.sound("twice")["volume"].as_f64(), u.names()), (Some(80.0), ["Film", "twice", "Five minutes: «hymn» / 2", "tone", "جرس الكنيسة"].map(String::from).to_vec()));
+    let v = u.ok("/api/sounds/import", json!({ "path": zip, "settle": true }));
+    assert_eq!(v, json!({ "added": 0, "there": 2, "set": 2, "other": [], "failed": [] }));
+    assert_eq!(u.names(), ["film", "twice", "Five minutes: «hymn» / 2", "tone", "جرس الكنيسة"]);
+    assert_eq!((u.sound("twice")["volume"].as_f64(), u.sound("twice")["to"].as_f64(), u.get("/api/sounds").1["volume"].as_f64()), (Some(135.0), Some(4.5), Some(90.0)));
+    assert!(!d2.join("sounds").join("adding").exists());
+}
+
+/// A set that a Mac's browser unpacked, one packed again by hand, one that is damaged, one made by somebody else.
+#[test]
+fn sets_of_every_kind() {
+    let d = folder("sets");
+    let t = tab(&d);
+    let bell = std::fs::read(data("tone.mp3")).expect("read");
+    let one = |file: &str, name: &str| json!({ "id": "s1", "file": file, "name": name, "length": 6.0, "volume": 70 });
+    let list = |s: Vec<Value>| json!({ "solo": true, "sounds": s }).to_string();
+    let import = |p: &Path| t.post("/api/sounds/import", json!({ "path": p }));
+    // unpacked: its folder, or the list in it
+    let f = d.join("Sounds 2026-12-28");
+    std::fs::create_dir_all(&f).expect("a folder");
+    std::fs::write(f.join("Bell.mp3"), &bell).expect("written");
+    std::fs::write(f.join("sounds.json"), list(vec![one("Bell.mp3", "Bell"), one("gone.mp3", "Gone")])).expect("written");
+    let (st, v) = import(&f);
+    assert_eq!((st, v["added"].as_u64(), v["failed"].clone()), (200, Some(1), json!([{ "name": "Gone", "error": "Its file is not there." }])));
+    assert_eq!(t.sound("Bell")["volume"], 70.0);
+    assert_eq!(import(&f.join("sounds.json")).1["there"], 1);
+    // packed again: in a folder, with a Mac's shadows beside it (two of the same file, played in two ways)
+    let zip = |name: &str, parts: &[(&str, &[u8])]| {
+        let p = d.join(name);
+        let mut w = aca_zip::Writer::new(std::fs::File::create(&p).expect("made"), [2026, 12, 28, 9, 0, 0]);
+        parts.iter().for_each(|(n, b)| w.add(n, &mut &b[..]).expect("added"));
+        w.finish().expect("whole");
+        p
+    };
+    let l = list(vec![one("Bell.mp3", "Bell"), one("Bell.mp3", "Bell again")]);
+    let p = zip("again.zip", &[("__MACOSX/Sounds/._sounds.json", b"\0\x05"), ("Sounds/Bell.mp3", &bell), ("Sounds/sounds.json", l.as_bytes())]);
+    let v = import(&p).1;
+    assert_eq!((v["there"].as_u64(), v["added"].as_u64(), t.names()), (Some(1), Some(1), vec!["Bell".into(), "Bell again".into()]));
+    // nothing of it is taken from, or put, anywhere else; what is no sound is no sound here either
+    let l = list(vec![one("..\\..\\settings.json", "a"), one("x.exe", "Program"), one("words.mp3", "Words")]);
+    let p = zip("bad.zip", &[("sounds.json", l.as_bytes()), ("x.exe", &std::fs::read(data("tone.ogg")).expect("read")), ("words.mp3", b"words words words")]);
+    let v = import(&p).1;
+    assert_eq!((v["added"].as_u64(), v["failed"].as_array().map(Vec::len)), (Some(0), Some(2)), "{v}");
+    // damaged on its way: that one is not taken, the others are
+    let mut other = bell.clone();
+    other.truncate(bell.len() / 2);
+    let l = list(vec![one("a.mp3", "A"), one("b.mp3", "B")]);
+    let p = zip("damaged.zip", &[("a.mp3", &bell[..bell.len() - 2000]), ("b.mp3", &other), ("sounds.json", l.as_bytes())]);
+    let mut b = std::fs::read(&p).expect("read");
+    b[20_000] ^= 0x55;
+    std::fs::write(&p, &b).expect("written");
+    let v = import(&p).1;
+    assert_eq!((v["added"].as_u64(), v["failed"].clone()), (Some(1), json!([{ "name": "A", "error": "It is damaged." }])));
+    assert_eq!(t.names(), ["Bell", "Bell again", "B"]);
+    // half of a file, a zip file of something else, a sound, nothing
+    std::fs::write(d.join("half.zip"), &b[..b.len() / 2]).expect("written");
+    let not = "That file has no sounds of this app in it. Choose one that was made with Export.";
+    for p in [d.join("half.zip"), zip("other.zip", &[("readme.txt", b"hello")]), data("tone.mp3"), folder("sets-empty")] {
+        assert_eq!(import(&p), (400, json!({ "error": not })), "{p:?}");
+    }
+    assert_eq!(import(&d.join("nowhere.zip")), (400, json!({ "error": "That file is not there any more." })));
+    // the same one twice at the same moment: there once
+    let l = list(vec![one("bell.ogg", "Ogg")]);
+    let p = zip("twice.zip", &[("bell.ogg", &std::fs::read(data("tone.ogg")).expect("read")), ("sounds.json", l.as_bytes())]);
+    std::thread::scope(|s| (0..3).for_each(|_| _ = s.spawn(|| import(&p))));
+    assert_eq!(t.names().iter().filter(|n| n.starts_with("Ogg")).count(), 1);
+    // no sounds: nothing to export
+    assert_eq!(tab(&folder("sets-none")).post("/api/sounds/export", json!({ "path": d.join("x.zip") })).0, 400);
+    assert!(!d.join("x.zip").exists());
+}
+
 #[test]
 fn a_video_is_quieter_under_a_sound() {
     let d = folder("under");
@@ -324,7 +503,7 @@ fn a_part_of_a_video_and_who_may_ask() {
     let (st, v) = answer(t.s.handle(&request("POST", path, "nothing")).expect("a route"));
     assert_eq!((st, v), (400, json!({ "error": "The sound did not come whole." })));
     // another computer or phone on the church's network, and one from outside: nothing at all of this, reading neither
-    let asks = [("GET", "/api/sounds"), ("GET", "/api/sounds/wave?id=x"), ("POST", "/api/sounds/press"), ("POST", "/api/sounds/add"), ("POST", path), ("POST", "/api/sounds/remove"), ("GET", "/sound.html"), ("GET", "/sound/fonts/IBMPlexSans-400.ttf")];
+    let asks = [("GET", "/api/sounds"), ("GET", "/api/sounds/wave?id=x"), ("POST", "/api/sounds/press"), ("POST", "/api/sounds/add"), ("POST", path), ("POST", "/api/sounds/remove"), ("POST", "/api/sounds/export"), ("POST", "/api/sounds/import"), ("GET", "/sound.html"), ("GET", "/sound/fonts/IBMPlexSans-400.ttf")];
     for (remote, outside) in [("192.168.1.30", false), ("127.0.0.1", true), ("::1", true)] {
         for (m, p) in asks {
             let mut r = request(m, p, "{}");

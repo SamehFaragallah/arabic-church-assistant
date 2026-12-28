@@ -2,7 +2,7 @@
 //! one stands for is named with it): words (always through `Para`), buttons, icons, panels, boxes to tick.
 //! A CSS border is inside the box and takes its own pixel: the paddings here are the stylesheet's plus that pixel.
 use crate::Message;
-pub use crate::widgets::{Dashed, Icon, Pulse, aspect, at_foot, at_least, at_most, at_rest, auto_grid, beside_mouse, clamp, drop, flow, flow_mid, focus_box, grid_of, head_line, heavy, hover, one_line, rail, ringed, sentence, share, show_item, snug, stack_up, sticky, tall_at_least, under_mouse, wrap};
+pub use crate::widgets::{Dashed, Icon, Pulse, aspect, at_foot, at_least, at_most, at_rest, auto_grid, beside_mouse, clamp, drop, first_that_fits, flow, flow_mid, focus_box, from_width, grid_of, head_line, heavy, hover, one_line, rail, ringed, sentence, share, show_item, snug, stack_up, sticky, tall_at_least, under_mouse, wrap};
 use aca_ui::i18n::{is_rtl, t};
 use aca_ui::theme::{self as th, Btn, Tb, Tone};
 use aca_ui::{Align, Dir, Para, Span, fonts, para};
@@ -594,6 +594,7 @@ const ICONS: &[(&str, &str)] = &[
     ("message", r#"<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>"#),
     ("link", r#"<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>"#),
     ("upload", r#"<path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>"#),
+    ("download", r#"<path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>"#),
     ("plus", r#"<path d="M12 5v14M5 12h14"/>"#),
     ("minus", r#"<path d="M5 12h14"/>"#),
     ("external", r#"<path d="M15 3h6v6M10 14 21 3M21 14v7H3V3h7"/>"#),

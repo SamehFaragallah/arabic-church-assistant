@@ -9,7 +9,7 @@ websocket-client, ffmpeg. Build first (a build folder of your own):
 
 ## The tab in the real program: `flow.py`
 
-    python tools/sound/flow.py target/<yours> <scratch folder>                  files, play, options, quit, missing
+    python tools/sound/flow.py target/<yours> <scratch folder>                  files, play, options, hand, quit, missing
     python tools/sound/flow.py target/<yours> <scratch folder> look             pictures in four window sizes
     python tools/sound/flow.py target/<yours> <scratch folder> youtube          the YouTube window (needs the stand-in, below)
 

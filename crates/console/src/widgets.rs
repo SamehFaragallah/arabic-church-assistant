@@ -236,6 +236,39 @@ pub fn one_line<'a>(parts: Vec<El<'a>>, grows: usize, whole: f32, spare: usize, 
     of(parts, Line { grows, whole, spare, gap })
 }
 
+/// The first of these that has room in its line, else the last one (buttons with their words, or with their icons alone).
+pub fn first_that_fits<'a>(parts: Vec<El<'a>>) -> El<'a> {
+    struct First;
+    impl Place for First {
+        fn size(&self) -> Size<Length> {
+            Size::new(Length::Shrink, Length::Shrink)
+        }
+        fn place(&self, n: usize, lay: Lay<'_>, most: Size, _least: Size) -> Node {
+            let mut nodes: Vec<Node> = (0..n).map(|i| lay(i, Size::ZERO, Size::new(NO_END, most.height))).collect();
+            let one = nodes.iter().position(|p| p.size().width <= most.width + 0.5).unwrap_or(n - 1);
+            let size = nodes[one].size();
+            nodes.iter_mut().enumerate().filter(|(i, _)| *i != one).for_each(|(_, p)| p.move_to_mut(OUT));
+            node(size, nodes)
+        }
+    }
+    of(parts, First)
+}
+
+/// Only in a place at least `w` wide: what a small window can do without for a while.
+pub fn from_width<'a>(w: f32, child: impl Into<El<'a>>) -> El<'a> {
+    struct From(f32);
+    impl Place for From {
+        fn size(&self) -> Size<Length> {
+            Size::new(Length::Shrink, Length::Shrink)
+        }
+        fn place(&self, _n: usize, lay: Lay<'_>, most: Size, _least: Size) -> Node {
+            let one = lay(0, Size::ZERO, most);
+            if most.width < self.0 { node(Size::ZERO, vec![one.move_to(OUT)]) } else { node(one.size(), vec![one]) }
+        }
+    }
+    of(vec![child.into()], From(w))
+}
+
 /// The head of a card: its kind, what follows it (the time), and a part at the line's end (the ×). The last two have their
 /// width first and the kind what is left, its words cut to that (`clamp`); each in the middle of the line's height.
 pub fn head_line<'a>(kind: impl Into<El<'a>>, then: impl Into<El<'a>>, end: impl Into<El<'a>>, gap: f32) -> El<'a> {

@@ -1,8 +1,11 @@
 //! Sounds (23 Dec 2026): sounds kept on this computer (data\sounds), each a tile that plays at a press and stops at the
 //! next, put in order by hand (`tiles`) and named on itself; how each is played beside them (its volume, fades, the part
 //! that is played, over and over); added from files, by dropping them, or from a YouTube video (a window of its own:
-//! `Shell::youtube_sound`). What plays is the server's to say (aca-sounds; the `sounds` event): the time that passes
-//! meanwhile is counted here.
+//! `Shell::youtube_sound`); all of them put into one file and taken from one. What plays is the server's to say
+//! (aca-sounds; the `sounds` event): the time that passes meanwhile is counted here.
+//!
+//! What a hand does to a sound that plays is heard at once (28 Dec 2026): over its wave it plays where the hand is, its
+//! start bar plays from the bar, its volume and the volume of all follow their sliders.
 use crate::model::{fnum, s, truthy};
 use crate::tiles::{NameBox, Tiles};
 use crate::ui::*;
@@ -20,7 +23,7 @@ use iced::widget::{button, column, container, row, stack};
 use iced::{Alignment, Color, Event, Length, Padding, Rectangle, Renderer, Size, Task, Theme, Vector, mouse};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -46,15 +49,21 @@ pub(crate) struct SndUi {
     typed: Option<(End, String)>,
     /// where "Play from here" begins (s)
     mark: f64,
+    /// a hand holds the white line: whether the sound played as it came down (it goes with the hand then)
+    hand: Option<bool>,
+    /// where the chosen one was sent to (s), and when: it is there, until the server has said so itself
+    sent_to: Option<(f64, Instant)>,
     /// what was changed here of which sound, and the order a hand put them in: shown at once, and kept over what the server
     /// says until a moment after the last change
     held: HashMap<String, (Map<String, Value>, Instant)>,
     order: Option<(Vec<String>, Instant)>,
-    /// (a slider of the chosen one is sent a few times a second)
+    /// (what a slider of the chosen one came to is kept when it rests or is let go)
     unsent: Map<String, Value>,
     /// what is asked of the server in its order, one at a time: the last place of a slider is then the last it hears of
     queue: VecDeque<(&'static str, Value)>,
     asking: bool,
+    /// all of them are on their way into a file (true), or some out of one
+    moving: Option<bool>,
     waves: HashMap<String, Arc<Vec<u8>>>,
     asked: Vec<String>,
     /// what is typed in YouTube's box over the sounds: words to search for, or a link
@@ -72,6 +81,12 @@ const NAMED: &str = "sound-named";
 const NAME: &str = "sound-name";
 /// how long what was changed here is kept over what the server says
 const KEPT: Duration = Duration::from_millis(700);
+/// a hand that goes over the wave: each place is heard at least so long
+const PIECE: Duration = Duration::from_millis(80);
+/// asked again before the last one was sent: only the last one matters
+const NEWEST: [&str; 2] = ["seek", "live"];
+/// how much of a sound is heard when the end of its part is moved (s; with a long fade there, a second before that)
+const LAST: f64 = 2.0;
 
 #[derive(Debug, Clone)]
 pub enum SndMsg {
@@ -104,12 +119,20 @@ pub enum SndMsg {
     Repeat(bool),
     /// a handle dragged there (s), let go
     Drag(End, f64),
-    DragDone,
+    DragDone(End),
     Typed(End, String),
     TypedDone(End),
     Nudge(End, f64),
+    /// the white line put there, or moved on (s); let go
     Mark(f64),
+    MarkDone,
     PlayHere,
+    // all of them in one file: written (its name; none: not now), one chosen, taken in (with its settings, too)
+    Export,
+    Exported(Option<(String, Result<Value, String>)>),
+    Import,
+    Take(Option<PathBuf>, bool),
+    Taken(PathBuf, bool, Result<Value, String>),
     // put in order: one lifted (or let go), the list to scroll under it (px), one put before another (none: last)
     Lift(Option<String>),
     Scroll(f32),
@@ -121,8 +144,8 @@ pub enum SndMsg {
     NameLeave,
     Delete,
     DeleteYes(String),
-    /// one of the queue is done (what went wrong)
-    Asked(Option<String>),
+    /// one of the queue is done: what the server said, and when
+    Asked(&'static str, Result<(Value, Instant), String>),
     Failed(String),
 }
 
@@ -164,6 +187,14 @@ pub fn video_id(link: &str) -> Option<String> {
 fn n(v: &Value, k: &str) -> f64 {
     fnum(v.get(k)).unwrap_or(0.0)
 }
+/// to a thousandth of a second
+fn ms(x: f64) -> f64 {
+    (x * 1000.0).round() / 1000.0
+}
+/// All the sounds of a computer in one file (Export), or what that was unpacked into: a folder, the list in it.
+fn is_set(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) || p.file_name().is_some_and(|f| f == "sounds.json") || p.join("sounds.json").is_file()
+}
 
 impl Console {
     fn snd(&self, id: &str) -> Option<&Value> {
@@ -174,6 +205,9 @@ impl Console {
     }
     /// How one plays now: where it is (s), and whether it is on its way out.
     fn snd_now(&self, id: &str) -> Option<(f64, bool)> {
+        if let (Some((x, at)), true) = (self.snd.sent_to, self.snd.sel.as_deref() == Some(id)) {
+            return Some((x + at.elapsed().as_secs_f64(), false));
+        }
         let p = self.snd.playing.iter().rev().find(|p| s(p, "id") == id)?;
         let (from, to) = (n(p, "from"), n(p, "to"));
         let mut at = n(p, "at") + self.snd.told.map_or(0.0, |t| t.elapsed().as_secs_f64());
@@ -186,10 +220,15 @@ impl Console {
     pub(crate) fn snd_playing(&self) -> usize {
         self.snd.playing.iter().filter(|p| !truthy(p.get("going"))).count()
     }
-    /// How often the time is drawn anew (ms): only with the tab in view and something playing; a long sound's hardly moves.
+    /// the one whose options are open plays (not on its way out)
+    fn snd_chosen_plays(&self) -> bool {
+        self.snd.sel.as_deref().and_then(|id| self.snd_now(id)).is_some_and(|x| !x.1)
+    }
+    /// How often the time is drawn anew (ms): only with the tab in view and something playing; a long sound's hardly moves,
+    /// but the white line on an open wave shows where what is heard is.
     pub(crate) fn snd_moves(&self) -> Option<u64> {
         let long = self.snd.playing.iter().map(|p| n(p, "to") - n(p, "from")).reduce(f64::min).filter(|_| self.view == View::Sounds)?;
-        Some(if long < 60.0 { 250 } else { 500 })
+        Some(if self.snd_chosen_plays() { 100 } else if long < 60.0 { 250 } else { 500 })
     }
 
     // ------------------------------------------------------------------ what the server says
@@ -197,7 +236,8 @@ impl Console {
         self.get("/api/sounds", |r| Message::Sounds(SndMsg::List(r.ok())))
     }
     /// The tab comes into view, or goes out of it: the speakers wait only while it is there.
-    pub(crate) fn sounds_in_view(&self, on: bool) -> Task<Message> {
+    pub(crate) fn sounds_in_view(&mut self, on: bool) -> Task<Message> {
+        self.snd.hand = None;
         self.quiet("/api/sounds/ready", json!({ "on": on }))
     }
     pub(crate) fn set_sounds(&mut self, d: &Value) -> Task<Message> {
@@ -227,7 +267,7 @@ impl Console {
             self.snd.list.sort_by_key(|x| ids.iter().position(|i| i == s(x, "id")).unwrap_or(usize::MAX));
         }
         if self.snd_chosen().is_none() {
-            self.snd.sel = None;
+            (self.snd.sel, self.snd.hand, self.snd.sent_to) = (None, None, None);
         }
         if self.snd.naming.as_ref().is_some_and(|n| self.snd(&n.0).is_none()) {
             self.snd.naming = None;
@@ -256,13 +296,49 @@ impl Console {
     }
     /// in its turn
     fn snd_ask(&mut self, path: &'static str, body: Value) -> Task<Message> {
+        if NEWEST.contains(&path) {
+            self.snd.queue.retain(|x| x.0 != path);
+        }
         self.snd.queue.push_back((path, body));
         if self.snd.asking { Task::none() } else { self.snd_next() }
     }
     fn snd_next(&mut self) -> Task<Message> {
         let next = self.snd.queue.pop_front();
         self.snd.asking = next.is_some();
-        next.map_or(Task::none(), |(path, body)| self.post(&format!("/api/sounds/{path}"), body, |r| Message::Sounds(SndMsg::Asked(r.err()))))
+        let Some((path, body)) = next else { return Task::none() };
+        let c = self.client.clone();
+        crate::net::bg(move || {
+            let t = Instant::now();
+            let r = c.post(&format!("/api/sounds/{path}"), &body).map(|v| (v, Instant::now()));
+            if path == "seek" {
+                std::thread::sleep(PIECE.saturating_sub(t.elapsed()));
+            }
+            Message::Sounds(SndMsg::Asked(path, r))
+        })
+    }
+
+    // ------------------------------------------------------------------ heard while a hand is on it
+    /// The chosen one plays from `at` (s) on, its part as it is shown: at once, or as soon as the place before it was heard.
+    fn snd_hear(&mut self, at: f64) -> Task<Message> {
+        let Some(v) = self.snd_chosen() else { return Task::none() };
+        let b = json!({ "id": s(v, "id"), "at": ms(at), "from": n(v, "from"), "to": n(v, "to") });
+        self.snd.sent_to = Some((at, Instant::now()));
+        self.snd_ask("seek", b)
+    }
+    /// An end of its part was moved: the sound from its start on, or the last of it. Not over another one that plays, which
+    /// may be what the church hears.
+    fn snd_hear_end(&mut self, end: End) -> Task<Message> {
+        let Some(v) = self.snd_chosen() else { return Task::none() };
+        let (from, to, fade) = (n(v, "from"), n(v, "to"), n(v, "fadeOut"));
+        if self.snd_playing() > 0 && !self.snd_chosen_plays() {
+            return Task::none();
+        }
+        self.snd_hear(if end == End::From { from } else { (to - LAST.max(fade + 1.0)).max(from) })
+    }
+    /// It is stopped, or another one is chosen: no place that still waits to be heard starts it again.
+    fn snd_let_go(&mut self) {
+        self.snd.queue.retain(|x| x.0 != "seek");
+        (self.snd.hand, self.snd.sent_to) = (None, None);
     }
 
     // ------------------------------------------------------------------ changed here
@@ -279,7 +355,7 @@ impl Console {
         let m = h.0.clone();
         self.snd_show(id, m);
     }
-    /// One thing of the chosen sound: shown at once, sent now or in a moment.
+    /// One thing of the chosen sound: shown at once, kept now or when it is not changed any more for a moment.
     fn snd_change(&mut self, k: &str, v: Value, now: bool) -> Task<Message> {
         let Some(id) = self.snd.sel.clone() else { return Task::none() };
         self.snd_hold(&id, k, v.clone());
@@ -287,9 +363,7 @@ impl Console {
         if now {
             return self.snd_send();
         }
-        if !self.timers.iter().any(|(_, t)| *t == Timer::SndSend) {
-            self.after(150, Timer::SndSend);
-        }
+        self.after(150, Timer::SndSend);
         Task::none()
     }
     pub(crate) fn snd_send(&mut self) -> Task<Message> {
@@ -305,7 +379,7 @@ impl Console {
     /// An end of the part put to `x` (s), never past the other one.
     fn snd_end(&mut self, end: End, x: f64, now: bool) -> Task<Message> {
         let Some((length, from, to)) = self.snd_chosen().map(|v| (n(v, "length"), n(v, "from"), n(v, "to"))) else { return Task::none() };
-        let x = (x * 1000.0).round() / 1000.0;
+        let x = ms(x);
         match end {
             End::From => {
                 let x = x.clamp(0.0, (to - 0.1).max(0.0));
@@ -317,6 +391,7 @@ impl Console {
     }
     fn snd_options(&mut self, id: Option<String>) -> Task<Message> {
         let t = self.snd_send();
+        self.snd_let_go();
         self.snd.typed = None;
         self.snd.sel = id;
         if let Some((name, from)) = self.snd_chosen().map(|v| (s(v, "name").to_string(), n(v, "from"))) {
@@ -327,13 +402,49 @@ impl Console {
 
     // ------------------------------------------------------------------ added
     pub(crate) fn sounds_dropped(&mut self, files: Vec<PathBuf>) -> Task<Message> {
+        // (many at once in what Export made)
+        let (sets, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| is_set(p));
+        let sets = Task::batch(sets.into_iter().map(|p| self.snd_take(p, false)));
         if files.is_empty() {
-            return Task::none();
+            return sets;
         }
         let count = files.len();
         self.snd.adding += count;
         let paths: Vec<String> = files.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-        self.post("/api/sounds/add", json!({ "paths": paths }), move |r| Message::Sounds(SndMsg::Added(count, r)))
+        Task::batch([sets, self.post("/api/sounds/add", json!({ "paths": paths }), move |r| Message::Sounds(SndMsg::Added(count, r)))])
+    }
+    /// The sounds of such a file, with how each is played (`settle`: also of those that are here already).
+    fn snd_take(&mut self, p: PathBuf, settle: bool) -> Task<Message> {
+        self.snd.moving = Some(false);
+        let b = json!({ "path": p.to_string_lossy(), "settle": settle });
+        self.post("/api/sounds/import", b, move |r| Message::Sounds(SndMsg::Taken(p, settle, r)))
+    }
+    /// What came of it: how many are new; what could not be taken; and whether those that are here already and are played
+    /// another way are to be played as in the file.
+    fn snd_taken(&mut self, p: PathBuf, settle: bool, v: &Value) {
+        let (added, there, set) = (n(v, "added") as usize, n(v, "there") as usize, n(v, "set") as usize);
+        let other: Vec<&str> = v.get("other").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        let and = |more: usize| if more > 0 { (format!(" and {more} more"), format!(" و{more} غيره")) } else { Default::default() };
+        if let Some([f, more @ ..]) = v.get("failed").and_then(Value::as_array).map(Vec::as_slice) {
+            let (name, e, (en, ar)) = (s(f, "name"), t(s(f, "error")), and(more.len()));
+            self.error(either(format!("Could not import “{name}”{en}: {e}"), format!("تعذّر استيراد «{name}»{ar}: {e}")), "sounds", Some(8000));
+        } else if settle {
+            self.info(either(format!("Played as in the file now: {set}."), format!("ضُبطت إعداداتها كما في الملف: {set}.")), "sounds", Some(5000));
+        } else if added > 0 {
+            let (en, ar) = if there > 0 { (format!(" Here already: {there}."), format!(" وكان موجودًا من قبل: {there}.")) } else { Default::default() };
+            self.info(either(format!("Sounds imported: {added}.{en}"), format!("تم استيراد الأصوات: {added}.{ar}")), "sounds", Some(6000));
+        } else if other.is_empty() {
+            self.info(either(format!("All the sounds of that file are here already ({there})."), format!("كل أصوات هذا الملف موجودة هنا من قبل ({there}).")), "sounds", Some(6000));
+        }
+        if let [first, more @ ..] = &other[..] {
+            let (en, ar) = and(more.len());
+            let q = if more.is_empty() {
+                either(format!("“{first}” is here already, with other settings.\n\nUse the settings of the file for it?"), format!("«{first}» موجود هنا من قبل بإعدادات أخرى.\n\nهل تريد استخدام إعدادات الملف له؟"))
+            } else {
+                either(format!("“{first}”{en} are here already, with other settings.\n\nUse the settings of the file for them?"), format!("«{first}»{ar} موجودة هنا من قبل بإعدادات أخرى.\n\nهل تريد استخدام إعدادات الملف لها؟"))
+            };
+            self.frame.confirm = Some((q, Box::new(Message::Sounds(SndMsg::Take(Some(p), true)))));
+        }
     }
     /// YouTube's window (`Shell::youtube_sound`): with the video of a link, or with what YouTube has for the words.
     fn snd_find(&mut self, what: &str) -> Task<Message> {
@@ -371,15 +482,19 @@ impl Console {
         match m {
             SndMsg::List(v) => v.map_or(Task::none(), |v| self.set_sounds(&v)),
             SndMsg::Tick => Task::none(),
-            SndMsg::Press(id) => self.snd_post("press", json!({ "id": id })),
-            SndMsg::FadeAll => self.snd_post("stop", json!({ "over": 4 })),
-            SndMsg::StopAll => self.snd_post("stop", json!({ "over": 0 })),
+            SndMsg::Press(id) => {
+                self.snd_let_go();
+                self.snd_post("press", json!({ "id": id }))
+            }
+            SndMsg::FadeAll | SndMsg::StopAll => {
+                self.snd_let_go();
+                self.snd_post("stop", json!({ "over": if matches!(m, SndMsg::FadeAll) { 4 } else { 0 } }))
+            }
+            // (heard at once, kept when it rests or is let go)
             SndMsg::Volume(v) => {
                 self.snd.volume = v;
-                if !self.timers.iter().any(|(_, t)| *t == Timer::SndVolume) {
-                    self.after(120, Timer::SndVolume);
-                }
-                Task::none()
+                self.after(150, Timer::SndVolume);
+                if self.snd.playing.is_empty() { Task::none() } else { self.snd_ask("live", json!({ "volume": v })) }
             }
             SndMsg::VolumeDone => {
                 self.cancel(Timer::SndVolume);
@@ -398,6 +513,47 @@ impl Console {
                 crate::net::bg(move || Message::Sounds(SndMsg::Files(sh.pick_sounds())))
             }
             SndMsg::Files(f) => self.sounds_dropped(f),
+            SndMsg::Export => {
+                self.snd.moving = Some(true);
+                let (c, sh) = (self.client.clone(), self.shell.clone());
+                crate::net::bg(move || {
+                    let name = format!("Arabic Church Assistant sounds {}.zip", chrono::Local::now().format("%Y-%m-%d"));
+                    Message::Sounds(SndMsg::Exported(sh.place_for_sounds(&name).map(|p| {
+                        let file = p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+                        (file, c.post("/api/sounds/export", &json!({ "path": p.to_string_lossy() })))
+                    })))
+                })
+            }
+            SndMsg::Exported(r) => {
+                self.snd.moving = None;
+                match r {
+                    None => {}
+                    Some((file, Ok(v))) => {
+                        let count = n(&v, "count") as usize;
+                        self.info(either(format!("Sounds exported to “{file}”: {count}."), format!("تم تصدير الأصوات إلى «{file}»: {count}.")), "sounds", Some(6000));
+                    }
+                    Some((_, Err(e))) => self.error(either(format!("The sounds could not be exported: {e}"), format!("تعذّر تصدير الأصوات: {}", t(&e))), "sounds", Some(8000)),
+                }
+                Task::none()
+            }
+            SndMsg::Import => {
+                self.snd.moving = Some(false);
+                let sh = self.shell.clone();
+                crate::net::bg(move || Message::Sounds(SndMsg::Take(sh.pick_sound_set(), false)))
+            }
+            SndMsg::Take(Some(p), settle) => self.snd_take(p, settle),
+            SndMsg::Take(None, _) => {
+                self.snd.moving = None;
+                Task::none()
+            }
+            SndMsg::Taken(p, settle, r) => {
+                self.snd.moving = None;
+                match r {
+                    Ok(v) => self.snd_taken(p, settle, &v),
+                    Err(e) => self.error(e, "sounds", Some(8000)),
+                }
+                Task::none()
+            }
             SndMsg::Added(count, r) => {
                 self.snd.adding = self.snd.adding.saturating_sub(count);
                 match r {
@@ -438,12 +594,24 @@ impl Console {
                 if v.trim().is_empty() { Task::none() } else { self.snd_change("name", json!(v), false) }
             }
             SndMsg::NameDone => self.snd_send(),
-            SndMsg::Set(k, v) => self.snd_change(k, json!(v), false),
-            SndMsg::SetDone | SndMsg::DragDone => self.snd_send(),
+            SndMsg::Set(k, v) => {
+                let kept = self.snd_change(k, json!(v), false);
+                if k != "volume" || !self.snd_chosen_plays() {
+                    return kept;
+                }
+                let heard = self.snd_ask("live", json!({ "id": self.snd.sel, "volume": v }));
+                Task::batch([kept, heard])
+            }
+            SndMsg::SetDone => self.snd_send(),
             SndMsg::Repeat(on) => self.snd_change("repeat", json!(on), true),
             SndMsg::Drag(end, x) => {
                 self.snd.typed = None;
-                self.snd_end(end, x, false)
+                let kept = self.snd_end(end, x, false);
+                if end == End::To { kept } else { Task::batch([kept, self.snd_hear_end(end)]) }
+            }
+            SndMsg::DragDone(end) => {
+                let kept = self.snd_send();
+                if end == End::From { kept } else { Task::batch([kept, self.snd_hear_end(end)]) }
             }
             SndMsg::Typed(end, v) => {
                 let x = read_clock(&v);
@@ -451,23 +619,30 @@ impl Console {
                 x.map_or(Task::none(), |x| self.snd_end(end, x, false))
             }
             SndMsg::TypedDone(end) => {
-                if self.snd.typed.as_ref().is_some_and(|x| x.0 == end) {
-                    self.snd.typed = None;
-                }
-                self.snd_send()
+                let typed = self.snd.typed.take_if(|x| x.0 == end).is_some();
+                let kept = self.snd_send();
+                if typed { Task::batch([kept, self.snd_hear_end(end)]) } else { kept }
             }
             SndMsg::Nudge(end, by) => {
                 self.snd.typed = None;
                 let Some(at) = self.snd_chosen().map(|v| n(v, if end == End::From { "from" } else { "to" })) else { return Task::none() };
-                self.snd_end(end, ((at + by) * 10.0).round() / 10.0, false)
+                let kept = self.snd_end(end, ((at + by) * 10.0).round() / 10.0, false);
+                Task::batch([kept, self.snd_hear_end(end)])
             }
             SndMsg::Mark(x) => {
-                self.snd.mark = x;
+                self.snd.mark = ms(x);
+                // (it goes on with the hand also when it comes to its end under it)
+                let plays = self.snd_chosen_plays();
+                if *self.snd.hand.get_or_insert(plays) { self.snd_hear(x) } else { Task::none() }
+            }
+            SndMsg::MarkDone => {
+                self.snd.hand = None;
                 Task::none()
             }
             SndMsg::PlayHere => {
                 let Some(id) = self.snd.sel.clone() else { return Task::none() };
-                if self.snd_now(&id).is_some_and(|p| !p.1) {
+                if self.snd_chosen_plays() {
+                    self.snd_let_go();
                     return self.snd_post("stop", json!({ "id": id, "over": 0.1 }));
                 }
                 // (after what was changed of it a moment ago)
@@ -528,14 +703,22 @@ impl Console {
                 Task::none()
             }
             SndMsg::DeleteYes(id) => {
+                self.snd_let_go();
                 (self.snd.sel, self.snd.unsent) = (None, Map::new());
                 self.snd.held.remove(&id);
                 self.snd.waves.remove(&id);
                 self.snd_ask("remove", json!({ "id": id }))
             }
-            SndMsg::Asked(e) => {
-                if let Some(e) = e {
-                    self.error(e, "sounds", Some(6000));
+            SndMsg::Asked(path, r) => {
+                // (where a hand has gone on to meanwhile is still to be heard)
+                let last = path == "seek" && !self.snd.queue.iter().any(|x| x.0 == path);
+                if last {
+                    self.snd.sent_to = None;
+                }
+                match r {
+                    Ok((Value::Array(playing), at)) if last => (self.snd.playing, self.snd.told) = (playing, Some(at)),
+                    Ok(_) => {}
+                    Err(e) => self.error(e, "sounds", Some(6000)),
                 }
                 self.snd_next()
             }
@@ -553,7 +736,7 @@ impl Console {
     /// the tab's state in short (Console::probe)
     pub(crate) fn snd_probe(&self) -> Value {
         json!({ "names": self.snd.list.iter().map(|x| s(x, "name")).collect::<Vec<_>>(), "sel": self.snd.sel, "playing": self.snd.playing.len(), "find": self.snd.find, "adding": self.snd.adding,
-            "waves": self.snd.waves.len(), "mark": self.snd.mark, "chosen": self.snd_chosen(), "lifted": self.snd.lifted, "naming": self.snd.naming.as_ref().map(|n| n.1.as_str()) })
+            "waves": self.snd.waves.len(), "mark": self.snd.mark, "at": self.snd.sel.as_deref().and_then(|id| self.snd_now(id)).map(|x| x.0), "moving": self.snd.moving, "moves": self.snd_moves(), "chosen": self.snd_chosen(), "lifted": self.snd.lifted, "naming": self.snd.naming.as_ref().map(|n| n.1.as_str()) })
     }
 
     // ================================================================== the view
@@ -568,12 +751,22 @@ impl Console {
         let m = |m: SndMsg| Some(Message::Sounds(m));
         let count = if self.snd.list.is_empty() { String::new() } else { self.snd.list.len().to_string() };
         let busy = self.snd.adding > 0;
-        let top: Vec<El> = vec![
-            h2("Sounds").into(),
-            dim(count),
-            sp(),
-            ibtn("plus", if busy { "Adding…" } else { "Add files" }, Btn::Normal, true, if busy { None } else { m(SndMsg::AddFiles) }),
-        ];
+        // (the first two: all of them from another computer and to one; in a narrow list only their icons)
+        let buttons = |plain: bool| -> El<'_> {
+            let one = |ic: &'static str, (label, now): (&str, &str), at: bool, on: bool, x: SndMsg, about: &str| -> El<'_> {
+                let word = Bit::T(if self.snd.moving == Some(at) { now } else { label });
+                let bits = [Bit::Ic(ic), word];
+                tip(small(Btn::Normal).of(if plain { &bits[..1] } else { &bits }, if on && self.snd.moving.is_none() { m(x) } else { None }), about)
+            };
+            row![
+                one("download", ("Import", "Importing…"), false, true, SndMsg::Import, "Import: the sounds of a file that was made with Export, with their settings"),
+                one("upload", ("Export", "Exporting…"), true, !self.snd.list.is_empty(), SndMsg::Export, "Export: all the sounds with their settings, in one file"),
+                ibtn("plus", if busy { "Adding…" } else { "Add files" }, Btn::Normal, true, if busy { None } else { m(SndMsg::AddFiles) }),
+            ]
+            .spacing(10)
+            .into()
+        };
+        let top: Vec<El> = vec![h2("Sounds").into(), dim(count), sp(), first_that_fits(vec![buttons(false), buttons(true)])];
         let mut body = column![self.snd_find_box()];
         let tiles: El = if self.snd.told.is_none() {
             // (not told yet: not "no sounds" for a moment)
@@ -696,16 +889,16 @@ impl Console {
         let any = !self.snd.playing.is_empty();
         let m = |on: bool, m: SndMsg| on.then_some(Message::Sounds(m));
         let slider = range(0.0, 100.0, 1.0, self.snd.volume, |v| Message::Sounds(SndMsg::Volume(v)), Message::Sounds(SndMsg::VolumeDone), th::GOLD, Tone::FULL);
-        let volume = row![icon("volume", 15.0, th::SOFT), slider, words(format!("{}%", self.snd.volume.round()), th::SMALL, 400, th::SOFT).width(34)].spacing(8).align_y(Alignment::Center);
+        // (as long as there is room: a small move of it is a small change)
+        let volume = row![icon("volume", 15.0, th::SOFT), slider, words(format!("{}%", self.snd.volume.round()), th::SMALL, 400, th::SOFT).align(Align::Right).width(36)].spacing(10).align_y(Alignment::Center);
         let parts: Vec<(El, Option<f32>)> = vec![
             (tbtn("Fade out", Btn::Strong, false, m(self.snd_playing() > 0, SndMsg::FadeAll)), None),
             (big(Btn::Danger).of(&[Bit::Ic("stop"), Bit::T("Stop")], m(any, SndMsg::StopAll)), None),
-            // (short beside the options: on the buttons' line in the smallest window too)
-            (container(tip(volume, "Volume of all the sounds")).padding(Padding { left: 4.0, ..Padding::ZERO }).width(if self.snd.sel.is_some() { 132 } else { 250 }).into(), None),
-            (check_inline(self.snd.solo, "Stop the others when one starts", |on| Message::Sounds(SndMsg::Solo(on))), None),
-            (check_inline(self.snd.duck, "Lower the video while one plays", |on| Message::Sounds(SndMsg::Duck(on))), None),
+            // (beside one's options in the smallest windows the tiles need the room more)
+            (from_width(340.0, check_inline(self.snd.solo, "Stop the others when one starts", |on| Message::Sounds(SndMsg::Solo(on)))), None),
+            (from_width(340.0, check_inline(self.snd.duck, "Lower the video while one plays", |on| Message::Sounds(SndMsg::Duck(on)))), None),
         ];
-        container(wrap(parts, [10.0, 6.0])).padding([10, 14]).into()
+        container(column![tip(volume, "Volume of all the sounds"), wrap(parts, [10.0, 6.0])].spacing(10)).padding(Padding { top: 12.0, right: 14.0, bottom: 10.0, left: 14.0 }).into()
     }
 
     /// How the chosen one is played.
@@ -723,9 +916,9 @@ impl Console {
             let shown = self.snd.typed.as_ref().filter(|x| x.0 == end).map_or_else(|| clock(v), |x| x.1.clone());
             let on: fn(String) -> Message = if end == End::From { |v| Message::Sounds(SndMsg::Typed(End::From, v)) } else { |v| Message::Sounds(SndMsg::Typed(End::To, v)) };
             let step = |label: &str, by: f64| small(Btn::Normal).px(8.0).of(&[Bit::T(label)], Some(m(SndMsg::Nudge(end, by))));
-            row![muted(t(label)).width(38), step("−", -0.1), field_h("", &shown, on, 28.0).on_submit(m(SndMsg::TypedDone(end))).width(74), step("+", 0.1)].spacing(5).align_y(Alignment::Center).into()
+            row![muted(t(label)).width(38), step("−", -0.1), field_h("", &shown, on, 28.0).on_submit(m(SndMsg::TypedDone(end))).width(if length < 3600.0 { 74 } else { 88 }), step("+", 0.1)].spacing(5).align_y(Alignment::Center).into()
         };
-        let here = now.is_some_and(|x| !x.1);
+        let here = self.snd_chosen_plays();
         let times = wrap(
             vec![(time(End::From, "Start", from), None), (time(End::To, "End", to), None), (sp(), Some(0.0)), (tip(ibtn(if here { "stop" } else { "playing" }, if here { "Stop" } else { "Play from here" }, Btn::Normal, true, Some(m(SndMsg::PlayHere))), "From the white line"), None)],
             [14.0, 8.0],
@@ -831,8 +1024,8 @@ impl<'a> From<Bar> for El<'a> {
     }
 }
 
-/// A sound's wave: the part that is played in gold between its two ends (dragged), where "Play from here" begins (a press
-/// anywhere else), and where it is while it plays.
+/// A sound's wave: the part that is played in gold between its two ends (dragged), and the white line: where "Play from
+/// here" begins, and while it plays where it is (put elsewhere by a press, moved with the hand that holds it).
 struct Wave {
     bars: Option<Arc<Vec<u8>>>,
     length: f64,
@@ -841,12 +1034,12 @@ struct Wave {
     mark: f64,
     at: Option<f64>,
 }
-/// what is dragged
+/// what is dragged (an end: how far beside it the hand is, and whether it has moved it yet)
 #[derive(Clone, Copy, PartialEq, Default)]
 enum Held {
     #[default]
     No,
-    End(End, f32),
+    End(End, f32, bool),
     Mark,
 }
 impl Wave {
@@ -886,36 +1079,38 @@ impl Widget<Message, Theme, Renderer> for Wave {
     }
     fn update(&mut self, tree: &mut Tree, event: &Event, layout: Layout<'_>, cursor: mouse::Cursor, _r: &Renderer, _cb: &mut dyn Clipboard, shell: &mut Shell<'_, Message>, _v: &Rectangle) {
         let (held, b) = (tree.state.downcast_mut::<Held>(), layout.bounds());
-        let m = match event {
+        let mut say = |m: SndMsg| shell.publish(Message::Sounds(m));
+        match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 let Some(p) = cursor.position_over(b) else { return };
-                match self.end_at(b, p.x) {
-                    Some((e, off)) => {
-                        *held = Held::End(e, off);
-                        shell.capture_event();
-                        return;
-                    }
+                *held = match self.end_at(b, p.x) {
+                    Some((e, off)) => Held::End(e, off, false),
                     None => {
-                        *held = Held::Mark;
-                        SndMsg::Mark(self.s(b, p.x))
+                        say(SndMsg::Mark(self.s(b, p.x)));
+                        Held::Mark
                     }
-                }
+                };
             }
-            Event::Mouse(mouse::Event::CursorMoved { position }) => match *held {
-                Held::End(e, off) => SndMsg::Drag(e, self.s(b, position.x - off)),
-                Held::Mark => SndMsg::Mark(self.s(b, position.x)),
+            Event::Mouse(mouse::Event::CursorMoved { position }) => match held {
+                Held::End(e, off, moved) => {
+                    *moved = true;
+                    say(SndMsg::Drag(*e, self.s(b, position.x - *off)));
+                }
+                Held::Mark => say(SndMsg::Mark(self.s(b, position.x))),
                 Held::No => return,
             },
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if *held != Held::No => {
-                let was = std::mem::take(held);
-                if was == Held::Mark {
-                    return;
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => match std::mem::take(held) {
+                Held::No => return,
+                Held::End(e, _, true) => say(SndMsg::DragDone(e)),
+                // (pressed on an end and not moved: a press like any other, where the hand is)
+                Held::End(e, off, false) => {
+                    say(SndMsg::Mark(self.s(b, self.x(b, if e == End::From { self.from } else { self.to }) + off)));
+                    say(SndMsg::MarkDone);
                 }
-                SndMsg::DragDone
-            }
+                Held::Mark => say(SndMsg::MarkDone),
+            },
             _ => return,
-        };
-        shell.publish(Message::Sounds(m));
+        }
         shell.capture_event();
     }
     fn draw(&self, _t: &Tree, r: &mut Renderer, _th: &Theme, _st: &renderer::Style, layout: Layout<'_>, _c: mouse::Cursor, _v: &Rectangle) {

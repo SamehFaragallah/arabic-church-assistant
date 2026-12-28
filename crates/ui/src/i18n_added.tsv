@@ -267,3 +267,17 @@ Not on screen: it is the name of a hymn	ليست على الشاشة: إنها �
 Not on screen: it is still being said	ليست على الشاشة: ما زالت تُقال
 Not on screen: a reading is being followed	ليست على الشاشة: تُتابَع قراءة الآن
 Not on screen: the reading is past it already	ليست على الشاشة: تجاوزتها القراءة
+Import	استيراد
+Importing…	جارٍ الاستيراد…
+Export	تصدير
+Exporting…	جارٍ التصدير…
+Import: the sounds of a file that was made with Export, with their settings	استيراد: أصوات ملف حُفظ بزر «تصدير»، بإعداداتها
+Export: all the sounds with their settings, in one file	تصدير: كل الأصوات بإعداداتها في ملف واحد
+All the sounds with their settings, in one file	كل الأصوات بإعداداتها في ملف واحد
+Choose the file that was made with Export	اختر الملف الذي حُفظ بزر «تصدير»
+That file has no sounds of this app in it. Choose one that was made with Export.	لا يحتوي هذا الملف على أصوات من هذا البرنامج. اختر ملفًا حُفظ بزر «تصدير».
+It is damaged.	الملف تالف.
+Its file is not there.	ملفه غير موجود.
+Its name has to end in .zip.	يجب أن ينتهي اسم الملف بـ .zip.
+The sounds are over 4 GB together: one file cannot hold them.	يزيد حجم الأصوات معًا على 4 GB، ولا يتسع لها ملف واحد.
+Nothing can be written there. Choose another folder.	لا يمكن الحفظ في هذا المكان. اختر مجلدًا آخر.

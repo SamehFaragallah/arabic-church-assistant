@@ -74,3 +74,33 @@ fn a_press_and_what_it_costs() {
     s.ready(false);
     println!("{}", app.log.lock().expect("log").iter().filter(|l| !l.starts_with("Played")).cloned().collect::<Vec<_>>().join("\n"));
 }
+
+/// A hand that goes over the wave of a sound that plays: how long until each place is heard, one playing all the while.
+#[test]
+#[ignore]
+fn a_jump_and_a_volume() {
+    let app = App::new(folder("speakers-jump"));
+    let s = Sounds::new(app.clone(), Where::Silent);
+    for f in ["tone.mp3", "tone.m4a", "tone.opus", "tone.flac"] {
+        let x = s.add_file(&data(f)).expect(f);
+        let heard = |t: Instant| until("it is heard", || s.heard(&x.id).is_some_and(|h| h > t));
+        let t = Instant::now();
+        s.play(&x.id, None).expect("plays");
+        heard(t);
+        let mut ms = vec![];
+        for k in 0..25 {
+            let (t, at) = (Instant::now(), 0.1 + (k * 7 % 25) as f64 * 0.04 * x.length / 1.1);
+            s.seek(&serde_json::json!({ "id": x.id, "at": at })).expect("heard there");
+            s.live(&serde_json::json!({ "id": x.id, "volume": 100 - k }));
+            heard(t);
+            ms.push(s.heard(&x.id).map_or(0.0, |h| (h - t).as_secs_f64() * 1000.0));
+            std::thread::sleep(Duration::from_millis(40));
+            assert_eq!(s.list()["playing"].as_array().map(Vec::len), Some(1));
+        }
+        ms.sort_by(f64::total_cmp);
+        println!("{f}: a jump is heard after {:.1} ms (the slowest {:.1})", ms[12], ms[24]);
+        s.stop(None, Some(0.0)).expect("stops");
+        until("quiet", || s.list()["playing"].as_array().is_some_and(Vec::is_empty));
+    }
+    println!("{}", app.log.lock().expect("log").iter().filter(|l| l.starts_with("The speakers") || l.starts_with("Over")).cloned().collect::<Vec<_>>().join("\n"));
+}

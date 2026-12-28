@@ -1,0 +1,9 @@
+[package]
+name = "aca-zip"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Zip files: the parts of a presentation read, and all the sounds of the Sounds tab in one file, written and read"
+
+[dependencies]
+flate2 = "1"

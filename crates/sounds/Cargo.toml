@@ -13,6 +13,9 @@ serde_json = { workspace = true }
 symphonia = { version = "0.5", default-features = false, features = ["wav", "aiff", "pcm", "mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "mkv"] }
 ogg = "0.9"
 cpal = "0.15"
+# all of them in one file (Export, Import), with the day on it
+aca-zip = { path = "../zip" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(windows)'.dependencies]
 # the speakers' thread before the others (cpal asks for it with the wrong handle), COM kept for its list of devices, and

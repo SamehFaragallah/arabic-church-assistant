@@ -1,5 +1,5 @@
 # The Sounds tab in the real program, on a hidden desktop under the robot (crates/qa), nothing of it heard:
-#   python tools/sound/flow.py <build folder> <folder for its data and pictures> [part…]     parts: files play options quit missing look youtube cost
+#   python tools/sound/flow.py <build folder> <folder for its data and pictures> [part…]     parts: files play options hand quit missing look youtube cost
 # (youtube: the window of a video's sound, with the stand-in of standin.py at port 5410; its page is pressed over port 5412)
 # Ports 5400 (the program) and 5401 (the robot). The speakers are opened and given silence (ACA_SOUNDS_OUT=silent), so that
 # the time from a press to the first sound is a real one. LANG_=ar: in Arabic; the drawing: ICED_BACKEND as for the program;
@@ -68,7 +68,7 @@ atexit.register(lambda: hid and hid.poll() is None and end())   # (whatever happ
 def pid(): return int(subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter \"Name='arabic-church-assistant.exe'\" | Where-Object {{ $_.CommandLine -like '*--port 5400*' }}).ProcessId"], capture_output=True, text=True).stdout.split()[0])
 def want(p): return not parts or p in parts
 # (the console on this PC's screen, maximized: 2560 x 1369 at 150 %: the rail's Sounds, a tile, its options, the foot)
-TAB, PLAN = (33, 375), (33, 435)
+TAB, PLAN = (33, 431), (33, 489)
 def tile(i, open_=False): w, n = (242.5, 4) if open_ else (217.6, 9); return 93 + (i % n) * (w + 10) + 70, 186 + (i // n) * 99 + 60
 def gear(i, open_=False): w, n = (242.5, 4) if open_ else (217.6, 9); return 93 + (i % n) * (w + 10) + w - 19, 186 + (i // n) * 99 + 19
 
@@ -140,8 +140,39 @@ if want("options"):
     v = sounds()["sounds"]
     # From YouTube: what is no link says so
     click(600, 133, 0.3); typ("https://example.com/x"); key("enter", 0.6); snap("11-no-link")
-if want("quit"):
+if want("hand"):
+    # what a hand does to a sound that plays (28 Dec 2026): over its wave, on its bars, on the volumes; the long one, whose places are the slowest to come to
     if not (want("files") or want("play") or want("options")): start(keep=True); click(*TAB, 1.0)
+    ls = [s["name"] for s in sounds()["sounds"]]; s = one("A long one"); post("/api/sounds/stop", {"over": 0}); post("/api/sounds/change", {"id": s["id"], "from": 0, "to": 99999, "volume": 100, "fadeIn": 5}); post("/api/sounds/options", {"volume": 80, "solo": True})
+    click(*gear(ls.index("A long one"), False), 0.9)
+    X = lambda t: 1141 + 979 * t / 5400; Y = 170; now = lambda: next((p for p in sounds()["playing"] if not p["going"]), None); near = lambda p, t, by=12: bool(p) and abs(p["at"] - t) < by
+    n0 = len(log()); click(2085, 247, 0.6); ok("Play from here", near(now(), 0), now()); snap("20-hand")
+    ms = []
+    for t in (2700, 600, 5000, 1500):
+        t0 = time.time(); r(f"click?w=console&x={X(t)}&y={Y}", 0); p = until(lambda: near(now(), t) and now(), 3); ms.append((time.time() - t0) * 1000); time.sleep(0.5); ok(f"a press on the wave at {t} s while it plays: it is there", bool(p) and near(now(), t + 0.5), f"{ms[-1]:.0f} ms; {now()}")
+    seen = []; r(f"down?w=console&x={X(1500)}&y={Y}", 0.05)
+    for i in range(1, 41): r(f"move?w=console&x={X(1500 + i * 60)}&y={Y}", 0.04); seen.append(round(now()["at"]) if now() else None)
+    r(f"up?w=console&x={X(3900)}&y={Y}", 0.4); ok("drawn along the wave: it goes with the hand", None not in seen and len(set(seen)) > 12 and all(b >= a - 3 for a, b in zip(seen, seen[1:])) and near(now(), 3900.5), f"{len(set(seen))} places; {seen[::5]} ... {now()['at']}")
+    ok("one playing all the while, told once in the log", len([l for l in log()[n0:] if "Played:" in l]) == 1 and not [l for l in log()[n0:] if "Over:" in l], len(log()) - n0)
+    click(2085, 247, 0.6); ok("Stop", not now()); click(X(900), Y, 0.4); ok("nothing plays: a press only puts the line there", not now())
+    # its start bar, from a stopped sound: heard from the bar; kept when it is let go. Its end bar: the last two seconds
+    drag((X(0) - 4, Y), (X(1200) - 4, Y), 12); p = now(); ok("the start bar moved: it plays from there", near(p, 1200.5) and near({"at": one("A long one")["from"]}, 1200), p); snap("21-start-bar")
+    drag((X(5400) + 4, Y), (X(4000) + 4, Y), 12); p = now(); e = one("A long one")["to"]; ok("the end bar moved: the last two seconds before it", near({"at": e}, 4000) and bool(p) and e - 2.1 < p["at"] <= e, f"{p}, its end {e}"); until(lambda: not now(), 4); ok("... to its end", not now())
+    # its volume, and the volume of all: each step is heard while the slider moves, and kept when it is let go
+    click(X(2000), Y, 0.2); click(2085, 247, 0.5); V = lambda v: 1256 + 807 * v / 200; r(f"down?w=console&x={V(100)}&y=286", 0.1); seen = []
+    for v in range(100, 19, -5): r(f"move?w=console&x={V(v)}&y=286", 0.06); x = sounds(); seen.append((next(iter(x["playing"]), {}).get("volume"), next(s for s in x["sounds"] if s["name"] == "A long one")["volume"]))
+    r(f"up?w=console&x={V(20)}&y=286", 0.4); ok("its volume goes with the slider while it plays, kept when it is let go", len({a for a, b in seen}) > 10 and seen[len(seen) // 2][1] == 100 and abs(one("A long one")["volume"] - 20) <= 5, f"{seen[::4]}, kept {one('A long one')['volume']}"); snap("22-volume")
+    M = lambda v: 130 + 906 * v / 100; r(f"down?w=console&x={M(80)}&y=1295", 0.1)
+    for v in range(80, 29, -5): r(f"move?w=console&x={M(v)}&y=1295", 0.04)
+    r(f"up?w=console&x={M(30)}&y=1295", 0.4); ok("the volume of all, by its long slider", abs(sounds()["volume"] - 30) <= 1, sounds()["volume"]); post("/api/sounds/stop", {"over": 0}); snap("23-foot")
+    # all of them out into one file and in again: Windows' own windows; then the whole of it
+    for x, title in ((861, "Import sounds"), (951, "Export the sounds")): click(x, 83, 1.2); t = windows(); ok(f"its window: {title}", title in t, t); r(f"key?w={urllib.parse.quote(title)}&k=esc", 0.8); ok("... and Esc closes it", title not in windows())
+    was = [{k: v for k, v in s.items() if k not in ("id", "file", "wave")} for s in sounds()["sounds"]]; z = D + "/All of them.zip"; t0 = time.time(); v = post("/api/sounds/export", {"path": z}); t1 = time.time() - t0; ok("all of them in one file", v == {"count": len(was)} and os.path.exists(z), f"{len(was)} sounds, {os.path.getsize(z) / 1e6:.1f} MB in {t1:.2f} s")
+    v = post("/api/sounds/import", {"path": z}); ok("taken in where they are already: nothing twice", v == {"added": 0, "there": len(was), "set": 0, "other": [], "failed": []}, v)
+    for s in sounds()["sounds"]: post("/api/sounds/remove", {"id": s["id"]})
+    t0 = time.time(); v = post("/api/sounds/import", {"path": z}); t1 = time.time() - t0; until(lambda: all(s["wave"] for s in sounds()["sounds"]), 60); back = [{k: v for k, v in s.items() if k not in ("id", "file", "wave")} for s in sounds()["sounds"]]; ok("all deleted and taken in again: as they were", back == was, f"{v} in {t1:.2f} s; {[(a, b) for a, b in zip(was, back) if a != b][:2]}"); time.sleep(0.5); snap("24-again")
+if want("quit"):
+    if not (want("files") or want("play") or want("options") or want("hand")): start(keep=True); click(*TAB, 1.0)
     before = [(s["name"], s["length"], s["fadeOut"], s["repeat"]) for s in sounds()["sounds"]]; s = sounds()["sounds"][0]; post("/api/sounds/change", {"id": s["id"], "repeat": True, "fadeOut": 10}); post("/api/sounds/play", {"id": s["id"]}); time.sleep(0.5); ok("one plays", playing())
     took = end(); ok("the program quits while a sound plays", took < 3, f"{took:.2f} s"); tail = [l for l in log()[-6:]]; ok("... to its end", any("closing" in l for l in tail) and "panicked" not in open(D + "/app.out", encoding="utf-8", errors="replace").read(), tail[-1][14:])
     start(keep=True); after = [(s["name"], s["length"]) for s in sounds()["sounds"]]; ok("started again: the list as it was", after == [b[:2] for b in before], f"{len(after)} sounds"); end()

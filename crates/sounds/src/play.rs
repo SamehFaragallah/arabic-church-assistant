@@ -21,6 +21,8 @@ const EDGE: u64 = 144;
 const RAMP: f32 = 960.0;
 /// over which a repeated part's end goes into its beginning (8 ms)
 const SEAM: u64 = 384;
+/// over which a jump goes from the old place into the new one (10 ms)
+const TURN: u64 = 480;
 
 /// 0 to 1 with no corner at either end
 fn shape(x: f32) -> f32 {
@@ -73,6 +75,10 @@ pub struct Told {
 
 pub struct Voice {
     pub n: u64,
+    /// the sound's first voice since it began: a jump to another place in it is a new voice of the same line
+    line: u64,
+    /// it takes the place of the others of its line as soon as its first frames are there
+    waits: bool,
     cur: Block,
     i: usize,
     rx: Receiver<Block>,
@@ -86,12 +92,34 @@ pub struct Voice {
     told: Arc<Told>,
 }
 impl Voice {
+    /// The same sound from another place on: what plays of this line goes on until it is there (a disk takes a moment).
+    pub fn in_place_of(mut self, line: u64) -> Voice {
+        (self.line, self.waits, self.fade.0) = (line, true, self.fade.0.max(TURN));
+        self
+    }
     /// The level a stop has come to.
     fn stopped_to(&self) -> f32 {
         self.stop.map_or(1.0, |(from, all, done)| from * (1.0 - shape(done as f32 / all as f32)))
     }
+    fn leave(&mut self, over: u64) {
+        self.stop = Some((self.stopped_to(), over.max(EDGE), 0));
+    }
+    /// Its first frames are there, or it is known that there are none.
+    fn here(&mut self) -> bool {
+        if self.cur.f.is_empty() {
+            match self.rx.try_recv() {
+                Ok(b) => self.cur = b,
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => {}
+            }
+        }
+        true
+    }
     /// Its next frames added to `out`; false: it is over.
     fn add(&mut self, out: &mut [Frame]) -> bool {
+        if self.waits {
+            return true;
+        }
         // (stopped before anything of it came)
         if self.stop.is_some() && self.played == 0 {
             return false;
@@ -147,9 +175,12 @@ impl Voice {
 /// What the mixer is told, between two of its turns.
 pub enum Cmd {
     Start(Voice),
-    /// one of them (None: all) goes, over so many frames
+    /// one line (None: all) goes, over so many frames
     Stop(Option<u64>, u64),
+    /// of one line
     Volume(u64, f32),
+    /// how many frames before its end one line begins to fade
+    FadeOut(u64, u64),
     Master(f32),
 }
 
@@ -178,14 +209,20 @@ impl Mixer {
         while let Ok(c) = self.rx.try_recv() {
             match c {
                 Cmd::Start(v) => self.voices.push(v),
-                Cmd::Stop(n, over) => {
-                    for v in self.voices.iter_mut().filter(|v| n.is_none_or(|n| n == v.n)) {
-                        v.stop = Some((v.stopped_to(), over.max(EDGE), 0));
-                    }
-                }
-                Cmd::Volume(n, x) => self.voices.iter_mut().filter(|v| v.n == n).for_each(|v| v.volume.set(x)),
+                Cmd::Stop(n, over) => self.voices.iter_mut().filter(|v| n.is_none_or(|n| n == v.line)).for_each(|v| v.leave(over)),
+                Cmd::Volume(n, x) => self.voices.iter_mut().filter(|v| v.line == n).for_each(|v| v.volume.set(x)),
+                Cmd::FadeOut(n, x) => self.voices.iter_mut().filter(|v| v.line == n).for_each(|v| v.fade.1 = x.max(EDGE)),
                 Cmd::Master(x) if self.voices.is_empty() => self.master = Ramp::at(x),
                 Cmd::Master(x) => self.master.set(x),
+            }
+        }
+        // (a jump: the new place is there, and the old one goes into it)
+        for i in 0..self.voices.len() {
+            let v = &mut self.voices[i];
+            if v.waits && v.stop.is_none() && v.here() {
+                v.waits = false;
+                let (n, line) = (v.n, v.line);
+                self.voices.iter_mut().filter(|v| v.line == line && v.n < n).for_each(|v| v.leave(TURN));
             }
         }
         out.fill([0.0; 2]);
@@ -197,6 +234,16 @@ impl Mixer {
             }
             on
         });
+        // (a place that was still awaited when its line was stopped goes with what played meanwhile, not before it: until
+        // then the line is not over)
+        let mut i = 0;
+        while let Some(v) = self.voices.get(i) {
+            if v.waits && v.stop.is_some() && !self.voices.iter().any(|o| o.line == v.line && o.n < v.n && !o.waits) {
+                let _ = self.over.send(self.voices.remove(i).n);
+            } else {
+                i += 1;
+            }
+        }
         for f in out {
             let g = self.master.next();
             let x = [f[0] * g, f[1] * g];
@@ -234,7 +281,7 @@ pub struct Plan {
     /// the whole file is the part: its end goes into its beginning as whoever made it meant it
     pub whole: bool,
     pub repeat: Arc<AtomicBool>,
-    /// where it begins (inside the part)
+    /// where it begins (in the part or before it)
     pub at: u64,
 }
 
@@ -267,7 +314,7 @@ pub fn voice(n: u64, plan: Plan, head: Option<Arc<Head>>, volume: f32, fade: (u6
             fail(e);
         }
     });
-    Voice { n, cur, i: 0, rx, volume: Ramp::at(volume), played: 0, fade, level: 1.0, stop: None, told }
+    Voice { n, line: n, waits: false, cur, i: 0, rx, volume: Ramp::at(volume), played: 0, fade, level: 1.0, stop: None, told }
 }
 fn left(p: &Plan, at: u64) -> Option<u64> {
     (!p.repeat.load(Relaxed)).then(|| p.to.saturating_sub(at))

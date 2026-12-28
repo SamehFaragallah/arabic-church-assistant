@@ -1,7 +1,7 @@
 //! What the console and Settings ask of the program (their `Shell` traits: the old window.vfDesktop, window.open,
 //! window.close, localStorage, the clipboard, file inputs). Called from any thread: what is quick is done here, the
 //! rest goes to the program's interface thread as a `Cmd`.
-use crate::platform::{Pick, Platform};
+use crate::platform::{Pick, Platform, SaveAs};
 use crate::rules::{self, ScreenRow};
 use aca_ui::i18n::Lang;
 use iced::futures::channel::mpsc::UnboundedSender;
@@ -230,7 +230,13 @@ impl aca_console::Shell for Desk {
         self.platform.pick(self.owner(), Pick::SongDb).into_iter().next()
     }
     fn save_file(&self, name: &str, bytes: &[u8]) -> bool {
-        self.platform.save(self.owner(), name, bytes)
+        self.platform.save_as(self.owner(), SaveAs::Text, name).is_some_and(|p| std::fs::write(p, bytes).is_ok())
+    }
+    fn place_for_sounds(&self, name: &str) -> Option<PathBuf> {
+        self.platform.save_as(self.owner(), SaveAs::Sounds, name)
+    }
+    fn pick_sound_set(&self) -> Option<PathBuf> {
+        self.platform.pick(self.owner(), Pick::SoundSet).into_iter().next()
     }
     fn clipboard_image(&self) -> Option<(String, Vec<u8>)> {
         // (a browser named a pasted picture "image.png")

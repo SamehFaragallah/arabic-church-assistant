@@ -1,7 +1,7 @@
 //! Windows: the screens (EnumDisplayMonitors + the monitors' own names and lasting ids from the display configuration),
 //! windows placed in physical pixels, DisplaySwitch, SetThreadExecutionState, the common file dialogs, the clipboard,
 //! ShellExecute, MessageBox, the tray (Shell_NotifyIcon on a thread of its own) and sleep notices.
-use super::{Pick, Platform, Tray};
+use super::{Pick, Platform, SaveAs, Tray};
 use crate::rules::{NativeBox, Rect, Screen, TrayItem, TrayMenu, Win};
 use raw_window_handle::RawWindowHandle;
 use std::collections::HashMap;
@@ -191,6 +191,7 @@ impl Platform for Windows {
                 "Sounds and videos\0*.mp3;*.m4a;*.wma;*.wav;*.flac;*.ogg;*.opus;*.aac;*.aif;*.aiff;*.mp4;*.mkv;*.mov;*.webm;*.m4v;*.3gp;*.avi;*.wmv\0All files\0*.*\0\0",
                 true,
             ),
+            Pick::SoundSet => ("Import sounds", "All the sounds in one file\0*.zip;sounds.json\0All files\0*.*\0\0", false),
             Pick::SongDb => ("The song database", "Song database\0*.db;*.sqlite;*.sqlite3\0All files\0*.*\0\0", false),
         };
         let (t, f) = (wide(title), filter.encode_utf16().collect::<Vec<u16>>());
@@ -217,14 +218,17 @@ impl Platform for Windows {
             [dir, names @ ..] => names.iter().map(|n| PathBuf::from(dir).join(n)).collect(),
         }
     }
-    fn save(&self, owner: Option<isize>, name: &str, bytes: &[u8]) -> bool {
+    fn save_as(&self, owner: Option<isize>, what: SaveAs, name: &str) -> Option<PathBuf> {
+        let (title, filter, ext) = match what {
+            SaveAs::Text => ("Save as text", "Text\0*.txt\0All files\0*.*\0\0", "txt"),
+            SaveAs::Sounds => ("Export the sounds", "All the sounds in one file\0*.zip\0\0", "zip"),
+        };
         let mut buf = vec![0u16; 4096];
         for (i, c) in name.encode_utf16().take(4000).enumerate() {
             buf[i] = c;
         }
-        let f: Vec<u16> = "Text\0*.txt\0All files\0*.*\0\0".encode_utf16().collect();
-        let t = wide("Save as text");
-        let ext = wide("txt");
+        let f: Vec<u16> = filter.encode_utf16().collect();
+        let (t, ext) = (wide(title), wide(ext));
         let mut o: OPENFILENAMEW = unsafe { std::mem::zeroed() };
         o.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
         o.hwndOwner = owner.map_or(null_mut(), |h| h as HWND);
@@ -237,10 +241,10 @@ impl Platform for Windows {
         unsafe {
             CoInitializeEx(null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32);
             if GetSaveFileNameW(&mut o) == 0 {
-                return false;
+                return None;
             }
         }
-        std::fs::write(from_wide(&buf), bytes).is_ok()
+        Some(from_wide(&buf).into())
     }
     fn clipboard_png(&self) -> Option<Vec<u8>> {
         // CF_DIB -> a BMP file -> PNG

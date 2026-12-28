@@ -165,6 +165,10 @@ click 170 214; ok "7b a press on its tile plays it" "[ \$(plays) = 1 ]"; snap co
 click 170 214; ok "7b another press stops it" "[ \$(plays) = 0 ]"
 key 1; ok "7b its key plays it" "[ \$(plays) = 1 ]"; click 33 83 "" "" 1; ok "7b it goes on under another tab" "[ \$(plays) = 1 ]"
 curl -s -X POST -H "Content-Type: application/json" -d '{"over":0}' "$A/api/sounds/stop" >/dev/null
+# (28 Dec 2026: its options; "Play from here", then a press half way along its wave of 12 s: heard there; "Stop" beside it)
+at() { curl -s "$A/api/sounds" | python -c "import sys,json; p=json.load(sys.stdin)['playing']; print(int(p[0]['at']) if p else -1)"; }
+click 33 435 "" "" 1; click 292 205 "" "" 1; click 2085 247; click 1630 170 "" "" 0.6; ok "7b its wave pressed while it plays: heard there" "[ \$(plays) = 1 ] && [ \$(at) -ge 6 ] && [ \$(at) -le 8 ]"; snap console 07b-wave
+click 2085 247 "" "" 0.8; ok "7b Stop beside the wave" "[ \$(plays) = 0 ]"; click 317 205  # (the tiles are wider beside the options)
 
 # 7c. a presentation (26 Dec 2026; made here: red, green, a blue slide left out of the show, white): a slide on the screen, the
 # arrow, "See all the slides" (the PowerPoint tab), a slide pressed there

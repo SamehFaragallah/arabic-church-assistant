@@ -66,15 +66,35 @@ fn server(list: Arc<Mutex<Value>>, add: Value) -> Router {
         _ => None,
     })
 }
-/// what a test picks in the file window, and the videos whose sound was asked for
+/// The same, and a server that says of a jump what the real one does: the sound plays from there on.
+fn jumping(list: Arc<Mutex<Value>>) -> Router {
+    let more = server(list, json!({}));
+    Arc::new(move |m: &str, u: &str, b: &Value| match (m, u) {
+        ("POST", "/api/sounds/seek") => {
+            let (at, to) = (b["at"].as_f64()?, b["to"].as_f64()?);
+            Some(Answer::Json(200, json!([plays(b["id"].as_str()?, at, b["from"].as_f64()?, if at < to { to } else { 9999.0 }, false, false)])))
+        }
+        _ => more(m, u, b),
+    })
+}
+/// what a test picks in the file window, where it puts a file with all of them, the videos whose sound was asked for
 #[derive(Default)]
 struct Files {
     picked: Mutex<Vec<PathBuf>>,
+    place: Mutex<Option<PathBuf>>,
+    offered: Mutex<Vec<String>>,
     videos: Mutex<Vec<String>>,
 }
 impl Shell for Files {
     fn pick_sounds(&self) -> Vec<PathBuf> {
         self.picked.lock().map(|x| x.clone()).unwrap_or_default()
+    }
+    fn place_for_sounds(&self, name: &str) -> Option<PathBuf> {
+        self.offered.lock().expect("names").push(name.into());
+        self.place.lock().expect("a place").clone()
+    }
+    fn pick_sound_set(&self) -> Option<PathBuf> {
+        self.picked.lock().expect("files").first().cloned()
     }
     fn youtube_sound(&self, ask: SoundAsk) {
         self.videos.lock().expect("videos").push(match ask {
@@ -140,15 +160,23 @@ fn a_press_a_key_and_what_plays() {
     assert_eq!(st.posts("/api/sounds/stop"), [json!({ "over": 4 }), json!({ "over": 0 })]);
     event(&mut c, "sounds", state(dozen(), json!([])));
     assert_eq!(waits(&c), quiet);
-    // the volume of all: sent a few times a second while the slider moves, and where it is let go; not put back meanwhile
+    // the volume of all: kept where it is let go, or rests; not put back meanwhile. Nothing plays: nothing else is sent
     (0..20).for_each(|i| go(&mut c, SndMsg::Volume(80.0 - i as f32)));
     event(&mut c, "sounds", state(dozen(), json!([])));
-    assert!(st.posts("/api/sounds/options").is_empty());
+    assert!(st.posts("/api/sounds/options").is_empty() && st.posts("/api/sounds/live").is_empty());
     go(&mut c, SndMsg::VolumeDone);
     assert_eq!(st.posts("/api/sounds/options"), [json!({ "volume": 61.0 })]);
+    go(&mut c, SndMsg::Volume(50.0));
+    timers(&mut c);
+    assert_eq!(st.posts("/api/sounds/options")[1], json!({ "volume": 50.0 }));
     go(&mut c, SndMsg::Solo(false));
     go(&mut c, SndMsg::Duck(true));
-    assert_eq!(st.posts("/api/sounds/options")[1..], [json!({ "solo": false }), json!({ "duck": true })]);
+    assert_eq!(st.posts("/api/sounds/options")[2..], [json!({ "solo": false }), json!({ "duck": true })]);
+    // something plays: every step of it is heard at once
+    event(&mut c, "sounds", state(dozen(), json!([plays("s5", 10.0, 0.0, 300.0, false, false)])));
+    [45.0, 30.0, 70.0].into_iter().for_each(|v| go(&mut c, SndMsg::Volume(v)));
+    assert_eq!(st.posts("/api/sounds/live"), [45.0, 30.0, 70.0].map(|v| json!({ "volume": v })));
+    assert_eq!(st.posts("/api/sounds/options").len(), 4);
 }
 
 #[test]
@@ -171,11 +199,11 @@ fn one_sounds_own_options() {
     // the two ends: never past each other, nor out of the sound
     go(&mut c, SndMsg::Drag(SoundEnd::To, 120.4567));
     go(&mut c, SndMsg::Drag(SoundEnd::From, 400.0));
-    go(&mut c, SndMsg::DragDone);
+    go(&mut c, SndMsg::DragDone(SoundEnd::From));
     assert_eq!(sent()[1], json!({ "id": "s5", "from": 120.357, "to": 120.457 }));
     go(&mut c, SndMsg::Drag(SoundEnd::From, -3.0));
     go(&mut c, SndMsg::Drag(SoundEnd::To, 9999.0));
-    go(&mut c, SndMsg::DragDone);
+    go(&mut c, SndMsg::DragDone(SoundEnd::To));
     assert_eq!(sent()[2], json!({ "id": "s5", "from": 0.0, "to": 300.0 }));
     // typed, in Arabic digits too; nudged by a tenth to a whole one
     go(&mut c, SndMsg::Typed(SoundEnd::From, "١:٠٢٫٥".into()));
@@ -326,6 +354,253 @@ fn the_wave_is_dragged() {
     up(&mut p, &mut c);
     assert!((snd(&c)["mark"].as_f64().unwrap_or(0.0) - 120.0).abs() < 0.7);
     assert_eq!(st.posts("/api/sounds/change").len(), sent.len());
+}
+
+/// The user (28 Dec 2026): "I want to be able to click or drag anywhere while the audio is playing in the edit tab to hear
+/// that area. Also when I move the start crop bar, it should start playing at that area so I can hear it. Also if the user
+/// changes the volume of the file they are listening to, it should change the volume live while listening to it."
+#[test]
+fn what_plays_goes_with_the_hand() {
+    let _one = alone();
+    let list = Arc::new(Mutex::new(state(dozen(), json!([]))));
+    let st = stand(jumping(list));
+    let mut c = console_with(&st, Arc::new(Files::default()), Box::new(NoBrain));
+    view(&mut c, View::Sounds);
+    go(&mut c, SndMsg::Options("s5".into()));
+    let playing = |at: f64| state(dozen(), json!([plays("s5", at, 0.0, 300.0, false, false)]));
+    event(&mut c, "sounds", playing(10.0));
+    let sought = || st.posts("/api/sounds/seek");
+    let near = |v: Option<f64>, x: f64, by: f64| v.is_some_and(|v| (v - x).abs() < by);
+    // (as in `the_wave_is_dragged`)
+    let x = |s: f32| 630.0 + 466.0 * s / 300.0;
+    let y = 170.0;
+    let mut d = Desk::new(&mut c, 1536.0, 807.0);
+    // a press: it is there at once, and goes on from there
+    d.to((x(120.0), y));
+    d.down();
+    assert_eq!(sought().len(), 1);
+    assert!(sought()[0]["id"] == "s5" && near(sought()[0]["at"].as_f64(), 120.0, 0.7) && sought()[0]["to"] == 300.0, "{:?}", sought());
+    assert!(near(snd(d.c)["at"].as_f64(), 120.1, 0.9), "{}", snd(d.c));
+    d.up();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(near(snd(d.c)["at"].as_f64(), 120.5, 0.9), "{}", snd(d.c));
+    assert_eq!(sought().len(), 1, "let go: nothing more is asked");
+    // drawn along: wherever the hand goes, also past the end of its part, with nothing kept of it
+    d.drag((x(120.0), y), (x(250.0), y));
+    d.up();
+    let all = sought();
+    assert!(all.len() > 8 && near(all.last().and_then(|v| v["at"].as_f64()), 250.0, 0.7), "{}", all.len());
+    assert!(all[1..].windows(2).all(|w| w[1]["at"].as_f64() >= w[0]["at"].as_f64()));
+    assert!(st.posts("/api/sounds/change").is_empty() && st.posts("/api/sounds/play").is_empty() && st.posts("/api/sounds/stop").is_empty());
+    // it comes to its end under the hand: the hand goes back, and it is heard again
+    d.to((x(290.0), y));
+    d.down();
+    event(d.c, "sounds", state(dozen(), json!([])));
+    let was = sought().len();
+    d.to((x(40.0), y));
+    assert!(sought().len() == was + 1 && near(sought()[was]["at"].as_f64(), 40.0, 0.7));
+    d.up();
+    // nothing plays: a press is only where "Play from here" begins, as ever
+    event(d.c, "sounds", state(dozen(), json!([])));
+    let was = sought().len();
+    d.to((x(80.0), y));
+    d.down();
+    d.to((x(90.0), y));
+    d.up();
+    assert_eq!(sought().len(), was);
+    assert!(near(snd(d.c)["mark"].as_f64(), 90.0, 0.7) && snd(d.c)["at"].is_null());
+    // its start bar: it plays from the bar while the bar moves, and goes on when it is let go; then the bar is kept
+    d.drag((x(0.0) - 4.0, y), (x(60.0) - 4.0, y));
+    let all = sought()[was..].to_vec();
+    assert!(all.len() > 8 && all.iter().all(|v| v["at"] == v["from"]) && near(all.last().and_then(|v| v["at"].as_f64()), 60.0, 0.7), "{all:?}");
+    assert!(near(snd(d.c)["at"].as_f64(), 60.1, 0.9));
+    let was = sought().len();
+    d.up();
+    assert_eq!((sought().len(), st.posts("/api/sounds/change").len()), (was, 1));
+    // its end bar: heard when it is let go, the last two seconds before it
+    d.drag((x(300.0) + 4.0, y), (x(200.0) + 4.0, y));
+    assert_eq!(sought().len(), was);
+    d.up();
+    let last = sought().last().cloned().unwrap_or_default();
+    let to = last["to"].as_f64().unwrap_or(0.0);
+    assert!(sought().len() == was + 1 && near(Some(to), 200.0, 0.7) && near(last["at"].as_f64(), to - 2.0, 0.002), "{last}");
+    // (a fade there is heard from its beginning on; a part that is shorter: all of it)
+    go(d.c, SndMsg::Set("fadeOut", 6.5));
+    go(d.c, SndMsg::Nudge(SoundEnd::To, -0.1));
+    let last = sought().last().cloned().unwrap_or_default();
+    assert!(near(last["at"].as_f64(), last["to"].as_f64().unwrap_or(0.0) - 7.5, 0.002), "{last}");
+    go(d.c, SndMsg::Typed(SoundEnd::To, "1:03".into()));
+    let was = sought().len();
+    go(d.c, SndMsg::TypedDone(SoundEnd::To));
+    let last = sought().last().cloned().unwrap_or_default();
+    assert!(sought().len() == was + 1 && last["to"] == 63.0 && last["at"] == last["from"], "{last}");
+    // (Enter in a box where nothing was typed)
+    go(d.c, SndMsg::TypedDone(SoundEnd::To));
+    assert_eq!(sought().len(), was + 1);
+    // pressed on an end and not moved: a press as any other (the ends are the server's again after a moment)
+    std::thread::sleep(std::time::Duration::from_millis(750));
+    event(d.c, "sounds", playing(100.0));
+    d.to((x(300.0) - 6.0, y));
+    d.down();
+    d.up();
+    assert!(near(sought().last().and_then(|v| v["at"].as_f64()), 296.1, 0.7) && sought().last().is_some_and(|v| v["to"] == 300.0), "{:?}", sought().last());
+    // another one plays, perhaps for the church: a bar of this one that is moved cuts nothing off
+    event(d.c, "sounds", state(dozen(), json!([plays("s2", 100.0, 41.3, 188.75, true, false)])));
+    let was = sought().len();
+    d.drag((x(0.0) - 4.0, y), (x(30.0) - 4.0, y));
+    d.up();
+    go(d.c, SndMsg::Nudge(SoundEnd::To, -0.1));
+    assert_eq!(sought().len(), was);
+}
+
+#[test]
+fn heard_at_once_and_kept_when_let_go() {
+    let _one = alone();
+    let list = Arc::new(Mutex::new(state(dozen(), json!([]))));
+    let st = stand(jumping(list));
+    let mut c = console_with(&st, Arc::new(Files::default()), Box::new(NoBrain));
+    view(&mut c, View::Sounds);
+    go(&mut c, SndMsg::Options("s5".into()));
+    // its volume while it plays: each step; kept once
+    event(&mut c, "sounds", state(dozen(), json!([plays("s5", 10.0, 0.0, 300.0, false, false)])));
+    [95.0, 80.0, 60.0].into_iter().for_each(|v| go(&mut c, SndMsg::Set("volume", v)));
+    assert_eq!(st.posts("/api/sounds/live"), [95.0, 80.0, 60.0].map(|v| json!({ "id": "s5", "volume": v })));
+    assert!(st.posts("/api/sounds/change").is_empty());
+    go(&mut c, SndMsg::SetDone);
+    assert_eq!(st.posts("/api/sounds/change"), [json!({ "id": "s5", "volume": 60.0 })]);
+    // (a fade is no volume; and nothing is heard of one that does not play)
+    go(&mut c, SndMsg::Set("fadeOut", 2.0));
+    event(&mut c, "sounds", state(dozen(), json!([])));
+    go(&mut c, SndMsg::Set("volume", 70.0));
+    assert_eq!(st.posts("/api/sounds/live").len(), 3);
+    timers(&mut c);
+    // a slider quicker than the server: of what waits only the last is sent
+    event(&mut c, "sounds", state(dozen(), json!([plays("s5", 10.0, 0.0, 300.0, false, false)])));
+    st.clear();
+    let first = c.update(Message::Sounds(SndMsg::Set("volume", 90.0)));
+    for v in [91.0, 92.0, 93.0, 94.0] {
+        let _ = c.update(Message::Sounds(SndMsg::Set("volume", v)));
+    }
+    let kept = c.update(Message::Sounds(SndMsg::SetDone));
+    run(&mut c, first);
+    run(&mut c, kept);
+    assert_eq!(st.posts("/api/sounds/live"), [90.0, 94.0].map(|v| json!({ "id": "s5", "volume": v })));
+    assert_eq!(st.posts("/api/sounds/change"), [json!({ "id": "s5", "volume": 94.0 })]);
+    // stopped while a place still waits to be heard: it does not begin again
+    for stop in [SndMsg::PlayHere, SndMsg::StopAll, SndMsg::Press("s5".into())] {
+        event(&mut c, "sounds", state(dozen(), json!([plays("s5", 10.0, 0.0, 300.0, false, false)])));
+        st.clear();
+        let first = c.update(Message::Sounds(SndMsg::Mark(50.0)));
+        for x in [60.0, 70.0] {
+            let _ = c.update(Message::Sounds(SndMsg::Mark(x)));
+        }
+        let _ = c.update(Message::Sounds(SndMsg::MarkDone));
+        let stop = c.update(Message::Sounds(stop));
+        run(&mut c, stop);
+        run(&mut c, first);
+        assert_eq!(st.posts("/api/sounds/seek").len(), 1, "only the one that was on its way");
+    }
+    // what the server says of a place the hand has left by now does not take the line back there
+    event(&mut c, "sounds", state(dozen(), json!([plays("s5", 10.0, 0.0, 300.0, false, false)])));
+    let first = c.update(Message::Sounds(SndMsg::Mark(50.0)));
+    let _ = c.update(Message::Sounds(SndMsg::Mark(200.0)));
+    event(&mut c, "sounds", state(dozen(), json!([plays("s5", 50.0, 0.0, 300.0, false, false)])));
+    assert!(snd(&c)["at"].as_f64().is_some_and(|a| (200.0..201.0).contains(&a)));
+    run(&mut c, first);
+    assert!(snd(&c)["at"].as_f64().is_some_and(|a| (200.0..201.0).contains(&a)));
+    // the line on an open wave moves on ten times a second, the time on a tile two or four times
+    assert_eq!(snd(&c)["moves"], 100);
+    event(&mut c, "sounds", state(dozen(), json!([plays("s2", 100.0, 41.3, 188.75, true, false)])));
+    assert_eq!(snd(&c)["moves"], 500);
+}
+
+/// The user (28 Dec 2026): "And give us a button to export and import all of these sounds at once, with all of their
+/// settings."
+#[test]
+fn all_of_them_in_one_file() {
+    let _one = alone();
+    let list = Arc::new(Mutex::new(state(dozen(), json!([]))));
+    let came = Arc::new(Mutex::new((200u16, json!({ "added": 12, "there": 0, "set": 0, "other": [], "failed": [] }))));
+    let gone = Arc::new(Mutex::new((200u16, json!({ "count": 12 }))));
+    let (a, b, more) = (came.clone(), gone.clone(), server(list, json!({ "added": [], "failed": [] })));
+    let st = stand(Arc::new(move |m: &str, u: &str, body: &Value| match u {
+        "/api/sounds/import" => a.lock().ok().map(|x| Answer::Json(x.0, x.1.clone())),
+        "/api/sounds/export" => b.lock().ok().map(|x| Answer::Json(x.0, x.1.clone())),
+        _ => more(m, u, body),
+    }));
+    let files = Arc::new(Files::default());
+    let mut c = console_with(&st, files.clone(), Box::new(NoBrain));
+    view(&mut c, View::Sounds);
+    // no place chosen: nothing; one chosen: said where they are. The name says what it is and of which day
+    go(&mut c, SndMsg::Export);
+    assert!(st.posts("/api/sounds/export").is_empty() && snd(&c)["moving"].is_null() && c.banner_text().is_none());
+    let name = files.offered.lock().expect("names")[0].clone();
+    assert!(name.starts_with("Arabic Church Assistant sounds 20") && name.ends_with(".zip") && name.len() == 45, "{name}");
+    let stick = PathBuf::from("a stick").join("Church sounds.zip");
+    let zip = stick.to_string_lossy().into_owned();
+    *files.place.lock().expect("a place") = Some(stick.clone());
+    go(&mut c, SndMsg::Export);
+    assert_eq!(st.posts("/api/sounds/export"), [json!({ "path": zip })]);
+    assert_eq!(c.banner_text().as_deref(), Some("Sounds exported to “Church sounds.zip”: 12."));
+    *gone.lock().expect("an answer") = (400, json!({ "error": "This PC's disk is full." }));
+    go(&mut c, SndMsg::Export);
+    assert_eq!(c.banner_text().as_deref(), Some("The sounds could not be exported: This PC's disk is full."));
+    lang(&mut c, "ar");
+    go(&mut c, SndMsg::Export);
+    assert!(c.banner_text().is_some_and(|b| b.starts_with("تعذّر تصدير الأصوات: قرص هذا الكمبيوتر")), "{:?}", c.banner_text());
+    lang(&mut c, "en");
+    // taken in: none chosen; one chosen; one dropped on the tab, beside a sound
+    go(&mut c, SndMsg::Import);
+    assert!(st.posts("/api/sounds/import").is_empty() && snd(&c)["moving"].is_null());
+    *files.picked.lock().expect("files") = vec![stick];
+    go(&mut c, SndMsg::Import);
+    assert_eq!(st.posts("/api/sounds/import"), [json!({ "path": zip, "settle": false })]);
+    assert_eq!(c.banner_text().as_deref(), Some("Sounds imported: 12."));
+    act(&mut c, Message::Dropped("D:\\from the Mac.ZIP".into()));
+    act(&mut c, Message::Dropped("D:\\Bell.mp3".into()));
+    assert_eq!((st.posts("/api/sounds/import")[1]["path"].as_str(), st.posts("/api/sounds/add")), (Some("D:\\from the Mac.ZIP"), vec![json!({ "paths": ["D:\\Bell.mp3"] })]));
+    // what a Mac's browser unpacked: its folder
+    let dir = std::env::temp_dir().join(format!("aca-set-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    std::fs::write(dir.join("sounds.json"), "{}").expect("written");
+    act(&mut c, Message::Dropped(dir.clone()));
+    act(&mut c, Message::Dropped(dir.join("sounds.json")));
+    std::fs::remove_dir_all(&dir).expect("removed");
+    assert_eq!((st.posts("/api/sounds/import").len(), st.posts("/api/sounds/add").len()), (4, 1));
+    // some are here already
+    let mut say = |c: &mut Console, v: Value| {
+        *came.lock().expect("an answer") = (200, v);
+        act(c, Message::Frame(FrameMsg::Confirm(false)));
+        go(c, SndMsg::Import);
+        c.banner_text().unwrap_or_default()
+    };
+    assert_eq!(say(&mut c, json!({ "added": 3, "there": 9, "set": 0, "other": [], "failed": [] })), "Sounds imported: 3. Here already: 9.");
+    assert_eq!(say(&mut c, json!({ "added": 0, "there": 12, "set": 0, "other": [], "failed": [] })), "All the sounds of that file are here already (12).");
+    let failed = json!([{ "name": "Bell", "error": "It is damaged." }, { "name": "x", "error": "y" }]);
+    assert_eq!(say(&mut c, json!({ "added": 10, "there": 0, "set": 0, "other": [], "failed": failed })), "Could not import “Bell” and 1 more: It is damaged.");
+    assert!(c.probe()["confirm"].is_null());
+    // some are played another way here: asked first, in both languages; no: they stay as they are; yes: as in the file
+    let other = |n: usize| json!({ "added": 0, "there": 12 - n, "set": 0, "other": (["Church bell", "Doxology", "تصفيق"][..n]), "failed": [] });
+    for (l, n, says) in [("en", 1, "“Church bell” is here already, with other settings."), ("en", 3, "“Church bell” and 2 more are here already"), ("ar", 1, "«Church bell» موجود هنا من قبل بإعدادات أخرى"), ("ar", 3, "«Church bell» و2 غيره موجودة")] {
+        lang(&mut c, l);
+        say(&mut c, other(n));
+        let q = c.probe()["confirm"].as_str().unwrap_or("").to_string();
+        assert!(q.contains(says), "{q}");
+    }
+    lang(&mut c, "en");
+    let n = st.posts("/api/sounds/import").len();
+    act(&mut c, Message::Frame(FrameMsg::Confirm(false)));
+    assert_eq!(st.posts("/api/sounds/import").len(), n);
+    say(&mut c, other(1));
+    *came.lock().expect("an answer") = (200, json!({ "added": 0, "there": 11, "set": 1, "other": [], "failed": [] }));
+    act(&mut c, Message::Frame(FrameMsg::Confirm(true)));
+    assert_eq!(st.posts("/api/sounds/import").last(), Some(&json!({ "path": zip, "settle": true })));
+    assert_eq!((c.banner_text().as_deref(), c.probe()["confirm"].is_null()), (Some("Played as in the file now: 1."), true));
+    // a file of something else
+    *came.lock().expect("an answer") = (400, json!({ "error": "That file has no sounds of this app in it. Choose one that was made with Export." }));
+    lang(&mut c, "ar");
+    go(&mut c, SndMsg::Import);
+    assert!(c.banner_text().is_some_and(|b| aca_ui::i18n::t(&b).starts_with("لا يحتوي هذا الملف على أصوات")), "{:?}", c.banner_text());
 }
 
 /// The tab in a window with a hand on its mouse and its keys. What is asked of the parts themselves (the list scrolled, a box
@@ -534,7 +809,7 @@ fn a_hand_goes_through_a_long_list() {
     let mut d = Desk::new(&mut c, 1180.0, 600.0);
     // (336 px with its line: one tile beside the other fits no more)
     let (x, y) = d.tile(0, 334.0);
-    d.drag((x, y), (x, 462.0));
+    d.drag((x, y), (x, 485.0));
     let mut frames = 0;
     while frames < 2000 && d.frame() == iced::window::RedrawRequest::NextFrame {
         frames += 1;
@@ -545,7 +820,7 @@ fn a_hand_goes_through_a_long_list() {
     let now = d.names();
     assert_eq!((now.iter().position(|n| n == "Sound 1"), now.len(), st.posts("/api/sounds/order").len()), (Some(19), 20, 1), "{now:?}");
     // back up from there
-    d.drag((x, 440.0), (x, 112.0 + BOX));
+    d.drag((x, 465.0), (x, 112.0 + BOX));
     frames = 0;
     while frames < 2000 && d.frame() == iced::window::RedrawRequest::NextFrame {
         frames += 1;
@@ -749,6 +1024,16 @@ fn states() -> Vec<(&'static str, fn(&mut Console))> {
             event(c, "screen", json!({ "type": "clear" }));
             go(c, SndMsg::Options("s2".into()));
         }),
+        ("options-long", |c| {
+            event(c, "sounds", state(dozen(), json!([])));
+            go(c, SndMsg::Options("s10".into()));
+        }),
+        // (on their way out of a file: the longest words on the buttons)
+        ("importing", |c| _ = c.update(Message::Sounds(SndMsg::Import))),
+        ("exporting", |c| {
+            go(c, SndMsg::Take(None, false));
+            let _ = c.update(Message::Sounds(SndMsg::Export));
+        }),
     ]
 }
 /// The windows to try (as they are laid out: the console draws itself smaller in a smaller one)
@@ -774,7 +1059,8 @@ fn it_holds_in_every_window() {
                 let n = fits::laid_out(&r, c.view(), iced::Size::new(w, h));
                 // (what scrolls holds more than its height; what is left out for want of room stands far outside)
                 let f = fits::look(&n, &|b| b.height > 60.0, &|_| false);
-                wrong.extend(f.wrong.into_iter().filter(|x| !x.contains("-100") && !x.contains("-99")).map(|x| format!("{name}-{l} {w}x{h}: {x}")));
+                let far = |x: &String| x.rsplit(": ").next().and_then(|at| at.split(',').next()?.parse::<f32>().ok()).is_some_and(|x| x < -5000.0);
+                wrong.extend(f.wrong.into_iter().filter(|x| !far(x)).map(|x| format!("{name}-{l} {w}x{h}: {x}")));
                 let mut p = Page::new(w, h);
                 if let Some(d) = &to {
                     let img = p.draw(&mut c);
@@ -803,7 +1089,8 @@ fn it_holds_in_every_window() {
                 }
             }
         }
-        go(&mut c, SndMsg::Options("s2".into()));
+        go(&mut c, SndMsg::Exported(None));
+        go(&mut c, SndMsg::Options("s10".into()));
     }
     assert!(wrong.is_empty(), "{} parts: {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
 }

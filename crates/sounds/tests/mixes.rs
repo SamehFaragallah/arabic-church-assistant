@@ -209,3 +209,116 @@ fn a_file_not_at_hand_begins_soon_too() {
         assert!(off.abs() <= 12 && like > 0.98, "{f}: {off}, {like}");
     }
 }
+
+/// a jump to another place in a sound that plays (its frames come from a thread: they are there a moment later)
+fn jump(n: u64, line: u64, path: &Path, to: f64) -> (Voice, Arc<Told>) {
+    let told = Arc::new(Told::default());
+    let mut p = plan(path, 0.0, LENGTH, false);
+    p.at = frames(to);
+    (voice(n, p, None, 1.0, (0, 0), told.clone(), |e| panic!("{e}")).in_place_of(line), told)
+}
+
+#[test]
+fn a_jump_has_no_hole_and_no_click() {
+    let p = tone_wav("jump");
+    let mut d = desk();
+    d.say(Cmd::Start(start(1, plan(&p, 0.0, LENGTH, false), 1.0, (0.0, 0.0)).0));
+    d.hear(9600);
+    let (v, told) = jump(2, 1, &p, 3.0);
+    d.say(Cmd::Start(v));
+    let mut x = vec![];
+    while told.heard.get().is_none() {
+        x.extend(d.hear(480));
+    }
+    let k = x.len() - 480;
+    // the old place to the last frame, 10 ms of both, then the new one to the frame
+    assert!(worst(&x[..k], |i| at(0.2, i)) < 0.0002);
+    x.extend(d.hear(24000));
+    assert!(worst(&x[k + 480..], |i| at(3.0, i + 480)) < 0.0002);
+    let most = |x: &[Frame]| x.windows(2).map(|w| (w[1][0] - w[0][0]).abs().max((w[1][1] - w[0][1]).abs())).fold(0.0, f32::max);
+    let (turn, else_) = (most(&x[k.saturating_sub(2)..k + 482]), most(&x[k + 482..]));
+    assert!(turn < else_ * 1.3, "{turn} at the jump, {else_} elsewhere");
+    assert_eq!((d.over.try_recv(), d.over.try_recv().is_err()), (Ok(1), true), "only the old place is over");
+    // its volume, its end and its stop are the line's: of every place it comes to
+    d.say(Cmd::Volume(1, 0.5));
+    d.hear(4800);
+    let (a, from) = (d.hear(4800), 3.0 + (x.len() - k + 4800) as f64 / RATE as f64);
+    assert!(worst(&a, |i| at(from, i).map(|v| v * 0.5)) < 0.0002);
+    d.say(Cmd::Stop(Some(1), 0));
+    let a = d.hear(960);
+    assert!(a[480..].iter().all(|f| *f == [0.0; 2]));
+    assert_eq!(d.over.try_recv(), Ok(2));
+}
+
+#[test]
+fn a_hand_that_goes_quickly_is_heard_all_the_way() {
+    let p = tone_wav("scrub");
+    let mut d = desk();
+    d.say(Cmd::Start(start(1, plan(&p, 0.0, LENGTH, false), 1.0, (0.0, 0.0)).0));
+    // forty places, a new one every 10 ms: sooner than some of them are there
+    let mut all = vec![];
+    for n in 0..40u64 {
+        let (v, told) = jump(n + 2, 1, &p, 0.5 + n as f64 * 0.1);
+        all.push(told);
+        d.say(Cmd::Start(v));
+        d.hear(480);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // the last one is what plays in the end, and all the others are over
+    let t = Instant::now();
+    while all[39].heard.get().is_none() {
+        assert!(t.elapsed().as_secs() < 3);
+        d.hear(480);
+    }
+    d.hear(960);
+    let mut over: Vec<u64> = d.over.try_iter().collect();
+    over.sort();
+    assert_eq!(over, (1..=40).collect::<Vec<_>>());
+    let from = all[39].at.load(Relaxed) as f64 / RATE as f64;
+    let x = d.hear(9600);
+    assert!(worst(&x, |i| at(from, i)) < 0.0002);
+    // on its way it was heard in many places, not only at the end
+    let heard = all.iter().filter(|t| t.heard.get().is_some()).count();
+    assert!(heard > 15, "{heard} of 40");
+}
+
+#[test]
+fn a_jump_that_is_stopped_or_leads_to_the_end() {
+    let p = tone_wav("jump-stop");
+    // stopped while the new place is still awaited: what plays goes with its fade, and only then all of it is over
+    let mut d = desk();
+    d.say(Cmd::Start(start(1, plan(&p, 0.0, LENGTH, false), 1.0, (0.0, 0.0)).0));
+    d.hear(4800);
+    let (v, told) = jump(2, 1, &p, 3.0);
+    d.say(Cmd::Start(v));
+    d.say(Cmd::Stop(Some(1), 4800));
+    let x = d.hear(4320);
+    assert!(x[..480].iter().any(|f| f[0].abs() > 0.2) && told.heard.get().is_none());
+    assert!(d.over.try_recv().is_err());
+    d.hear(960);
+    assert_eq!((d.over.try_recv(), d.over.try_recv()), (Ok(1), Ok(2)));
+    // to its very end: there is nothing there, and the sound is over
+    let mut d = desk();
+    d.say(Cmd::Start(start(1, plan(&p, 0.0, LENGTH, false), 1.0, (0.0, 0.0)).0));
+    d.hear(4800);
+    d.say(Cmd::Start(jump(2, 1, &p, LENGTH).0));
+    std::thread::sleep(Duration::from_millis(40));
+    let x = d.hear(1920);
+    assert!(x[960..].iter().all(|f| *f == [0.0; 2]));
+    let mut over: Vec<u64> = d.over.try_iter().collect();
+    over.sort();
+    assert_eq!(over, [1, 2]);
+    // it ended by itself just before the jump came: it is heard there all the same
+    let mut d = desk();
+    let mut pl = plan(&p, 0.0, LENGTH, false);
+    pl.at = frames(LENGTH - 0.05);
+    d.say(Cmd::Start(voice(1, pl, None, 1.0, (0, 0), Arc::default(), |e| panic!("{e}"))));
+    std::thread::sleep(Duration::from_millis(30));
+    d.hear(4800);
+    assert_eq!(d.over.try_recv(), Ok(1));
+    let (v, told) = jump(2, 1, &p, 2.0);
+    d.say(Cmd::Start(v));
+    std::thread::sleep(Duration::from_millis(40));
+    let x = d.hear(4800);
+    assert!(told.heard.get().is_some() && worst(&x[480..], |i| at(2.0, i + 480)) < 0.0002);
+}

@@ -27,6 +27,9 @@ pub enum Where {
     Silent,
     Nowhere,
     Missing,
+    /// a test takes the frames from the mixer itself
+    #[cfg(test)]
+    ByHand,
 }
 impl Where {
     /// `devices`: the program uses this computer's sound devices at all (not with `--speech off` or `silent`).
@@ -119,6 +122,10 @@ impl Player {
     }
     pub fn tell(&self, c: Cmd) {
         let _ = lk(&self.cmd).send(c);
+    }
+    #[cfg(test)]
+    pub fn mixer(&self) -> &Mutex<Mixer> {
+        &self.inner.mixer
     }
     /// The program closes: everything out within a moment.
     pub fn quit(&self) {
@@ -274,6 +281,10 @@ impl Inner {
         #[cfg(test)]
         if let Some(open) = &self.stand_in {
             return open(lost);
+        }
+        #[cfg(test)]
+        while self.to == Where::ByHand {
+            std::thread::park();
         }
         if self.to == Where::Nowhere {
             return Ok(Open::Not);

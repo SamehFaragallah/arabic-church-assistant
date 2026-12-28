@@ -101,8 +101,19 @@ pub enum Pick {
     Images,
     /// the Sounds tab's Add files (several; a video for its sound)
     Sounds,
+    /// the Sounds tab's Import (what its Export made; a Mac: the folder its browser unpacked that into, too)
+    SoundSet,
     /// Lyrics → Song database… (songs.db or a tasbe7na_db_….sqlite)
     SongDb,
+}
+
+/// What a "Save as" dialog is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveAs {
+    /// History → Save as text…
+    Text,
+    /// the Sounds tab's Export
+    Sounds,
 }
 
 /// The tray's icon while it is there (dropping it takes the icon away).
@@ -127,8 +138,8 @@ pub trait Platform: Send + Sync {
     fn keep_awake(&self, on: bool);
     /// A file dialog over the console (`owner`: its window's handle as a number): the files chosen, none if cancelled.
     fn pick(&self, owner: Option<isize>, what: Pick) -> Vec<PathBuf>;
-    /// "Save as": true when it was written.
-    fn save(&self, owner: Option<isize>, name: &str, bytes: &[u8]) -> bool;
+    /// "Save as" with a name offered: where to (none: not now).
+    fn save_as(&self, owner: Option<isize>, what: SaveAs, name: &str) -> Option<PathBuf>;
     /// A picture on the clipboard, as PNG.
     fn clipboard_png(&self) -> Option<Vec<u8>>;
     /// Text to the clipboard.
@@ -313,9 +324,9 @@ impl Platform for Fake {
         self.note(format!("pick {what:?}"));
         lk(&self.picks).clone()
     }
-    fn save(&self, _o: Option<isize>, name: &str, bytes: &[u8]) -> bool {
-        self.note(format!("save {name} {}", bytes.len()));
-        true
+    fn save_as(&self, _o: Option<isize>, what: SaveAs, name: &str) -> Option<PathBuf> {
+        self.note(format!("save {what:?} {name}"));
+        lk(&self.picks).first().cloned()
     }
     fn clipboard_png(&self) -> Option<Vec<u8>> {
         lk(&self.clipboard).clone()

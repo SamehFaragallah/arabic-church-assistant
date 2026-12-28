@@ -5,7 +5,7 @@
 //! The display covers the projector as a plain window over that screen's menu bar, never as one of the Mac's own full
 //! screens (a Space): those slide in and out, black out the other screens when "Displays have separate Spaces" is off,
 //! and told the app of a change of the screens each time (3.4.28 went round that every second).
-use super::{AppAsk, Pick, Platform, Tray};
+use super::{AppAsk, Pick, Platform, SaveAs, Tray};
 use crate::rules::{NativeBox, Rect, Screen, TrayItem, TrayMenu, Win};
 use aca_ui::i18n::t;
 use block2::RcBlock;
@@ -502,13 +502,15 @@ impl Platform for Mac {
             Pick::Recording => ("Test with a recording or video", "mp3 m4a wav mp4 mkv mov aac ogg opus webm flac", false),
             Pick::Images => ("Add pictures", "jpg jpeg png gif webp bmp", true),
             Pick::Sounds => ("Add sounds", "mp3 m4a wav flac ogg opus aac aif aiff mp4 mkv mov webm m4v 3gp", true),
+            Pick::SoundSet => ("Choose the file that was made with Export", "zip json", false),
             Pick::SongDb => ("The song database", "db sqlite sqlite3", false),
         };
         run_on_main(move |mtm| {
             let p = NSOpenPanel::openPanel(mtm);
             p.setMessage(Some(&ns(&t(title))));
             p.setCanChooseFiles(true);
-            p.setCanChooseDirectories(false);
+            // (Safari unpacks a zip file it downloads: the folder is all there is of it then)
+            p.setCanChooseDirectories(what == Pick::SoundSet);
             p.setAllowsMultipleSelection(many);
             let kinds: Vec<_> = kinds.split(' ').map(ns).collect();
             // (old, but its successor needs macOS 11 and knows no mkv or opus; without it every file can be chosen)
@@ -522,17 +524,21 @@ impl Platform for Mac {
             p.URLs().iter().filter_map(|u| u.path()).map(|p| PathBuf::from(p.precomposedStringWithCanonicalMapping().to_string())).collect()
         })
     }
-    fn save(&self, _owner: Option<isize>, name: &str, bytes: &[u8]) -> bool {
-        let path = run_on_main(move |mtm| {
+    fn save_as(&self, _owner: Option<isize>, what: SaveAs, name: &str) -> Option<PathBuf> {
+        run_on_main(move |mtm| {
             let p = NSSavePanel::savePanel(mtm);
-            p.setMessage(Some(&ns(&t("Save as text"))));
+            p.setMessage(Some(&ns(&t(if what == SaveAs::Text { "Save as text" } else { "All the sounds with their settings, in one file" }))));
             p.setNameFieldStringValue(&ns(name));
+            // (a name typed without its ending is given it, before the panel asks about a file that is there already)
+            #[allow(deprecated)]
+            if what == SaveAs::Sounds && p.respondsToSelector(sel!(setAllowedFileTypes:)) {
+                p.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&[ns("zip")])));
+            }
             if p.runModal() != NSModalResponseOK {
                 return None;
             }
             p.URL().and_then(|u| u.path()).map(|p| PathBuf::from(p.to_string()))
-        });
-        path.is_some_and(|p| std::fs::write(p, bytes).is_ok())
+        })
     }
     fn clipboard_png(&self) -> Option<Vec<u8>> {
         run_on_main(|_| {

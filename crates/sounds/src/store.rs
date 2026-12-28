@@ -38,7 +38,7 @@ impl Sound {
         json!({ "id": self.id, "file": self.file, "name": self.name, "length": thousandth(self.length), "volume": self.volume, "fadeIn": self.fade_in,
             "fadeOut": self.fade_out, "repeat": self.repeat, "from": thousandth(self.from), "to": thousandth(self.end()) })
     }
-    fn from_json(v: &Value) -> Option<Sound> {
+    pub fn from_json(v: &Value) -> Option<Sound> {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let mut x = Sound::new(s("id"), s("file"), s("name"), v.get("length").and_then(Value::as_f64).unwrap_or(0.0));
         // (never a path elsewhere)
@@ -94,12 +94,22 @@ pub struct List {
     /// 0 to 100 (%), of all of them
     pub volume: f64,
 }
+impl List {
+    /// as `sounds.json` holds it
+    pub fn to_json(&self) -> serde_json::Result<Vec<u8>> {
+        let mut o = Map::new();
+        for (k, v) in [("solo", json!(self.solo)), ("duck", json!(self.duck)), ("volume", json!(self.volume)), ("sounds", self.sounds.iter().map(Sound::to_json).collect())] {
+            o.insert(k.into(), v);
+        }
+        serde_json::to_vec_pretty(&Value::Object(o))
+    }
+}
 
 pub struct Store {
     pub dir: PathBuf,
 }
 /// the files the folder may hold (what `clip` keeps or makes)
-const KINDS: [&str; 7] = ["mp3", "wav", "flac", "ogg", "oga", "opus", "m4a"];
+pub const KINDS: [&str; 7] = ["mp3", "wav", "flac", "ogg", "oga", "opus", "m4a"];
 pub fn kind(p: &Path) -> String {
     p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
@@ -169,12 +179,8 @@ impl Store {
     /// Written whole, then put in place.
     pub fn save(&self, l: &List) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
-        let mut o = Map::new();
-        for (k, v) in [("solo", json!(l.solo)), ("duck", json!(l.duck)), ("volume", json!(l.volume)), ("sounds", l.sounds.iter().map(Sound::to_json).collect())] {
-            o.insert(k.into(), v);
-        }
         let tmp = self.dir.join("sounds.json.tmp");
-        let r = std::fs::write(&tmp, serde_json::to_vec_pretty(&Value::Object(o))?).and_then(|_| std::fs::rename(&tmp, self.json()));
+        let r = std::fs::write(&tmp, l.to_json()?).and_then(|_| std::fs::rename(&tmp, self.json()));
         r.inspect_err(|_| _ = std::fs::remove_file(&tmp))
     }
     pub fn new_id(&self, sounds: &[Sound]) -> String {
