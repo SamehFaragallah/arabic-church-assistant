@@ -186,6 +186,13 @@ pub(crate) fn handle(s: &Server, req: &Request) -> Response {
             }
             s.thumb(q("name").as_ref())
         }
+        // a slide of a presentation, small, for the phone's PowerPoint tab and its clicker
+        ("GET", "/api/remote/slide") => {
+            if !pin_ok(s, q("pin").as_ref()) {
+                return Response::error(403, "Wrong PIN.");
+            }
+            slide_for_phone(s, req)
+        }
         ("POST", "/api/images/remove") => s.remove_image(b().get("name")),
         ("POST", "/api/images/turn") => s.turn_image(&b()),
         // the page that adds pictures from a phone, on this network (no code: as everything of this server's)
@@ -490,8 +497,18 @@ fn tunnel_route(s: &Server, req: &Request) -> Response {
             }
             s.thumb(req.query("name").map(|n| json!(n)).as_ref())
         }
+        ("GET", "/api/remote/slide") => {
+            if !token(req.query("pin")) {
+                return expired();
+            }
+            slide_for_phone(s, req)
+        }
         _ => not_found(),
     }
+}
+fn slide_for_phone(s: &Server, req: &Request) -> Response {
+    let q = |k: &str| req.query(k).unwrap_or("");
+    s.deck_slide_for_phone(q("d"), q("i").parse().unwrap_or(0), q("w").parse().unwrap_or(640))
 }
 
 impl Server {

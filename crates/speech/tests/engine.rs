@@ -663,6 +663,10 @@ fn the_real_model_on_church_cut() {
     let host = FakeHost::with(&[("Laptop mic", true)]);
     let p = Parts { host, ..Parts::system() };
     let s = Speech::new(p, Waits::default());
+    // (ACA_TEST_DEVICE=cpu: while a game has the graphics card)
+    if let Ok(d) = std::env::var("ACA_TEST_DEVICE") {
+        s.set_config(json!({ "device": d }));
+    }
     let rx = s.subscribe();
     s.set_listening(true);
     s.set_input(json!({"kind": "file", "path": church().to_string_lossy(), "play": false, "realtime": false}));

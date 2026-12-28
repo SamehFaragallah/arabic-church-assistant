@@ -21,7 +21,7 @@ if curl -s -m 1 "http://127.0.0.1:$CTL/windows" >/dev/null || curl -s -m 1 "http
 SPEECH=off; [ "$1" = "--speech" ] && SPEECH=on
 rm -rf "$DATA"; mkdir -p "$DATA" "$SHOTS"
 q=""
-echo "{\"settingsVersion\":5,\"recordService\":false,\"sendReports\":false,\"autoUpdate\":false,\"remoteTunnel\":false,\"displayAutoOpen\":true,\"nanoAsked\":true,\"welcomeSeen\":true,\"uiLang\":\"en\",\"englishVersion\":\"kjv\",\"showEnglish\":true$q}" > "$DATA/settings.json"
+echo "{\"settingsVersion\":5,\"recordService\":false,\"sendReports\":false,\"autoUpdate\":false,\"remoteTunnel\":false,\"displayAutoOpen\":true,\"nanoAsked\":true,\"welcomeSeen\":true,\"uiLang\":\"en\",\"englishVersion\":\"kjv\",\"showEnglish\":true,\"remotePin\":\"1234\"$q}" > "$DATA/settings.json"
 # (--speech: the real model with no sound devices, `--speech silent`: never the microphone; flow 10 reads a file)
 extra="--speech off"; [ $SPEECH = on ] && extra="--speech silent"
 "$B/fast/examples/hidden.exe" --seconds 900 --out "$RW\\$DATA\\hidden.out" -- "$RW\\$BW\\fast\\qa.exe" --ctl $CTL \
@@ -188,6 +188,11 @@ got=$(near display 960 540 220,40,40); ok "7c a slide of a presentation on the d
 key right; got=$(near display 960 540 40,200,60); ok "7c the arrow: the next slide ($got)" "[ '$got' = yes ]"
 click 2352 399 "" "" 2; snap console 07c-powerpoint; key right; got=$(near display 960 540 240,240,240); ok "7c the slide that is left out is passed over ($got)" "[ '$got' = yes ]"
 click 1271 322 "" "" 1.2; got=$(near display 960 540 40,200,60); ok "7c a slide pressed in the PowerPoint tab ($got)" "[ '$got' = yes ]"; snap console 07c-pressed
+# (28 Dec 2026: the phone as its clicker, as web/remote.html asks: on to the white slide, no further, back, over a message)
+phone() { curl -s -X POST -H "Content-Type: application/json" -d "{\"pin\":\"1234\",$1}" "$A/api/remote"; }
+K=$(phone '"action":"state"' | python -c "import sys,json; print(json.load(sys.stdin)['screen']['deck']['id'])"); clicker() { phone "\"action\":\"deck-step\",\"id\":\"$K\",\"by\":$1" >/dev/null; sleep 0.8; }
+clicker 1; got=$(near display 960 540 240,240,240); ok "7c the phone's clicker: the next slide ($got)" "[ '$got' = yes ]"; clicker 1; got=$(near display 960 540 240,240,240); ok "7c ... stays at the last one ($got)" "[ '$got' = yes ]"
+phone '"action":"message","text":"a verse"' >/dev/null; sleep 0.8; clicker -1; got=$(near display 960 540 240,240,240); ok "7c ... Back: the slide that was covered ($got)" "[ '$got' = yes ]"; clicker -1; got=$(near display 960 540 40,200,60); ok "7c ... Back again: the one before it ($got)" "[ '$got' = yes ]"
 rm -f "$DATA/qa deck.pptx" # (or it is the newest presentation in this computer's own list)
 
 # 8. Settings: font, background, interface language

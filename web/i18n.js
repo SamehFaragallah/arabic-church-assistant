@@ -639,6 +639,35 @@ Searching YouTube…	جارٍ البحث في يوتيوب…
 Verse on the screen	آية على الشاشة
 Song on the screen	ترنيمة على الشاشة
 PowerPoint	باوربوينت
+Find a presentation	ابحث عن عرض تقديمي
+Searching this computer…	يجري البحث في هذا الكمبيوتر…
+No presentation has that.	لا يوجد عرض تقديمي بهذا الاسم.
+No presentations were found on this computer.	لا توجد عروض تقديمية على هذا الكمبيوتر.
+Show more	عرض المزيد
+Files	الملفات
+Slides	الشرائح
+1 slide	شريحة واحدة
+Hidden slide	شريحة مخفية
+Clicker	التنقل بين الشرائح
+Use this phone as a clicker	تنقّل بين الشرائح بهذا الموبايل
+The next and previous buttons of earphones, and those on the locked phone, move the slides too.	يمكن أيضًا التنقل بين الشرائح بزري «التالي» و«السابق» في سماعات الأذن أو على شاشة قفل الموبايل.
+Last slide	الشريحة الأخيرة
+That was the last slide	هذه هي الشريحة الأخيرة
+This is the first slide	هذه هي الشريحة الأولى
+Show again	اعرض مجددًا
+Not on the screen yet. Next shows it.	لم تُعرض على الشاشة بعد. يعرضها «التالي».
+The screen is clear. Back shows this slide again.	الشاشة فارغة. يعيد «رجوع» عرض هذه الشريحة.
+Something else is on the screen. Back shows this slide again.	يُعرض شيء آخر على الشاشة. يعيد «رجوع» عرض هذه الشريحة.
+There is no such slide.	لا توجد شريحة بهذا الرقم.
+This file is no longer there.	هذا الملف لم يعد موجودًا.
+This file is not a presentation that can be read.	هذا الملف ليس عرضًا تقديميًا يمكن قراءته.
+This presentation is damaged: its file ends too soon.	هذا العرض تالف: الملف غير مكتمل.
+This presentation is damaged and cannot be read.	هذا العرض التقديمي تالف ولا يمكن قراءته.
+This presentation is protected with a password.	هذا العرض التقديمي محمي بكلمة مرور.
+This presentation could not be read.	تعذّرت قراءة هذا العرض التقديمي.
+This slide could not be drawn.	تعذّر رسم هذه الشريحة.
+This Keynote file is from an old Keynote. In Keynote, export it as PowerPoint (File, Export To).	هذا الملف من إصدار قديم من Keynote. صدّره من Keynote بصيغة PowerPoint (ملف، تصدير إلى).
+This Keynote file has no pictures of its slides in it. In Keynote, export it as PowerPoint (File, Export To).	لا يحتوي ملف Keynote هذا على صور لشرائحه. صدّره من Keynote بصيغة PowerPoint (ملف، تصدير إلى).
 Song lyrics	كلمات ترنيمة
 Hymn · video	ترنيمة · فيديو
 A video is playing	يُعرض فيديو

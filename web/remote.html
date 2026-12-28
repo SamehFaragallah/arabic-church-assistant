@@ -39,7 +39,7 @@
   html { background: var(--bg); color-scheme: dark; -webkit-text-size-adjust: 100%; }
   body { margin: 0 auto; max-width: 560px; min-height: 100vh; padding-bottom: calc(var(--tabs) + 20px); background: var(--bg); color: var(--text);
     font: 14px/1.4 var(--ui); }
-  body[data-tab="screen"]:not(.locked):not(.typing) { padding-bottom: calc(var(--tabs) + 73px + 20px); }
+  body[data-tab="screen"]:not(.locked):not(.typing), body.deck:not(.locked):not(.typing) { padding-bottom: calc(var(--tabs) + 73px + 20px); }
   body.locked, body.typing { padding-bottom: 24px; }
   button, input, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; touch-action: manipulation; }
@@ -84,7 +84,7 @@
   body.locked .connect { display: flex; }
   body.locked .pane, body.locked .tabs, body.locked .dock { display: none !important; }
   /* the viewer (/viewer, no PIN): what is on the screen with its English, Live and Share; nothing that changes the screen */
-  body.viewer .hacts, body.viewer .dock, body.viewer .tabs [data-tab="screen"], body.viewer .tabs [data-tab="bible"], body.viewer .tabs [data-tab="videos"] { display: none !important; }
+  body.viewer .hacts, body.viewer .dock, body.viewer .tabs [data-tab="screen"], body.viewer .tabs [data-tab="bible"], body.viewer .tabs [data-tab="videos"], body.viewer .tabs [data-tab="decks"] { display: none !important; }
   body:not(.viewer) .tabs [data-tab="share"] { display: none; }
   .sharebox { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 12px; padding: 24px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; text-align: center; }
   .sharebox .qr { width: min(240px, 70vw); aspect-ratio: 1; padding: 6px; background: #fff; border-radius: 6px; }
@@ -297,6 +297,60 @@
   .vrow.on .vn { color: var(--ink); background: var(--gold); }
   .von { display: flex; align-items: center; gap: 8px; padding: 0 16px 12px; }
   .von .tag { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* PowerPoint: the presentations on the computer, the slides of one of them, and the phone as a clicker */
+  button.row { width: 100%; border: 0; background: transparent; color: var(--text); text-align: start; }
+  button.row:active { background: var(--panel2); }
+  .rows > button.row + button.row { border-top: 1px solid var(--line); }
+  .upnow { border-color: rgba(217, 178, 106, .42); }
+  #decks .field, #dMore { flex: none; }
+  #dOpen .vbar { margin-top: -14px; }
+  .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .dgrid button { position: relative; padding: 0; display: block; border: 1px solid var(--line2); border-radius: 4px; background: var(--panel); color: var(--text2); overflow: hidden; text-align: start; }
+  .dgrid .im { display: block; aspect-ratio: var(--shape, 1.7778); background: #000; }
+  .dgrid img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .dgrid .num { display: flex; gap: 7px; padding: 6px 8px; font-size: 12px; line-height: 1.35; }
+  .dgrid .num b { color: var(--muted); font-weight: 600; }
+  .dgrid .num span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+  .dgrid button.at { border-color: var(--line3); }
+  .dgrid button.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); color: var(--text); }
+  .dgrid button.on .num b { color: var(--gold); }
+  .dgrid button.skip .im { opacity: .4; }
+
+  .clicker { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--bg); overscroll-behavior: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body.clicking { overflow: hidden; }
+  .chead { flex: none; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 12px; }
+  .chead > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .chead b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+  .chead span { font-size: 12.5px; color: var(--muted); }
+  .cbody { flex: none; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .cnow { position: relative; width: 100%; max-height: 40vh; aspect-ratio: var(--shape, 1.7778); background: #000; touch-action: none; }
+  .cnow img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .cnow.off img { opacity: .35; }
+  .cnow p { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 8px 12px; font-size: 13px; text-align: center; color: var(--text); background: rgba(13, 14, 16, .8); }
+  .cnow p:empty { display: none; }
+  .cnext { display: flex; align-items: center; gap: 10px; padding: 0 12px; min-height: 48px; font-size: 13px; color: var(--muted); }
+  .cnext .im { flex: none; height: 48px; aspect-ratio: var(--shape, 1.7778); background: #000; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; }
+  .cnext img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .cnext span { flex: 1; min-width: 0; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+  .cnext.last > b, .cnext.last .im { display: none; }
+  .cnext.last span { text-align: center; color: var(--muted); }
+  .cpad { flex: 1; min-height: 140px; display: flex; gap: 10px; padding: 12px; }
+  .cpad button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 6px; border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font-size: 17px; font-weight: 600; }
+  .cpad #cPrev { flex: 1; }
+  .cpad #cNext { flex: 2; color: var(--ink); background: var(--gold); border-color: var(--gold); font-size: 20px; }
+  .cpad button:active { filter: brightness(1.18); }
+  .cpad button.end { opacity: .4; }
+  #still { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; opacity: .004; pointer-events: none; z-index: -1; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    .clicker { flex-flow: row wrap; align-content: flex-start; }
+    .chead { width: 100%; height: 48px; }
+    .cbody { width: 46%; height: calc(100% - 48px); padding: 0 0 12px 12px; }
+    .cnow { max-height: none; }
+    .cpad { height: calc(100% - 48px); padding-top: 0; }
+  }
+
   .scrim { position: fixed; inset: 0; z-index: 9; background: rgba(0, 0, 0, .55); }
   .sheet { position: fixed; z-index: 10; left: 50%; bottom: 0; width: 100%; max-width: 560px; transform: translateX(-50%); padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; gap: 12px; background: var(--panel); border-top: 1px solid var(--line2); border-radius: 6px 6px 0 0; animation: up .18s ease-out; }
@@ -378,17 +432,19 @@
   .dock .btn { height: 52px; font-size: 15px; }
   #prev { flex: 2; }
   #next { flex: 3; }
-  body:not([data-tab="screen"]) .dock, body.typing .dock, body.typing .tabs { display: none; }
+  body:not([data-tab="screen"]):not(.deck) .dock, body.typing .dock, body.typing .tabs { display: none; }
   .tabs { bottom: 0; height: var(--tabs); padding-bottom: env(safe-area-inset-bottom); display: flex; background: var(--bar); border-top: 1px solid var(--line); }
-  .tabs button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0;
-    background: transparent; font-size: 11px; font-weight: 500; color: #8b919a; }
+  /* (each as wide as its word asks: «الكتاب المقدس» on one line, too) */
+  .tabs button { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 2px; border: 0;
+    white-space: nowrap; background: transparent; font-size: 11px; font-weight: 500; color: #8b919a; }
   .tabs button.on { color: var(--text); font-weight: 600; }
   .tabs button.on::before { content: ""; position: absolute; top: -1px; left: 50%; width: 20px; height: 2px; margin-left: -10px; background: var(--gold); }
-  .toast { position: fixed; z-index: 20; left: 50%; bottom: calc(var(--tabs) + 14px); max-width: min(90%, 480px); transform: translate(-50%, 8px); padding: 10px 14px;
+  .toast { position: fixed; z-index: 20; left: 50%; bottom: calc(var(--tabs) + 14px); width: max-content; max-width: min(90%, 480px); transform: translate(-50%, 8px); padding: 10px 14px;
     border-radius: 4px; background: var(--line); border: 1px solid var(--line3); color: var(--text); font-size: 13.5px; text-align: center; unicode-bidi: plaintext;
     box-shadow: 0 8px 24px rgba(0, 0, 0, .5); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
-  body[data-tab="screen"]:not(.typing) .toast { bottom: calc(var(--tabs) + 73px + 12px); }
+  body[data-tab="screen"]:not(.typing) .toast, body.deck:not(.typing) .toast { bottom: calc(var(--tabs) + 73px + 12px); }
+  body.clicking .toast { bottom: auto !important; top: calc(env(safe-area-inset-top) + 66px); }
   body.locked .toast, body.typing .toast { bottom: 24px; }
 </style>
 </head>
@@ -458,6 +514,7 @@
       <div class="now" id="now" data-type="clear"><div class="nl" id="nowLines" dir="rtl"></div><span class="nlab" id="nowLabel" dir="auto"></span><span class="nnum" id="nowNum" dir="ltr"></span></div>
       <div class="strip" id="strip" role="group" aria-label="The song's slides" hidden></div>
       <div class="nextbox" id="nextBox" hidden><span class="nk"><i class="dot"></i>Next</span><span class="nt" id="nextLine" dir="rtl"></span></div>
+      <button class="btn" id="nowClick" data-ic="clicker" hidden>Use this phone as a clicker</button>
     </section>
 
     <div class="acts4">
@@ -537,6 +594,23 @@
     </section>
   </main>
 
+  <!-- PowerPoint (28 Dec 2026): the presentations on the computer; one of them, its slides to tap, Previous and Next under them -->
+  <main class="pane" id="decks" hidden>
+    <div class="bstep" id="dFiles">
+      <div class="rows upnow" id="dNow" hidden></div>
+      <label class="field"><span data-ic="search" data-s="16"></span><span class="sr">Find a presentation</span><input id="dFind" dir="auto" placeholder="Find a presentation" enterkeyhint="search" autocomplete="off"></label>
+      <div class="rows" id="dList"></div>
+      <button class="btn" id="dMore" hidden>Show more</button>
+      <div class="hint" id="dNote"></div>
+    </div>
+    <div class="bstep" id="dOpen" hidden>
+      <div class="vbar"><button class="vb" id="dBack" data-ic="prev" data-s="16">Files</button><div class="vt"><b id="dName" dir="auto" data-no-i18n></b><span id="dCount"></span></div></div>
+      <button class="btn gold" id="dClick" data-ic="clicker">Use this phone as a clicker</button>
+      <div class="hint">The next and previous buttons of earphones, and those on the locked phone, move the slides too.</div>
+      <div class="dgrid" id="dGrid"></div>
+    </div>
+  </main>
+
   <!-- Translate: the words on the screen now (a song's slide, a verse, a message), how they sound in English letters, and in English or the language chosen -->
   <main class="pane" id="translate" hidden>
     <div class="toggles"><button class="chip" data-show="ro">How to say it<span class="sw"><i></i></span></button><button class="chip" data-show="en"><span class="tl-name">English</span><span class="sw"><i></i></span></button></div>
@@ -574,6 +648,7 @@
     <button data-tab="screen" class="on" data-ic="screen" data-s="20">Screen</button>
     <button data-tab="bible" data-ic="bible" data-s="20">Bible</button>
     <button data-tab="videos" data-ic="videos" data-s="20">Videos</button>
+    <button data-tab="decks" data-ic="slides" data-s="20">PowerPoint</button>
     <button data-tab="translate" data-ic="translate" data-s="20">Translate</button>
     <button data-tab="live" data-ic="live" data-s="20">Live</button>
     <button data-tab="share" data-ic="share" data-s="20">Share</button>
@@ -582,6 +657,16 @@
   <section class="sheet" id="bChapters" aria-label="Chapters" hidden>
     <div class="shead"><div><b id="chBook" dir="rtl"></b><span id="chInfo"></span></div><button class="sq sm ghost" id="chClose" aria-label="Close" data-ic="x" data-s="14"></button></div>
     <div class="cgrid" id="chGrid"></div>
+  </section>
+  <!-- the phone as a clicker, over everything: the slide, the next one, and two buttons that need no looking at -->
+  <section class="clicker" id="clicker" aria-label="Clicker" hidden>
+    <audio id="hush" loop></audio><video id="still" playsinline aria-hidden="true" tabindex="-1"></video>
+    <header class="chead"><button class="sq ghost" id="cClose" aria-label="Close" data-ic="x" data-s="16"></button><div><b id="cName" data-no-i18n></b><span id="cNum"></span></div><button class="btn sm" id="cClear">Clear</button></header>
+    <div class="cbody">
+      <div class="cnow" id="cNow"><img alt="" id="cPic"><p id="cOff"></p></div>
+      <div class="cnext" id="cNextRow"><b>Next</b><div class="im" id="cNextBox"><img alt="" id="cNextPic"></div><span id="cNextName"></span></div>
+    </div>
+    <div class="cpad"><button id="cPrev" data-ic="prev" data-s="34">Back</button><button id="cNext" data-ic="next" data-s="46"><span>Next</span></button></div>
   </section>
   <div class="toast" id="toast"></div>
 
@@ -596,6 +681,8 @@
     translate: 'M4 5h9 M8.5 3v2 M6 5c.6 3.4 2.6 6 5.5 7.5 M11 5c-.8 3.8-3.2 6.7-6.5 8 M13 21l4-9 4 9 M14.5 18h5',
     live: 'M9 4.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5.5 10.5a6.5 6.5 0 0 0 13 0 M12 17v3.5 M8.5 20.5h7',
     share: 'M12 3v12 M8 7l4-4 4 4 M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7',
+    slides: 'M3.5 4.5h17 M5 4.5V15h14V4.5 M12 15v2.5 M8 20.5l4-3 4 3',
+    clicker: 'M8.5 3h7a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M10.5 9.5L12 8l1.5 1.5 M10.5 14l1.5 1.5 1.5-1.5',
     copy: 'M9 9h10v11H9z M5 15V4h10',
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4',
     filter: 'M4 6h16 M7 12h10 M10 18h4',
@@ -649,7 +736,7 @@
   const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
   const hhmm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const arNum = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
-  const TAB = VIEWER ? { live: 'Live', translate: 'Screen', share: 'Share' } : { screen: 'Screen', bible: 'Bible', videos: 'Videos', translate: 'Translate', live: 'Live' };
+  const TAB = VIEWER ? { live: 'Live', translate: 'Screen', share: 'Share' } : { screen: 'Screen', bible: 'Bible', videos: 'Videos', decks: 'PowerPoint', translate: 'Translate', live: 'Live' };
   const TABKEY = VIEWER ? 'vf.viewerAt' : 'vf.remoteTab';
   const ENGINE = { google: 'Google', soniox: 'Soniox', local: 'On this PC' };
   function setMsg(text, bad) { $('#msg').textContent = text || ''; $('#msg').className = bad ? 'msg' : 'msg info'; }
@@ -666,7 +753,7 @@
     try {
       const r = await fetch(VIEWER ? '/api/viewer' : '/api/remote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(VIEWER ? { action } : { pin, action }, more || {})) });
       const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-      if (!r.ok) { const err = new Error(j.error || 'HTTP ' + r.status); err.expired = !!j.expired; throw err; }
+      if (!r.ok) { const err = new Error(j.error || 'HTTP ' + r.status); err.expired = !!j.expired; err.said = !!j.error; throw err; }
       connected = true; pinBad = false;
       lock(false);
       setMsg('');
@@ -675,6 +762,7 @@
     } catch (e) {
       // a wrong PIN, or a link from a tunnel that has closed since: nothing more is asked until it is put right
       const badPin = /PIN/i.test(e.message) || e.expired;
+      if (connected && e.said && !badPin) { toast(e.message); return null; }
       setMsg(badPin || !connected ? e.message : 'Lost touch with Arabic Church Assistant: ' + e.message, true);
       setPill(e.expired ? 'Link expired' : badPin ? 'Wrong PIN' : 'Not connected', 'bad');
       if (badPin) { connected = false; pinBad = true; lock(true); $('#pinRow').hidden = onTunnel; }
@@ -731,6 +819,7 @@
     renderPlanList(j.plan || [], sc, v);
     renderFound(j.found || [], j.foundSeq, sc, v);
     renderNow(sc);
+    if (!VIEWER) followDeck(sc);
     if (VIEWER && document.body.dataset.tab === 'share') paintShare();
     screenShot(sc);
     // the Translate tab follows the screen: new words there are translated as they come up
@@ -836,7 +925,8 @@
     const next = lyr && sc.next && sc.next.length ? sc.next.join(' / ') : '';
     $('#nextLine').textContent = next;
     $('#nextBox').hidden = !next;
-    $('#nextLabel').textContent = lyr || deck ? 'Next slide' : 'Next verse';
+    $('#nextLabel').textContent = lyr || deck || document.body.dataset.tab === 'decks' ? 'Next slide' : 'Next verse';
+    $('#nowClick').hidden = !sc.deck;
   }
 
   // ---- buttons in rows
@@ -1032,9 +1122,287 @@
     loadPics();
   };
 
+  // ---- PowerPoint (28 Dec 2026, the user: "I want a way to see the PowerPoints tab to select the PowerPoint and be able to use
+  // the phone like a clicker that advanced and goes back. Maybe we can use the volume buttons"): the presentations on the
+  // computer, the slides of one of them, and the phone as its clicker. The volume buttons cannot be: no phone tells a web page
+  // of them, and Apple allows no app to take them. What moves the slides instead: the lower half of the screen, a clicker or a
+  // keyboard paired with the phone, and the next and previous of a headset or of the locked phone (the system's own media
+  // buttons, which are there while something plays: 12 s of silence, over and over).
+  const FILM = 'data:video/mp4;base64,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';
+  let files = null, few = 10, filesTimer = null, findTimer = null;
+  // the one that is open; the slide it is at (-1: not begun) and whether that is on the screen; presses not answered yet
+  let deck = null, at = -1, up = false, waits = 0;
+  let told = '';                    // the slide the phone's own controls were told of last
+  const big = () => (window.devicePixelRatio || 1) > 1.5;
+  const slideUrl = (d, i, w) => `/api/remote/slide?pin=${encodeURIComponent(pin)}&d=${d.id}&v=${d.v}&i=${i}&w=${w}`;
+  const onDecks = () => document.body.dataset.tab === 'decks';
+  async function loadDecks() {
+    const q = $('#dFind').value.trim();
+    clearTimeout(filesTimer);
+    const j = await act('decks', { q, n: few });
+    if (!j || !j.decks || q !== $('#dFind').value.trim()) return;
+    files = j.decks;
+    renderDecks();
+    // (the computer is still being gone through: more come)
+    if (files.searching && onDecks() && !deck) filesTimer = setTimeout(loadDecks, 2000);
+  }
+  function renderDecks() {
+    const box = $('#dList'), q = $('#dFind').value.trim();
+    box.replaceChildren(...files.files.map(f => {
+      const when = f.modified ? new Date(f.modified).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      const b = document.createElement('button');
+      b.className = 'row';
+      b.innerHTML = `<span class="ric">${ic('slides', 16)}</span><div class="rt"><b dir="auto" data-no-i18n></b><small dir="auto" data-no-i18n></small></div><span class="chev">${ic('next', 15)}</span>`;
+      b.querySelector('b').textContent = f.name;
+      b.querySelector('small').textContent = [when, f.drive, f.folder].filter(Boolean).join(' · ');
+      b.onclick = () => openDeck(f.id);
+      return b;
+    }));
+    $('#dMore').hidden = !files.more;
+    $('#dNote').textContent = files.searching ? 'Searching this computer…' : files.files.length ? '' : q ? 'No presentation has that.' : 'No presentations were found on this computer.';
+  }
+  $('#dFind').addEventListener('input', () => { few = 10; clearTimeout(findTimer); findTimer = setTimeout(loadDecks, 300); });
+  $('#dFind').onkeydown = e => { if (e.key === 'Enter') { $('#dFind').blur(); loadDecks(); } };
+  $('#dMore').onclick = () => { few += 25; loadDecks(); };
+
+  async function openDeck(id) {
+    const j = await act('deck-open', { id });
+    if (!j || !j.deck) return false;
+    deck = j.deck;
+    at = deck.at == null ? -1 : deck.at; up = false; waits = 0;
+    $('#dName').textContent = deck.name;
+    $('#dCount').textContent = deck.slides.length === 1 ? '1 slide' : deck.slides.length + ' slides';
+    const g = $('#dGrid');
+    g.style.setProperty('--shape', deck.shape);
+    $('#clicker').style.setProperty('--shape', deck.shape);
+    g.replaceChildren(...deck.slides.map((s, i) => {
+      const b = document.createElement('button');
+      b.className = s.hidden ? 'skip' : '';
+      b.setAttribute('aria-label', 'Slide ' + (i + 1));
+      b.innerHTML = '<span class="im"><img alt="" loading="lazy" decoding="async"></span><span class="num" data-no-i18n><b></b><span></span></span>';
+      b.querySelector('img').src = slideUrl(deck, i, big() ? 640 : 320);
+      b.querySelector('b').textContent = i + 1;
+      b.querySelector('.num span').textContent = s.title;
+      if (s.hidden) b.title = 'Hidden slide';
+      b.onclick = () => showSlide(i);
+      return b;
+    }));
+    $('#dFiles').hidden = true; $('#dOpen').hidden = false;
+    document.body.classList.toggle('deck', onDecks());
+    window.scrollTo(0, 0);
+    followDeck(state.screen || {});
+    const on = g.children[at];
+    if (on && at > 3) on.scrollIntoView({ block: 'center' });
+    return true;
+  }
+  function closeDeck() {
+    deck = null;
+    document.body.classList.remove('deck');
+    $('#dOpen').hidden = true; $('#dFiles').hidden = false;
+    $('#dGrid').replaceChildren();
+    followDeck(state.screen || {});
+    loadDecks();
+  }
+  $('#dBack').onclick = closeDeck;
+
+  // the computer says what is on the screen: the open one follows (its arrows, another phone), but for presses it has not
+  // answered yet
+  function followDeck(sc) {
+    const on = sc.deck || null, box = $('#dNow'), sig = on ? on.id + ':' + on.i + ':' + on.n : '';
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.replaceChildren();
+      if (on) {
+        const r = fRow('slides', on.name, `Slide ${on.i + 1} of ${on.n}`);
+        r.querySelector('b').dataset.noI18n = '';
+        r.firstChild.appendChild(mkBtn('Slides', () => openDeck(on.id), 'ghost'));
+        r.firstChild.appendChild(mkBtn('Clicker', () => clickNow(on.id)));
+        box.appendChild(r);
+      }
+      box.hidden = !on;
+    }
+    if (!deck) return;
+    if (!waits) {
+      up = !!on && on.id === deck.id;
+      if (up) at = on.i;
+    }
+    paintDeck();
+  }
+  // the slide a press leads to, as the computer counts (those left out are passed over); null: there is none that way
+  function leadsTo(by) {
+    const n = deck.slides.length;
+    let i = up ? at + by : at < 0 ? 0 : by < 0 ? at : at + 1;
+    while (i >= 0 && i < n && deck.slides[i].hidden && (up || i !== at)) i += by;
+    return i >= 0 && i < n ? i : null;
+  }
+  const buzz = p => { if (navigator.vibrate) navigator.vibrate(p); };
+  async function step(by) {
+    if (!deck) return;
+    const to = leadsTo(by);
+    buzz(to == null ? [20, 70, 20] : 18);
+    if (to == null) { toast(by > 0 ? 'That was the last slide' : 'This is the first slide'); return; }
+    await moveTo(to, 'deck-step', { id: deck.id, by });
+  }
+  const showSlide = i => moveTo(i, 'deck-show', { id: deck.id, i });
+  async function moveTo(to, action, more) {
+    at = to; up = true; waits++;
+    paintDeck();
+    if ($('#clicker').hidden) { const b = $('#dGrid').children[to]; if (b && action === 'deck-step') b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    const j = await act(action, more);
+    waits--;
+    followDeck((j || state).screen || {});
+    return j;
+  }
+  function paintDeck() {
+    if (!deck) return;
+    [...$('#dGrid').children].forEach((b, i) => { b.classList.toggle('on', up && i === at); b.classList.toggle('at', !up && i === at); });
+    paintClicker();
+  }
+
+  // ---- the clicker
+  // (a picture takes the place of the last one once it is there)
+  function putPic(img, url) {
+    if (img.dataset.want === url) return;
+    img.dataset.want = url;
+    if (!url) { img.removeAttribute('src'); return; }
+    const p = new Image();
+    p.onload = () => { if (img.dataset.want === url) img.src = url; };
+    p.src = url;
+  }
+  function paintClicker() {
+    if ($('#clicker').hidden || !deck) return;
+    const n = deck.slides.length, now = at < 0 ? leadsTo(1) : at, next = at < 0 && !up ? null : leadsTo(1), prev = leadsTo(-1), sc = state.screen || {};
+    $('#cName').textContent = deck.name;
+    $('#cNum').textContent = `Slide ${(now || 0) + 1} of ${n}`;
+    putPic($('#cPic'), slideUrl(deck, now || 0, 1280));
+    $('#cNow').classList.toggle('off', !up);
+    $('#cOff').textContent = up ? '' : at < 0 ? 'Not on the screen yet. Next shows it.'
+      : sc.type === 'clear' ? 'The screen is clear. Back shows this slide again.' : 'Something else is on the screen. Back shows this slide again.';
+    putPic($('#cNextPic'), next == null ? '' : slideUrl(deck, next, 320));
+    $('#cNextRow').style.visibility = at < 0 ? 'hidden' : '';
+    $('#cNextRow').classList.toggle('last', next == null);
+    $('#cNextName').textContent = next == null ? 'Last slide' : deck.slides[next].title || 'Slide ' + (next + 1);
+    $('#cNext').classList.toggle('end', leadsTo(1) == null);
+    $('#cPrev').classList.toggle('end', prev == null);
+    $('#cClear').textContent = up || at < 0 ? 'Clear' : 'Show again';
+    $('#cClear').disabled = at < 0;
+    // (the computer is asked every second or two: the rest only as something changed)
+    const here = [deck.id, deck.v, now, up].join();
+    if (here === told) return;
+    told = here;
+    // the ones beside it, at hand for the next press
+    for (const i of [next, prev]) if (i != null) { const p = new Image(); p.src = slideUrl(deck, i, 1280); }
+    tellPhone(now || 0, n);
+  }
+  function openClicker() {
+    if (!deck || !$('#clicker').hidden) return;
+    $('#clicker').hidden = false;
+    document.body.classList.add('clicking');
+    // (the phone's own Back leaves the clicker, not the page)
+    try { history.pushState({ clicker: 1 }, ''); } catch { /* ignore */ }
+    awake(true);
+    told = '';
+    paintClicker();
+  }
+  function closeClicker(byBack) {
+    if ($('#clicker').hidden) return;
+    $('#clicker').hidden = true;
+    document.body.classList.remove('clicking');
+    awake(false);
+    if (!byBack && history.state && history.state.clicker) history.back();
+    const b = $('#dGrid').children[at];
+    if (b) b.scrollIntoView({ block: 'center' });
+  }
+  async function clickNow(id) {
+    openTab('decks');
+    // (at once: only a tap may let the film play)
+    still(true);
+    if ((deck && deck.id === id) || await openDeck(id)) openClicker(); else still(false);
+  }
+  window.addEventListener('popstate', () => closeClicker(true));
+  $('#dClick').onclick = openClicker;
+  $('#nowClick').onclick = () => { if (state.screen && state.screen.deck) clickNow(state.screen.deck.id); };
+  $('#cClose').onclick = () => closeClicker();
+  $('#cNext').onclick = () => step(1);
+  $('#cPrev').onclick = () => step(-1);
+  $('#cClear').onclick = async () => {
+    if (!up) { step(-1); return; }
+    up = false; waits++; paintDeck();
+    await act('clear');
+    waits--;
+    followDeck(state.screen || {});
+  };
+  // a finger drawn over the slide: to the left the next one
+  {
+    const box = $('#cNow');
+    let from = null;
+    box.addEventListener('pointerdown', e => { from = e.clientX; try { box.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
+    box.addEventListener('pointerup', e => { const d = from == null ? 0 : e.clientX - from; from = null; if (Math.abs(d) > 40) step(d < 0 ? 1 : -1); });
+    box.addEventListener('pointercancel', () => { from = null; });
+  }
+  // a clicker or a keyboard paired with the phone
+  const KEYS = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': 1, Enter: 1, MediaTrackNext: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1, Backspace: -1, MediaTrackPrevious: -1 };
+  document.addEventListener('keydown', e => {
+    if ($('#clicker').hidden || !deck) return;
+    if (e.key === 'Escape') { closeClicker(); return; }
+    if (e.key === 'b' || e.key === '.') { e.preventDefault(); $('#cClear').click(); return; }
+    if (!KEYS[e.key]) return;
+    e.preventDefault();
+    if (!e.repeat) step(KEYS[e.key]);
+  });
+  // the phone's screen stays on, and its media buttons (a headset's, the locked phone's) move the slides
+  let lockOn = null;
+  // 12 s of silence, a sound of its own (a film's would end as the phone is locked)
+  function silence() {
+    const n = 192000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);          // (16 bits, 8 kHz)
+    const put = (i, s) => [...s].forEach((c, k) => { b[i + k] = c.charCodeAt(0); });
+    put(0, 'RIFF'); put(8, 'WAVEfmt '); put(36, 'data');
+    [[4, 36 + n], [16, 16], [24, 8000], [28, 16000], [40, n]].forEach(([i, x]) => v.setUint32(i, x, true));
+    [[20, 1], [22, 1], [32, 2], [34, 16]].forEach(([i, x]) => v.setUint16(i, x, true));
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
+  // (the film: where the page may not ask for the screen to stay on, without https; only while it is seen)
+  function still(on) {
+    const run = (v, on, src) => {
+      if (!on) { v.pause(); return; }
+      if (!v.src) v.src = src();
+      const p = v.play();
+      if (p && p.catch) p.catch(() => {});
+    };
+    run($('#hush'), on, silence);
+    // (begun again before its end: an iPhone goes to sleep under a film that is marked to loop)
+    $('#still').ontimeupdate = e => { if (e.target.currentTime > 8) e.target.currentTime = 0.2; };
+    if (!navigator.wakeLock) run($('#still'), on && document.visibilityState === 'visible', () => FILM);
+  }
+  async function awake(on) {
+    still(on);
+    try {
+      if (on) { if (!lockOn && navigator.wakeLock && document.visibilityState === 'visible') { lockOn = await navigator.wakeLock.request('screen'); lockOn.addEventListener('release', () => { lockOn = null; }); } }
+      else if (lockOn) { const l = lockOn; lockOn = null; await l.release(); }
+    } catch { /* the film alone */ }
+    if (!('mediaSession' in navigator)) return;
+    const m = navigator.mediaSession, set = (a, f) => { try { m.setActionHandler(a, f); } catch { /* not on this phone */ } };
+    const go = by => () => { still(true); step(by); };
+    set('nexttrack', on ? go(1) : null);
+    set('previoustrack', on ? go(-1) : null);
+    // (play and pause move nothing: a phone sends pause by itself as earphones are taken out or let go of, too; with this it
+    // plays on. A headset with one button sends next when it is pressed twice.)
+    const stay = on ? () => still(true) : null;
+    set('play', stay);
+    set('pause', stay);
+    if (!on) m.metadata = null;
+  }
+  function tellPhone(i, n) {
+    if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
+    const say = window.I18N ? window.I18N.t : x => x;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: say(`Slide ${i + 1} of ${n}`), artist: deck.name, artwork: [{ src: location.origin + slideUrl(deck, i, 640), sizes: '640x360', type: 'image/jpeg' }] });
+  }
+  // (locked, or back again: which of the two plays changes, and the screen's lock has to be asked for anew)
+  document.addEventListener('visibilitychange', () => { if (!$('#clicker').hidden) awake(true); });
+
   // ---- the screen
-  $('#next').onclick = () => actSoon('next');
-  $('#prev').onclick = () => actSoon('prev');
+  $('#next').onclick = () => (onDecks() ? step(1) : actSoon('next'));
+  $('#prev').onclick = () => (onDecks() ? step(-1) : actSoon('prev'));
   $('#latest').onclick = () => actSoon('show-latest');
   $('#clear').onclick = () => act('clear');
   $('#back').onclick = () => act('back');          // what was on the screen before: undoes a wrong change
@@ -1203,6 +1571,7 @@
     if (!TAB[tab]) tab = VIEWER ? 'live' : 'screen';
     document.querySelectorAll('.tabs button').forEach(x => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-current', on ? 'page' : 'false'); });
     document.body.dataset.tab = tab;
+    document.body.classList.toggle('deck', tab === 'decks' && !!deck);
     for (const id of Object.keys(TAB)) $('#' + id).hidden = tab !== id;
     try { sessionStorage.setItem(TABKEY, tab); } catch { /* ignore */ }
     lock(document.body.classList.contains('locked'));
@@ -1211,6 +1580,7 @@
     window.scrollTo(0, 0);
     if (tab === 'videos' && !library.length) loadLibrary();
     if (tab === 'bible' && !books.length) loadBooks();
+    if (tab === 'decks') { if (!deck) loadDecks(); $('#nextLabel').textContent = 'Next slide'; }
     if (tab === 'translate') loadScreenText();
     if (tab === 'share') paintShare();
     if (tab === 'live') { pollLive(); setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50); }

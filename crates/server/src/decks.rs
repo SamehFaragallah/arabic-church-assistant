@@ -3,11 +3,14 @@
 //! open in a middle column its contents and the user can press on each slide to make it live. Do this in a very optimized
 //! way", "it should also check other drives and flash drives too"). The files are found and their slides drawn by aca-decks;
 //! a slide goes on the screen as a picture (data\decks\deck~….jpg), so every display shows it as it shows pictures.
-//! Only this computer's own console may ask (routes.rs).
+//! Only this computer's own console may ask (routes.rs) by a file's place. The phone remote (28 Dec 2026, the user: "I want a
+//! way to see the PowerPoints tab to select the PowerPoint and be able to use the phone like a clicker") knows each by a key
+//! and is told nothing of where it is; it can ask for the presentations that were found, and those on the screen or in the plan.
 use crate::{Server, images, js, lk, plan::obj};
 use aca_decks::{Deck, Finder};
 use aca_host::Response;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
@@ -25,6 +28,10 @@ pub(crate) struct Decks {
     open: Mutex<Vec<(String, Arc<Deck>)>>,
     /// one slide's picture is made at a time (the ones beside it are made ahead)
     making: Mutex<()>,
+    /// where each one that was on the screen is: its slide shown last
+    at: Mutex<HashMap<String, usize>>,
+    /// one press of a phone's clicker is answered at a time (each counts from where the last one led)
+    stepping: Mutex<()>,
 }
 
 /// A deck's own name in the pictures' names: its file as it is now (another one when it is saved again)
@@ -35,6 +42,13 @@ fn id_of(path: &str) -> String {
     if let Ok(m) = std::fs::metadata(path) {
         (m.len(), m.modified().ok()).hash(&mut h);
     }
+    format!("{:016x}", h.finish())
+}
+/// What a phone calls a presentation: the same each time, and nothing of where its file is
+fn key_of(path: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    ("deck", path).hash(&mut h);
     format!("{:016x}", h.finish())
 }
 fn name_of(path: &str) -> String {
@@ -187,21 +201,28 @@ impl Server {
         std::fs::write(&half, bytes).and_then(|_| std::fs::rename(&half, &file)).map_err(|e| format!("The slide’s picture could not be written: {e}"))?;
         Ok(name)
     }
-    /// `POST /api/decks/show { path, i, why }`: a slide on the screen; the ones beside it are made ready
+    /// `POST /api/decks/show { path, i, why }`
     pub(crate) fn deck_show(&self, b: &Value) -> Response {
-        let path = js::str_or(b.get("path"), "");
         let i = b.get("i").and_then(Value::as_u64).unwrap_or(0) as usize;
-        let made = self.deck(&path).and_then(|d| if i < d.slides().len() { self.deck_picture(&d, &path, i).map(|n| (d, n)) } else { Err("There is no such slide.".into()) });
-        let (d, name) = match made {
-            Ok(x) => x,
-            Err(e) => return Response::error(400, &e),
-        };
-        let n = d.slides().len();
+        match self.deck_up(&js::str_or(b.get("path"), ""), i, &js::str_or(b.get("why"), "operator")) {
+            Ok(name) => Response::ok(&json!({ "ok": true, "name": name })),
+            Err(e) => Response::error(400, &e),
+        }
+    }
+    /// A slide on the screen; the ones beside it are made ready. Its picture's name.
+    fn deck_up(&self, path: &str, i: usize, why: &str) -> Result<String, String> {
+        let d = self.deck(path)?;
+        if i >= d.slides().len() {
+            return Err("There is no such slide.".into());
+        }
+        let name = self.deck_picture(&d, path, i)?;
+        lk(&self.decks.at).insert(path.into(), i);
+        let (path, n) = (path.to_string(), d.slides().len());
         // (hidden: those left out when it is shown, for the arrows to pass over)
         let hidden: Vec<usize> = d.slides().iter().enumerate().filter(|s| s.1.hidden).map(|s| s.0).collect();
         let mut image = json!({ "name": name, "url": format!("/images/{}", images::encode_uri_component(&name)), "zoom": 1, "x": 0.5, "y": 0.5,
             "deck": { "path": path, "name": name_of(&path), "i": i, "n": n, "hidden": hidden } });
-        let why = js::slice(&js::str_or(b.get("why"), "operator"), 30);
+        let why = js::slice(why, 30);
         self.locked(|st, fx| {
             self.as_turned(st, Some(&mut image)); // (what the phones ask for it by)
             self.set_screen_in(st, fx, obj(json!({ "type": "image", "image": image })), &why);
@@ -215,6 +236,103 @@ impl Server {
                 }
             });
         }
-        Response::ok(&json!({ "ok": true, "name": name }))
+        Ok(name)
+    }
+
+    // ------------------------------------------------------------------ for the phone remote
+    /// The file of the presentation a phone names by its key: the one on the screen, one of the plan's, or one of those found.
+    fn deck_of(&self, key: &str) -> Result<String, String> {
+        let own = {
+            let st = lk(&self.st);
+            let on = st.screen.get("image").and_then(|i| i.get("deck")).and_then(|d| d.get("path")).and_then(Value::as_str).map(str::to_string);
+            let plan = crate::plan::items(&st.plan).into_iter().filter(|it| it.get("kind").and_then(Value::as_str) == Some("deck"));
+            on.into_iter().chain(plan.filter_map(|it| it.get("path").and_then(Value::as_str).map(str::to_string))).collect::<Vec<_>>()
+        };
+        let known = own.into_iter().chain(lk(&self.decks.at).keys().cloned().collect::<Vec<_>>()).find(|p| key_of(p) == key);
+        known.or_else(|| self.finder().list().iter().map(|f| f.path.to_string_lossy().into_owned()).find(|p| key_of(p) == key)).ok_or_else(|| "This file is no longer there.".into())
+    }
+    /// What the phone is told of the presentation on the screen: its key, its name, and which slide of how many it is at.
+    pub(crate) fn deck_for_phone(d: &Value) -> Option<Value> {
+        let path = d.get("path").and_then(Value::as_str)?;
+        Some(json!({ "id": key_of(path), "name": d.get("name"), "i": d.get("i"), "n": d.get("n") }))
+    }
+    /// The phone's list, as `decks_list`.
+    pub(crate) fn decks_for_phone(&self, n: usize, q: &str) -> Value {
+        let mut l = self.decks_list(n, q);
+        for f in l["files"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+            let path = f.remove("path");
+            f.insert("id".into(), json!(key_of(path.as_ref().and_then(Value::as_str).unwrap_or(""))));
+        }
+        l
+    }
+    /// One of them opened: `{ id, name, v, shape, slides: [{ title, hidden }] }`. (v: another one when the file is saved again; a
+    /// slide with no title has its first words.)
+    pub(crate) fn deck_open_for_phone(&self, key: &str) -> Result<Value, String> {
+        let path = self.deck_of(key)?;
+        let d = self.deck(&path)?;
+        let (w, h) = d.size();
+        let slides: Vec<Value> = d
+            .slides()
+            .iter()
+            .map(|s| {
+                let first = if s.title.trim().is_empty() { s.text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("") } else { s.title.trim() };
+                json!({ "title": js::slice(&first.split_whitespace().collect::<Vec<_>>().join(" "), 80), "hidden": s.hidden })
+            })
+            .collect();
+        let at = lk(&self.decks.at).get(&path).copied();
+        Ok(json!({ "id": key, "name": name_of(&path), "v": id_of(&path), "shape": w / h.max(1.0), "slides": slides, "at": at }))
+    }
+    /// A slide of it on the screen.
+    pub(crate) fn deck_show_for_phone(&self, key: &str, i: usize) -> Result<(), String> {
+        self.deck_up(&self.deck_of(key)?, i, "phone").map(|_| ())
+    }
+    /// The phone as a clicker: the slide after the one it is at, or the one before it (those left out are passed over). With
+    /// something else on the screen (a verse that came up by itself, or nothing) forward goes on, and back shows the slide that
+    /// was there. False: there is none that way.
+    pub(crate) fn deck_step(&self, key: &str, by: i64) -> Result<bool, String> {
+        let _one = lk(&self.decks.stepping);
+        let path = self.deck_of(key)?;
+        let d = self.deck(&path)?;
+        let up = {
+            let st = lk(&self.st);
+            let on = st.screen.get("image").and_then(|i| i.get("deck"));
+            on.filter(|d| d.get("path").and_then(Value::as_str) == Some(path.as_str())).and_then(|d| d.get("i")).and_then(Value::as_u64).map(|i| i as i64)
+        };
+        let last = lk(&self.decks.at).get(&path).map(|i| *i as i64);
+        let by = if by < 0 { -1 } else { 1 };
+        let mut i = match (up, last) {
+            (Some(i), _) => i + by,
+            (None, Some(i)) if by < 0 => i,
+            (None, Some(i)) => i + 1,
+            (None, None) => 0,
+        };
+        while d.slides().get(i.max(0) as usize).is_some_and(|s| s.hidden) && i >= 0 && !(up.is_none() && last == Some(i)) {
+            i += by;
+        }
+        if i < 0 || i as usize >= d.slides().len() {
+            return Ok(false);
+        }
+        self.deck_up(&path, i as usize, "phone").map(|_| true)
+    }
+    /// `GET /api/remote/slide?pin=…&d=…&i=0&w=640`: a slide as a picture for the phone's page (a few sizes; the last ones kept)
+    pub(crate) fn deck_slide_for_phone(&self, key: &str, i: usize, w: u32) -> Response {
+        let w = [320, 640, 1280].into_iter().find(|x| w <= *x).unwrap_or(1280);
+        let made = (|| {
+            let path = self.deck_of(key)?;
+            let k = format!("{MARK}{}~{i}~{w}", id_of(&path));
+            if let Some(b) = lk(&self.st).thumbs.get(&k) {
+                return Ok(b);
+            }
+            let d = self.deck(&path)?;
+            let px = d.draw(i, w).ok_or_else(|| d.trouble().unwrap_or_else(|| "This slide could not be drawn.".into()))?;
+            let b = Arc::new(images::jpeg(px, if w > 640 { 85 } else { 78 }).ok_or("This slide could not be drawn.")?);
+            lk(&self.st).thumbs.keep(&k, b.clone());
+            Ok::<_, String>(b)
+        })();
+        match made {
+            // (its address has the file's version in it: another one when it is saved again)
+            Ok(b) => Response::new(200, "image/jpeg", b.as_ref().clone()).header("Cache-Control", "private, max-age=86400"),
+            Err(e) => Response::error(404, &e),
+        }
     }
 }

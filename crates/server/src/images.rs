@@ -69,10 +69,10 @@ pub struct Made {
     bytes: usize,
 }
 impl Made {
-    fn get(&self, k: &str) -> Option<Arc<Vec<u8>>> {
+    pub(crate) fn get(&self, k: &str) -> Option<Arc<Vec<u8>>> {
         self.of.get(k).cloned()
     }
-    fn keep(&mut self, k: &str, b: Arc<Vec<u8>>) {
+    pub(crate) fn keep(&mut self, k: &str, b: Arc<Vec<u8>>) {
         self.bytes += b.len();
         self.order.push_back(k.into());
         if let Some(was) = self.of.insert(k.into(), b) {

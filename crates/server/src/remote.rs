@@ -336,6 +336,25 @@ impl Server {
                 let Some(name) = self.image_name(g(b, "name")) else { return ok_err(404, "That picture is not there any more.") };
                 self.put_picture(&name, (json!(1), json!(0.5), json!(0.5)), "phone", false);
             }
+            // PowerPoint (28 Dec 2026): the presentations on the computer, one of them opened, a slide tapped, and the clicker
+            "decks" => {
+                let n = js::parse_int(g(b, "n")).unwrap_or(10).clamp(1, 100) as usize;
+                extra.insert("decks".into(), self.decks_for_phone(n, &js::slice(&s("q"), 100)));
+            }
+            "decks-search" => _ = self.decks_search(),
+            "deck-open" => match self.deck_open_for_phone(&s("id")) {
+                Ok(d) => _ = extra.insert("deck".into(), d),
+                Err(e) => return ok_err(400, &e),
+            },
+            "deck-show" => {
+                if let Err(e) = self.deck_show_for_phone(&s("id"), js::parse_int(g(b, "i")).unwrap_or(-1).max(-1) as usize) {
+                    return ok_err(400, &e);
+                }
+            }
+            "deck-step" => match self.deck_step(&s("id"), js::parse_int(g(b, "by")).unwrap_or(1)) {
+                Ok(moved) => _ = extra.insert("moved".into(), json!(moved)),
+                Err(e) => return ok_err(400, &e),
+            },
             "back" => {
                 let m = if self.screen_back() { "Back to what was on screen before." } else { "Nothing to go back to." };
                 extra.insert("message".into(), json!(m));
@@ -605,6 +624,8 @@ impl Server {
         let deck = image.and_then(|i| i.get("deck"));
         js::put(&mut scr, "slide", song.map(|s| s.get("slide")).or(deck.map(|d| d.get("i"))).map(|n| js::num(js::number(n) + 1.0)));
         js::put(&mut scr, "total", song.map(|s| s.get("total").cloned().unwrap_or(Value::Null)).or(deck.and_then(|d| d.get("n")).cloned()));
+        // (which presentation, for the remote's PowerPoint tab)
+        js::put(&mut scr, "deck", deck.filter(|_| viewer.is_none()).and_then(Self::deck_for_phone));
         scr.insert("key".into(), text.get("key").cloned().unwrap_or(Value::Null));
         // (the picture itself, by its key, and the part of it that is on the screen)
         js::put(&mut scr, "pic", image.map(|i| json!({ "k": i.get("k"), "zoom": i.get("zoom"), "x": i.get("x"), "y": i.get("y") })));

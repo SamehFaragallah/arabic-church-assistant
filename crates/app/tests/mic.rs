@@ -83,6 +83,10 @@ fn program(name: &str) -> Run {
     parts.host = Arc::new(NoDevices);
     parts.engine_dir = root().join("engine");
     let speech = Arc::new(aca_speech::Speech::new(parts, aca_speech::speech::Waits::default()));
+    // (ACA_TEST_DEVICE=cpu: while a game has the graphics card)
+    if let Ok(d) = std::env::var("ACA_TEST_DEVICE") {
+        aca_speech_api::SpeechEngine::set_config(speech.as_ref(), json!({ "device": d }));
+    }
     let net = internet();
     let data = scratch(name);
     let set = std::fs::read_to_string(data.join("settings.json")).expect("settings").replace("\"recordService\":false", "\"recordService\":true");
