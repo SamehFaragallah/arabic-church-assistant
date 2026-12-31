@@ -148,6 +148,8 @@ fn tabs(c: &mut Console, l: &str) {
     for (what, state, message, url, lan) in [
         ("starting", "starting", "Opening a temporary address on trycloudflare.com…", "", lan),
         ("getting", "starting", "Getting cloudflared from Cloudflare (once, about 40 MB)…", "", lan),
+        ("slow", "starting", "Cloudflare is slow to open new links right now. It can take some minutes. The code comes by itself.", "", lan),
+        ("slow-no-network", "starting", "Cloudflare is slow to open new links right now. It can take some minutes. The code comes by itself.", "", ""),
         ("no-internet", "error", "x", "", lan),
         ("no-network", "error", "x", "", ""),
         ("on", "on", "", web, lan),

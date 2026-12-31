@@ -629,6 +629,8 @@ impl Settings {
         .align_x(if aca_ui::i18n::is_rtl() { iced::Alignment::End } else { iced::Alignment::Start });
         if failed {
             side = side.push(btn("Try again", B::Normal, true, None, Some(Message::PhoneAgain)));
+        } else if p.state == "starting" && p.message.starts_with("Cloudflare is slow") {
+            side = side.push(sd(&p.message));
         }
         let body = container(row![code, side].spacing(18).align_y(MID)).padding(Padding { top: 4.0, right: 16.0, bottom: 16.0, left: 48.0 }).width(Length::Fill);
         column![hline(Color::TRANSPARENT), head, body].into()
@@ -1356,36 +1358,35 @@ impl Settings {
     }
 
     pub(crate) fn remote_part(&self) -> Element<'_, Message> {
-        let urls = remote_urls(&self.status);
-        let mut url_col = column![].spacing(4);
-        if self.status.is_null() {
-            url_col = url_col.push(code("…"));
-        } else if urls.is_empty() {
-            url_col = url_col.push(sd("This PC is not on a network right now."));
-        } else {
-            for u in &urls {
-                url_col = url_col.push(code(u));
-            }
-        }
+        let address = lan_remote(&self.status);
         let pin = if self.pin.is_empty() { "····".to_string() } else { self.pin.clone() };
         let f = consolas(600);
         let pin = T::new(pin, f, 15.0, aca_ui::fonts::normal_line_height(f), GOLD).spaced(0.3);
         // (the last letter's room too, as the browser had it)
         let pin_w = pin.natural().max(4.0 * 15.0 * 0.85);
         let pinbox = container(container(pin.shrink()).width(pin_w)).height(32.0).center_y(32.0).padding(pad(0.0, 14.0, 0.0, 14.0)).style(boxed(FIELD, LINE, 7.0));
-        let top = column![
-            sd("For whoever runs the screen: verses, songs, the next slide, videos and messages."),
-            column![tx("On a phone on the same Wi-Fi, open", 13.0, TEXT, 500), url_col].spacing(6),
-            row![tx("and enter the PIN", 13.0, TEXT, 500), pinbox].spacing(10).align_y(MID),
-            rich(&[("The first time, the phone warns about the address: choose", true, H3, 400), (" ", false, H3, 400), ("Advanced → Proceed", true, H3, 400), (".", false, H3, 400)], 12.0),
-        ]
-        .spacing(10)
-        .padding(14);
+        let mut top = column![sd("For whoever runs the screen: verses, songs, the next slide, videos and messages.")].spacing(12).padding(14);
+        if self.status.is_null() {
+            top = top.push(code("…"));
+        } else if address.is_empty() {
+            top = top.push(sd("This PC is not on a network right now."));
+        } else {
+            let mut scan = row![].spacing(14).align_y(MID);
+            if let Some((_, qr)) = &self.lan_qr {
+                scan = scan.push(qr_box(qr.clone()));
+            }
+            let what = column![tx("Scan it with a phone on the same Wi-Fi", 13.5, TEXT, 600), sd("The remote opens at once, with no PIN to type.")].spacing(6).width(Length::Fill);
+            top = top.push(scan.push(what)).push(column![tx("Or open this address on the phone", 13.0, TEXT, 500), code(&address)].spacing(6));
+            top = top.push(row![tx("and enter the PIN", 13.0, TEXT, 500), pinbox].spacing(10).align_y(MID));
+        }
         let tv = self.tunnel.as_ref().map(tunnel_view);
-        let (disabled, checked, note) = match &tv {
+        let (disabled, checked, mut note) = match &tv {
             Some(v) => (v.disabled, v.checked, v.note.clone()),
             None => (false, false, String::new()),
         };
+        if self.tunnel_new_until.is_some() && tv.as_ref().is_some_and(|v| v.url.is_some()) {
+            note = "This is the new link. The old one no longer works.".into();
+        }
         let sw = switch(checked, disabled.then_some((0.5, PANEL)));
         let srow = button(
             row![
@@ -1407,7 +1408,7 @@ impl Settings {
             let copied = self.tunnel_copied_until.is_some();
             let qside = column![
                 sd("Scan it with the phone's camera."),
-                code(&url),
+                code(&short_link(&url)),
                 bts(vec![
                     btn(if copied { "Copied" } else { "Copy link" }, B::Normal, true, None, Some(Message::TunnelCopy)),
                     btn("New link", B::Normal, true, None, Some(Message::TunnelNew)),

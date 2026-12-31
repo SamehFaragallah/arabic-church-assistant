@@ -148,7 +148,7 @@ impl Console {
         let code: El = match self.scr.qr.get(url).filter(|_| state == "on") {
             Some(d) => qr(d, QR),
             None => {
-                let said = if failed { "This needs the internet: a phone gives its microphone only to a secure page (https)." } else if message.starts_with("Getting cloudflared") { message.as_str() } else { "Making the link. It can take half a minute…" };
+                let said = if failed { "This needs the internet: a phone gives its microphone only to a secure page (https)." } else if message.starts_with("Getting cloudflared") || message.starts_with(crate::images::SLOW) { message.as_str() } else { "Making the link. It can take half a minute…" };
                 let c = column![icon("phone", 34.0, th::MUTED), words(t(said), 13.0, 400, th::SOFT).line_height(1.5).align(Align::Center).width(Length::Fill)].spacing(14).align_x(Alignment::Center);
                 container(c).padding(18).center(QR).style(|_| th::boxed(th::FIELD, th::LINE_2, 6.0)).into()
             }

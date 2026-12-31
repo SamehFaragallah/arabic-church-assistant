@@ -556,16 +556,25 @@ pub fn cast_wireless(mac: bool) -> &'static str {
 }
 
 /// The phone remote's addresses (https first) and the viewer's on this network, from /api/status.
-pub fn remote_urls(st: &Value) -> Vec<String> {
-    let pick = |k: &str| st.get(k).and_then(Value::as_array).filter(|a| !a.is_empty()).cloned();
-    let list = pick("secureAddresses").or_else(|| pick("addresses")).unwrap_or_default();
-    list.iter().map(|a| format!("{}/remote", str_of(Some(a)))).collect()
-}
-pub fn lan_viewer(st: &Value) -> String {
+/// A page on this network ("": there is none): the plain address, which a phone opens without a warning. (The https one is for
+/// the remote's microphone; the page says so where it is needed.)
+fn lan_page(st: &Value, page: &str) -> String {
     match st.get("addresses").and_then(Value::as_array).and_then(|a| a.first()) {
-        Some(a) if truthy(Some(a)) => format!("{}/viewer", str_of(Some(a))),
+        Some(a) if truthy(Some(a)) => format!("{}/{page}", str_of(Some(a))),
         _ => String::new(),
     }
+}
+/// A long link as it is shown: its beginning and its end, which is what a new one has different (cut off at the end, every new link
+/// looked like the old one)
+pub fn short_link(url: &str) -> String {
+    let c: Vec<char> = url.chars().collect();
+    if c.len() <= 27 { url.into() } else { format!("{}…{}", c[..17].iter().collect::<String>(), c[c.len() - 9..].iter().collect::<String>()) }
+}
+pub fn lan_remote(st: &Value) -> String {
+    lan_page(st, "remote")
+}
+pub fn lan_viewer(st: &Value) -> String {
+    lan_page(st, "viewer")
 }
 
 /// tunnelPaint(st)
@@ -624,6 +633,15 @@ pub fn playlist_line(p: &Value) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+    /// The remote on this network: the first address (the one phones can reach), the plain one
+    #[test]
+    fn the_remote_on_this_network() {
+        let st = json!({ "addresses": ["http://192.168.1.183:5050", "http://172.23.144.1:5050"], "secureAddresses": ["https://192.168.1.183:5443"] });
+        assert_eq!((lan_remote(&st), lan_viewer(&st)), ("http://192.168.1.183:5050/remote".to_string(), "http://192.168.1.183:5050/viewer".to_string()));
+        assert_eq!((lan_remote(&json!({ "addresses": [] })), lan_remote(&Value::Null)), (String::new(), String::new()));
+        assert_eq!(short_link("https://quiet-river-by-the-hill.trycloudflare.com/remote#t=AbCdEfGhIjKlMnOpQrStUvWxYz012345"), "https://quiet-riv…xYz012345");
+        assert_eq!(short_link("http://192.168.1.20:5050/r"), "http://192.168.1.20:5050/r");
+    }
     #[test]
     fn words_beside_the_sliders() {
         assert_eq!(lead_text(1.0), "1 s before the end");

@@ -268,6 +268,10 @@ pub struct Settings {
     phone: PhoneMic,
     tunnel: Option<Value>,
     tunnel_qr: Option<(String, image::Handle)>,
+    /// the remote's code for a phone on this network (its address with the PIN)
+    lan_qr: Option<(String, image::Handle)>,
+    /// "New link" was pressed: said for a while
+    tunnel_new_until: Option<Instant>,
     viewer_qr: Option<(String, image::Handle)>,
     lan_viewer: String,
     web_viewer: String,
@@ -293,6 +297,7 @@ pub struct Settings {
 struct PhoneMic {
     open: bool,
     state: String,
+    message: String,
     url: String,
     qr: Option<(String, image::Handle)>,
 }
@@ -385,6 +390,8 @@ impl Settings {
             phone: PhoneMic::default(),
             tunnel: None,
             tunnel_qr: None,
+            lan_qr: None,
+            tunnel_new_until: None,
             viewer_qr: None,
             lan_viewer: String::new(),
             web_viewer: String::new(),
@@ -592,6 +599,15 @@ impl Settings {
         self.tunnel = Some(st);
         self.viewer_paint();
     }
+    /// The remote's code for a phone on this network (30 Dec 2026, the user: "right away I tried to use my phone as a remote. It took
+    /// 30 seconds to create a QR code"): there at once, whatever Cloudflare does
+    fn lan_paint(&mut self) {
+        let page = lan_remote(&self.status);
+        let url = if page.is_empty() || self.pin.is_empty() { String::new() } else { format!("{page}#p={}", self.pin) };
+        if self.lan_qr.as_ref().is_none_or(|q| q.0 != url) {
+            self.lan_qr = Some(&url).filter(|u| !u.is_empty()).and_then(|u| qr::picture(u, 2, 4)).map(|h| (url, h));
+        }
+    }
     fn viewer_paint(&mut self) {
         let url = self.viewer_url();
         if !url.is_empty() && self.viewer_qr.as_ref().is_none_or(|q| q.0 != url) {
@@ -632,6 +648,7 @@ impl Settings {
             || self.update_poll_at.is_some()
             || self.keys.iter().any(|k| k.test_at.is_some())
             || self.tunnel_copied_until.is_some()
+            || self.tunnel_new_until.is_some()
             || self.viewer_copied_until.is_some()
             || self.viewer_shown_until.is_some()
             || self.fb_flash_until.is_some()
@@ -682,10 +699,12 @@ impl Settings {
                 self.lan_viewer = lan_viewer(&st);
                 self.status = st;
                 self.viewer_paint();
+                self.lan_paint();
             }
             Message::Pin(Ok(j)) => {
                 if truthy(j.get("pin")) {
                     self.pin = str_of(j.get("pin"));
+                    self.lan_paint();
                 }
             }
             Message::Speech(Ok(j)) => {
@@ -922,7 +941,7 @@ impl Settings {
             Message::PhoneAgain => return self.phone_link(),
             Message::PhoneLink(r) => {
                 let l = r.unwrap_or_else(|_| json!({ "state": "error" }));
-                (self.phone.state, self.phone.url) = (str_of(l.get("state")), str_of(l.get("url")));
+                (self.phone.state, self.phone.message, self.phone.url) = (str_of(l.get("state")), str_of(l.get("message")), str_of(l.get("url")));
                 let url = &self.phone.url;
                 if !url.is_empty() && self.phone.qr.as_ref().is_none_or(|q| &q.0 != url) {
                     self.phone.qr = qr::picture(url, 0, 6).map(|h| (url.clone(), h));
@@ -1139,7 +1158,10 @@ impl Settings {
 
             // ---- phone remote, viewer ----
             Message::TunnelToggle(on) => return self.tunnel_do(if on { "start" } else { "stop" }, "Starting…"),
-            Message::TunnelNew => return self.tunnel_do("renew", "Opening a new address…"),
+            Message::TunnelNew => {
+                self.tunnel_new_until = Some(Instant::now() + Duration::from_secs(12));
+                return self.tunnel_do("renew", "Making a new link…");
+            }
             Message::TunnelCopy => {
                 let url = self.tunnel.as_ref().and_then(|t| tunnel_view(t).url).unwrap_or_default();
                 if self.shell.copy(&url) {
@@ -1303,6 +1325,7 @@ impl Settings {
         gone(&mut self.saved_until);
         gone(&mut self.restart_until);
         gone(&mut self.tunnel_copied_until);
+        gone(&mut self.tunnel_new_until);
         gone(&mut self.viewer_copied_until);
         gone(&mut self.viewer_shown_until);
         gone(&mut self.fb_flash_until);

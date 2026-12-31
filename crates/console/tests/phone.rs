@@ -153,6 +153,7 @@ fn how_it_looks() {
         for (what, by_itself, state, message, url, here) in [
             ("starting", true, "starting", "Opening a temporary address on trycloudflare.com…", "", false),
             ("getting", true, "starting", "Getting cloudflared from Cloudflare (once, about 40 MB)…", "", false),
+            ("slow", true, "starting", "Cloudflare is slow to open new links right now. It can take some minutes. The code comes by itself.", "", false),
             ("no-internet", true, "error", "x", "", false),
             ("waiting", true, "on", "", URL, false),
             ("here", true, "on", "", URL, true),

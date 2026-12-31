@@ -219,12 +219,11 @@ impl Server {
             t.pictures()
         })
     }
-    /// A link of the tunnel's, which is opened for it (`open`: back when it is, or could not be, with its state)
+    /// A link of the tunnel's, which is opened for it (`open`: back when it is, or could not be, with its state). One that is being
+    /// opened already is not waited for again: each change is told.
     pub(crate) fn link_opened(&self, mut l: Value, open: fn(&dyn crate::Tunnel) -> Value) -> Value {
-        if l["state"] != "on" {
-            if l["state"] != "starting" {
-                (l["state"], l["message"]) = (json!("starting"), json!(""));
-            }
+        if l["state"] != "on" && l["state"] != "starting" {
+            (l["state"], l["message"]) = (json!("starting"), json!(""));
             let (t, me) = (self.parts().tunnel, self.me.clone());
             let _ = std::thread::Builder::new().name("aca-link".into()).spawn(move || {
                 let state = open(&*t);

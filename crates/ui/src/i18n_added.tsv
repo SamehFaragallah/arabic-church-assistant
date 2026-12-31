@@ -281,3 +281,10 @@ Its file is not there.	ملفه غير موجود.
 Its name has to end in .zip.	يجب أن ينتهي اسم الملف بـ .zip.
 The sounds are over 4 GB together: one file cannot hold them.	يزيد حجم الأصوات معًا على 4 GB، ولا يتسع لها ملف واحد.
 Nothing can be written there. Choose another folder.	لا يمكن الحفظ في هذا المكان. اختر مجلدًا آخر.
+Scan it with a phone on the same Wi-Fi	امسحه بموبايل متصل بشبكة الواي فاي نفسها
+The remote opens at once, with no PIN to type.	يفتح الريموت فورًا، دون كتابة الرقم السري.
+Or open this address on the phone	أو افتح هذا العنوان على الموبايل
+Making a new link…	يُجهَّز رابط جديد…
+This is the new link. The old one no longer works.	هذا هو الرابط الجديد. لم يعد الرابط القديم يعمل.
+Cloudflare is slow to open new links right now. It can take some minutes. The code comes by itself.	تتأخر Cloudflare الآن في فتح الروابط الجديدة. قد يستغرق ذلك بضع دقائق، ثم يظهر الرمز تلقائيًا.
+Cloudflare is slow to open new links right now. Until it has, this code works on the church Wi-Fi.	تتأخر Cloudflare الآن في فتح الروابط الجديدة. وحتى ذلك الحين، يعمل هذا الرمز على شبكة الواي فاي في الكنيسة.

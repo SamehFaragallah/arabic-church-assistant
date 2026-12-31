@@ -42,6 +42,10 @@ pub const ZONE: &str = "trycloudflare.com";
 /// Why there is no address though Cloudflare gave one: it does not lead to this computer (a network that lets cloudflared's own
 /// connection, port 7844, not through; or trouble at Cloudflare).
 pub const NOT_LED: &str = "Cloudflare gave an address, but does not connect it to this computer";
+/// Why there is no address: nobody could open the one Cloudflare gave, for half an hour.
+pub const NOT_MADE: &str = "Cloudflare gave an address, but did not make it known";
+/// What is said while Cloudflare takes its time.
+pub const SLOW: &str = "Cloudflare is slow to open new links right now. It can take some minutes. The code comes by itself.";
 /// cloudflared's file name on this system.
 pub const EXE: &str = if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" };
 
@@ -61,16 +65,18 @@ pub type ReachFn = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct TunnelWaits {
     /// for Cloudflare's address once cloudflared runs (45 s)
     pub address: Duration,
-    /// after that, for the address to be known, while it is said that it is not (40 s; 4 to 18 measured): it counts as open
-    /// then all the same
+    /// after that, for the address to be known, while it is said that it is not (30 minutes: Cloudflare took 4 to 18 s in
+    /// December 2026, and on some days 2 to 22 minutes; another address would begin that wait again): no address then
     pub known: Duration,
-    /// the same when that cannot be asked from here: a network that lets no such question out (20 s)
+    /// how long after it was given it is said that Cloudflare takes its time (20 s)
+    pub slow: Duration,
+    /// the wait when nothing of it can be asked from here (20 s): it counts as open then all the same
     pub unasked: Duration,
-    /// after that, for Cloudflare to lead from the address to this computer (90 s; once 45 measured): no address then
+    /// once it is known, for Cloudflare to lead from it to this computer (5 minutes; once 45 s measured): no address then
     pub answers: Duration,
     /// before a tunnel that dropped is opened again (3 s)
     pub restart: Duration,
-    /// after the app starts, before the tunnel is opened (5 s; and until the speech model is loaded, 30 s more at most)
+    /// after the app starts, before the tunnel is opened (1 s; and until the speech model is loaded, 30 s more at most)
     pub auto_start: Duration,
     /// kept open: how often it is looked whether there is internet again (20 s), and how long after Cloudflare gave no address
     /// it is asked again (1 minute, then twice as long each time, half an hour at most)
@@ -80,7 +86,7 @@ pub struct TunnelWaits {
 
 impl Default for TunnelWaits {
     fn default() -> Self {
-        TunnelWaits { address: Duration::from_secs(45), known: Duration::from_secs(40), unasked: Duration::from_secs(20), answers: Duration::from_secs(90), restart: Duration::from_secs(3), auto_start: Duration::from_secs(5), look: Duration::from_secs(20), refused: Duration::from_secs(60) }
+        TunnelWaits { address: Duration::from_secs(45), known: Duration::from_secs(30 * 60), slow: Duration::from_secs(20), unasked: Duration::from_secs(20), answers: Duration::from_secs(5 * 60), restart: Duration::from_secs(3), auto_start: Duration::from_secs(1), look: Duration::from_secs(20), refused: Duration::from_secs(60) }
     }
 }
 
@@ -95,7 +101,7 @@ pub struct TunnelOptions {
     pub on_change: Option<ChangeFn>,
     /// Where cloudflared is downloaded from ([`RELEASES`]; the file's name is added).
     pub releases: String,
-    /// When an address can be reached (asked of the servers that hold [`ZONE`]'s names; `None`: not asked, for a stand-in's).
+    /// When an address is known (asked of the servers that hold [`ZONE`]'s names; `None`: not asked, for a stand-in's).
     pub names: Option<NamesFn>,
     /// Whether the address leads to this computer (its page asked for there; `None`: not asked, for a stand-in's).
     pub answers: Option<NamesFn>,
@@ -206,7 +212,7 @@ struct Inner {
 }
 
 /// The phone remote from any network: the old `createTunnel` (start, stop, renew, status, installed, isToken).
-/// `Module`: `GET /api/tunnel` and `POST /api/tunnel` (on this PC only); its `start` opens the tunnel 5 s after the app
+/// `Module`: `GET /api/tunnel` and `POST /api/tunnel` (on this PC only); its `start` opens the tunnel a second after the app
 /// starts when `remoteTunnel` is on, its `stop` closes it.
 #[derive(Clone)]
 pub struct Tunnel(Arc<Inner>);
@@ -531,7 +537,7 @@ impl Tunnel {
     }
 
     /// Opens the tunnel (or waits for the start under way) and answers `status()`: on with its address, or the error.
-    /// Blocks until then (45 s at most once cloudflared runs; a first download of it takes longer).
+    /// Blocks until then: until the address works, which can take minutes.
     pub fn start(&self) -> Value {
         self.want(|st| &mut st.wanted);
         self.status()
@@ -613,12 +619,27 @@ impl Tunnel {
         set(st, fx, "off", "");
     }
 
-    /// A new address (and code): the old link stops working (the pictures' too, which gets a new one with it). With the
-    /// microphone's link open a phone may be speaking over that address: the remote gets a new code only.
+    /// "New link": the old one stops working, and there is another at once. What opens the remote is the code in its link, so that
+    /// is what is new while the address works: another address can take Cloudflare minutes, and a phone may be speaking over this
+    /// one. An address that does not lead here any more: a new one (the pictures' and the microphone's links get it with it).
+    /// (30 Dec 2026, the user: "when I press new link, it doesn't create a new link": with the microphone's link opened before, the
+    /// address stayed whether it worked or not.)
     pub fn renew(&self) -> Value {
+        let base = {
+            let st = lock(&self.0.st);
+            st.base.clone().filter(|_| st.state == "on" && st.proc.is_some())
+        };
+        // (asked three times: cloudflared may be connecting again just then)
+        let works = base.as_ref().zip(self.0.o.answers.as_ref()).is_some_and(|(b, leads)| {
+            (0..3).any(|i| {
+                thread::sleep(Duration::from_millis(if i > 0 { 700 } else { 0 }));
+                leads(b.trim_start_matches("https://")) != Some(false)
+            })
+        });
         self.section(|st, fx| {
-            if st.mic && st.state == "on" && st.proc.is_some() {
+            if works && st.base == base && st.state == "on" {
                 (st.wanted, st.token) = (true, random_code::<24>().ok());
+                fx.push(Fx::Log("Tunnel: a new link for the remote, at the same address".into()));
                 fx.push(Fx::Change(json!({ "state": "on", "message": "" })));
                 return;
             }
@@ -890,43 +911,62 @@ impl Tunnel {
         }
     }
 
-    // Cloudflare gives the address some seconds before anyone can reach it (24 Dec 2026, measured: 4 to 18). A phone that asks
-    // for it too early is told there is no such name, and it and its network remember that for a minute: a QR code scanned at
-    // once led nowhere. So the tunnel is open once the address is there (names.rs says who is asked, and why no other).
-    // And (26 Dec 2026) once Cloudflare leads from there to this computer, which once took 45 s more: until then whoever opens it
-    // gets Cloudflare's error. When that does not come, there is no address: the reason, and another one a little later (`keep`).
+    // Cloudflare gives the address before anyone can reach it: 4 to 18 s before in the week of 24 Dec 2026, and on some days minutes. A
+    // phone that asks for it too early is told there is no such name, and it and its network remember that for a minute: a QR code
+    // scanned at once led nowhere. (30 Dec 2026, the user: "when I scanned it, it just showed This site can't be reached": the
+    // address was not there for more than three minutes, and the code was shown after one all the same. It is Cloudflare's own
+    // trouble that month, github.com/cloudflare/cloudflared/issues/1835: 2 to 22 minutes at busy hours.)
+    // So the tunnel is open once the address is there (names.rs says who is asked, and why no other) and leads to this computer (26
+    // Dec 2026: once 45 s later still; until then whoever opens it gets Cloudflare's error), however long that takes: another
+    // address would begin the wait again. That it takes long is said, and written down.
     fn known(&self, proc: &Proc, base: &str, stops: u64) -> Result<(), Fail> {
         let same = |st: &St| st.stops == stops && is_current(st, proc);
-        let (o, name) = (&self.0.o, base.trim_start_matches("https://"));
-        // asked until it is so. Some(false): all that time it was said that it is not
-        let so = |ask: &NamesFn, most: Duration| {
-            let (from, mut said) = (Instant::now(), None);
-            loop {
-                match ask(name) {
-                    Some(true) => return Some(true),
-                    Some(false) => said = Some(false),
-                    None => {}
-                }
-                if from.elapsed() >= if said.is_some() { most } else { o.waits.unasked } {
-                    return said;
-                }
-                // (stopped or dropped meanwhile: at once)
-                let st = lock(&self.0.st);
-                let r = self.0.changed.wait_timeout_while(st, Duration::from_millis(400), |st| same(st));
-                if r.is_ok_and(|(st, _)| !same(&st)) {
-                    return None;
-                }
+        let (o, w, name, given) = (&self.0.o, &self.0.o.waits, base.trim_start_matches("https://"), Instant::now());
+        // (a stand-in's is not asked)
+        let ask = |of: &Option<NamesFn>| of.as_ref().map_or(Some(true), |a| a(name));
+        // since when it is known; when it was said last that it does not work, and whether it ever was; when it is told next that it
+        // takes long
+        let (mut there, mut silent, mut no, mut tell) = (None::<Instant>, given, false, w.slow);
+        loop {
+            let named = if there.is_some() { Some(true) } else { ask(&o.names) };
+            if named == Some(true) {
+                there = there.or_else(|| Some(Instant::now()));
             }
-        };
-        if let Some(names) = &o.names {
-            so(names, o.waits.known);
-        }
-        if o.answers.as_ref().is_some_and(|a| so(a, o.waits.answers) == Some(false)) {
-            return Err(Fail::Msg(NOT_LED.into()));
+            // (its page is asked for once the name is there, or where that cannot be asked)
+            match if named == Some(false) { named } else { ask(&o.answers) } {
+                Some(true) => break,
+                Some(false) if there.is_some_and(|t| t.elapsed() >= w.answers) => return Err(Fail::Msg(NOT_LED.into())),
+                Some(false) if given.elapsed() >= w.known => return Err(Fail::Msg(NOT_MADE.into())),
+                Some(false) => (silent, no) = (Instant::now(), true),
+                // (nobody can say: open all the same after a while. Not where it was said that it is not there: then the internet
+                // went meanwhile)
+                None if (there.is_some() || !no) && silent.elapsed() >= w.unasked => break,
+                None => {}
+            }
+            if given.elapsed() >= tell {
+                tell *= 2;
+                self.section(|st, fx| {
+                    if same(st) {
+                        fx.push(Fx::Log(format!("Tunnel: the address does not work yet, {:.0} s after Cloudflare gave it", given.elapsed().as_secs_f64())));
+                        if st.message != SLOW {
+                            set(st, fx, "starting", SLOW);
+                        }
+                    }
+                });
+            }
+            // (stopped or dropped meanwhile: at once)
+            let st = lock(&self.0.st);
+            let r = self.0.changed.wait_timeout_while(st, Duration::from_millis(if given.elapsed().as_secs() < 60 { 400 } else { 2000 }), |st| same(st));
+            if r.is_ok_and(|(st, _)| !same(&st)) {
+                return Err(Fail::Stopped);
+            }
         }
         self.section(|st, fx| {
             if !same(st) {
                 return Err(Fail::Stopped);
+            }
+            if o.names.is_some() || o.answers.is_some() {
+                fx.push(Fx::Log(format!("Tunnel: the address works, {:.0} s after Cloudflare gave it", given.elapsed().as_secs_f64())));
             }
             set(st, fx, "on", "");
             Ok(())
@@ -1025,7 +1065,7 @@ impl Module for Tunnel {
     }
 
     /// `GET /api/tunnel`: `status()`; `POST /api/tunnel` `{ action: start | stop | renew }`: start and stop also turn
-    /// `remoteTunnel` on or off (it opens with the app then); answers `status()`. On this PC only.
+    /// `remoteTunnel` on or off (it opens with the app then); answers `status()`, after 3 s at most. On this PC only.
     fn handle(&self, req: &Request) -> Option<Response> {
         if req.path != "/api/tunnel" {
             return None;
@@ -1040,10 +1080,16 @@ impl Module for Tunnel {
                 if a == "start" || a == "stop" {
                     self.0.host.change_settings(json!({ "remoteTunnel": a == "start" }));
                 }
+                // (an address can take minutes: what there is after some seconds is the answer, and each change is told)
+                let soon = |f: fn(&Tunnel) -> Value| {
+                    let (t, (tx, rx)) = (self.clone(), std::sync::mpsc::channel());
+                    thread::spawn(move || tx.send(f(&t)));
+                    rx.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| self.status())
+                };
                 let st = match a.as_str() {
-                    "start" => Tunnel::start(self),
+                    "start" => soon(Tunnel::start),
                     "stop" => Tunnel::stop(self),
-                    "renew" => self.renew(),
+                    "renew" => soon(Tunnel::renew),
                     _ => self.status(),
                 };
                 Some(Response::ok(&st))
@@ -1052,7 +1098,7 @@ impl Module for Tunnel {
         }
     }
 
-    /// Opened 5 s after the app starts and kept open (`at_start`), and for the phone remote when that was on from any network.
+    /// Opened a second after the app starts and kept open (`at_start`), and for the phone remote when that was on from any network.
     fn start(&self) {
         let (keep, remote) = (self.0.o.at_start, truthy(&self.0.host.setting("remoteTunnel")));
         if !keep && !remote {

@@ -105,14 +105,16 @@ pub fn asker(public: &str, zone: &str) -> impl Fn(&str) -> Option<bool> + Send +
 
 /// Whether an address of `zone` leads to this computer by now: its page asked for, through Cloudflare. (26 Dec 2026: a name was
 /// known 7 s after it was given, and for 45 s more whoever opened it got Cloudflare's own error 530, which says that it has no
-/// connection to this computer.) Asked at the place the zone's own servers name, for the reason above; where those cannot be
-/// asked (a network that lets no such question out), at the one `look` finds. `None`: that cannot be asked from here.
+/// connection to this computer.) Asked at the place the zone's own servers name, for the reason above; while they have none for
+/// it, or cannot be asked (a network that lets no such question out), at the zone's own place, which `look` finds: Cloudflare's
+/// entry is the same for all of its addresses, and answers with that error for as long as the name is not there (1016; looked at
+/// on 30 Dec 2026). Nobody is asked for the new name that way. `None`: that cannot be asked from here.
 pub fn answers(public: &str, zone: &str, look: fn(&str) -> Option<IpAddr>) -> impl Fn(&str) -> Option<bool> + Send + Sync + 'static {
     let (public, zone, held) = (public.to_string(), zone.to_string(), Mutex::new(None));
     move |name| {
         let mut held = lock(&held);
         let held = held.get_or_insert_with(|| servers(&public, &zone));
-        let at = if held.is_empty() { look(name) } else { held.iter().find_map(|s| place(*s, name, Duration::from_secs(1))) }?;
+        let at = held.iter().find_map(|s| place(*s, name, Duration::from_secs(1))).or_else(|| look(&zone))?;
         led(&format!("https://{name}/up"), SocketAddr::new(at, 443))
     }
 }

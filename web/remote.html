@@ -726,6 +726,17 @@
       try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
     }
   }
+  // on the same Wi-Fi (the other QR code there): the PIN comes with the link, after #p=
+  if (!onTunnel && !VIEWER) {
+    const m = /(?:^#|&)p=(\d{4,8})(?:&|$)/.exec(location.hash);
+    if (m) {
+      pin = m[1];
+      try { localStorage.setItem('vf.remotePin', pin); } catch { /* private mode: for this visit */ }
+      try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
+    }
+  }
+  // (scanned again with the page open in the same tab: only what is after # is new)
+  addEventListener('hashchange', () => { if (/(?:^#|&)[tp]=/.test(location.hash)) location.reload(); });
   const SCAN = 'Scan the QR code in Arabic Church Assistant, under Settings → Phone remote.';
   if (onTunnel) { $('#pinRow').hidden = true; $('#connSub').textContent = SCAN; }
   $('#pin').value = onTunnel ? '' : pin;

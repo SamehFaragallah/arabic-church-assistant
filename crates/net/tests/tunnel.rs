@@ -3,7 +3,7 @@
 mod common;
 
 use aca_host::{Body, Host, Module, Request, Response};
-use aca_net::tunnel::{EXE, NOT_LED, NamesFn, RELEASES, Tunnel, TunnelOptions, TunnelWaits};
+use aca_net::tunnel::{EXE, NOT_LED, NOT_MADE, NamesFn, RELEASES, SLOW, Tunnel, TunnelOptions, TunnelWaits};
 use aca_net::updater::{CmdOut, RunFn};
 use common::{Reply, StandIn, TestHost, scratch};
 use serde_json::{Value, json};
@@ -179,6 +179,7 @@ impl Setup {
             waits: TunnelWaits {
                 address: Duration::from_secs(20),
                 known: Duration::from_secs(20),
+                slow: Duration::from_secs(20),
                 unasked: Duration::from_secs(20),
                 answers: Duration::from_secs(20),
                 restart: Duration::from_millis(300),
@@ -251,11 +252,12 @@ fn body(r: &Response) -> Value {
 fn what_it_is_made_with() {
     assert_eq!(TunnelWaits::default(), TunnelWaits {
         address: Duration::from_secs(45),
-        known: Duration::from_secs(40),
+        known: Duration::from_secs(1800),
+        slow: Duration::from_secs(20),
         unasked: Duration::from_secs(20),
-        answers: Duration::from_secs(90),
+        answers: Duration::from_secs(300),
         restart: Duration::from_secs(3),
-        auto_start: Duration::from_secs(5),
+        auto_start: Duration::from_secs(1),
         look: Duration::from_secs(20),
         refused: Duration::from_secs(60)
     });
@@ -764,7 +766,8 @@ fn open_once_its_address_is_known() {
     t.close();
 }
 
-/// It cannot be asked from here, or it is never there: open after a while all the same.
+/// It cannot be asked from here: open after a while all the same. It is never there: no link, and why (it was shown all the same
+/// until 30 Dec 2026, and led nowhere).
 #[test]
 fn open_when_nobody_can_say() {
     let (short, long) = (Duration::from_millis(500), Duration::from_millis(1500));
@@ -773,12 +776,94 @@ fn open_when_nobody_can_say() {
         let s = setup(name);
         s.orders("stay");
         let o = s.options();
-        let t = s.tunnel(TunnelOptions { names: Some(known), waits: TunnelWaits { known: long, unasked: short, ..o.waits.clone() }, ..o });
+        let t = s.tunnel(TunnelOptions { names: Some(known), answers: Some(Arc::new(|_| None)), waits: TunnelWaits { known: long, unasked: short, ..o.waits.clone() }, ..o });
         let t0 = Instant::now();
-        assert_eq!(t.open_pictures()["state"], "on");
+        let p = t.open_pictures();
         assert!((wait..Duration::from_secs(15)).contains(&t0.elapsed()), "{name}: {:?}", t0.elapsed());
+        if name == "nobody" {
+            assert_eq!(p["state"], "on");
+        } else {
+            assert_eq!(p, json!({ "state": "error", "message": NOT_MADE, "url": null }));
+            assert!(s.watch.run(0).gone_within(Duration::from_secs(5)));
+        }
         t.close();
     }
+}
+
+/// Cloudflare takes its time (30 Dec 2026: more than three minutes): no link until it works; that it takes long is said, and written
+/// down; and whoever asks on this PC is answered after some seconds.
+#[test]
+fn slow_to_be_known() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    let s = setup("slow");
+    s.orders("stay");
+    let there = Arc::new(AtomicBool::new(false));
+    let (h, o, short) = (there.clone(), s.options(), Duration::from_millis(100));
+    let known: NamesFn = Arc::new(move |_| Some(h.load(SeqCst)));
+    let waits = TunnelWaits { slow: Duration::from_millis(400), unasked: short, answers: short, ..o.waits.clone() };
+    let t = s.tunnel(TunnelOptions { names: Some(known), answers: Some(Arc::new(|_| Some(true))), waits, ..o });
+    let t0 = Instant::now();
+    let r = t.handle(&req("POST", "/api/tunnel", "127.0.0.1", false, r#"{"action":"start"}"#)).expect("answered");
+    assert_eq!(body(&r), json!({ "state": "starting", "message": SLOW, "url": null }));
+    assert!((Duration::from_millis(2900)..Duration::from_secs(8)).contains(&t0.elapsed()), "{:?}", t0.elapsed());
+    assert_eq!(s.events(), [change("starting", OPENING), change("starting", SLOW)]);
+    let not_yet = s.logged().iter().filter(|l| l.starts_with("Tunnel: the address does not work yet, ")).count();
+    assert!((2..=4).contains(&not_yet), "less and less often: {:?}", s.logged());
+    there.store(true, SeqCst);
+    assert!(wait_until(Duration::from_secs(5), || t.status()["state"] == "on"));
+    assert!(s.logged().last().is_some_and(|l| l.starts_with("Tunnel: the address works, ")), "{:?}", s.logged());
+    assert_eq!((s.events().last(), s.watch.count()), (Some(&change("on", "")), 1), "the same address all the while");
+    t.close();
+}
+
+/// The internet goes while the address is not known yet: nothing is said of it any more, and that does not make it work.
+#[test]
+fn no_internet_while_it_is_not_known() {
+    let s = setup("gone");
+    s.orders("stay");
+    let asked = Arc::new(Mutex::new(0));
+    let (a, o, short) = (asked.clone(), s.options(), Duration::from_millis(300));
+    let known: NamesFn = Arc::new(move |_| {
+        let mut n = a.lock().unwrap();
+        *n += 1;
+        // (not there, twice; nobody answers for a while; there)
+        if *n <= 2 { Some(false) } else { (*n > 6).then_some(true) }
+    });
+    let t = s.tunnel(TunnelOptions { names: Some(known), answers: Some(Arc::new(|_| None)), waits: TunnelWaits { unasked: short, ..o.waits.clone() }, ..o });
+    let st = t.start();
+    assert_eq!(st["state"], "on");
+    assert!(*asked.lock().unwrap() >= 7, "open before it was there: asked {} times", asked.lock().unwrap());
+    t.close();
+}
+
+/// "New link" (30 Dec 2026, the user: "when I press new link, it doesn't create a new link"): at once, at the same address while
+/// that works; another address when it leads nowhere, also with the microphone's link open.
+#[test]
+fn a_new_link() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    let s = setup("new-link");
+    s.orders("stay");
+    let (dead, trouble) = (Arc::new(Mutex::new(String::new())), Arc::new(AtomicUsize::new(0)));
+    let (d, n) = (dead.clone(), trouble.clone());
+    let leads: NamesFn = Arc::new(move |name| Some(*d.lock().unwrap() != name && n.fetch_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_err()));
+    let t = s.tunnel(TunnelOptions { answers: Some(leads), ..s.options() });
+    let (base, mic) = link(&t.open_mic(), "/mic#");
+    let (_, tok) = parts(&t.start());
+    let t0 = Instant::now();
+    let (b2, tok2) = parts(&t.renew());
+    assert!(t0.elapsed() < Duration::from_millis(500), "{:?}", t0.elapsed());
+    assert!(b2 == base && tok2 != tok && !t.is_token(&tok) && t.is_token(&tok2) && t.is_mic_code(&mic));
+    // a moment's trouble does not cost the address
+    trouble.store(2, SeqCst);
+    let (b3, tok3) = parts(&t.renew());
+    assert!(b3 == base && t.is_token(&tok3) && !t.is_token(&tok2) && s.watch.count() == 1 && s.watch.run(0).alive());
+    // it leads nowhere
+    *dead.lock().unwrap() = base.trim_start_matches("https://").into();
+    let (b4, tok4) = parts(&t.renew());
+    let (b5, mic2) = link(&t.mic(), "/mic#");
+    assert!(b4 != base && b5 == b4 && t.is_token(&tok4) && !t.is_token(&tok3) && t.is_mic_code(&mic2) && !t.is_mic_code(&mic));
+    assert!(s.watch.run(0).gone_within(Duration::from_secs(5)) && s.watch.run(1).alive());
+    t.close();
 }
 
 /// Known, but Cloudflare does not lead from there to this computer yet (26 Dec 2026: for 45 s everyone got its error 530): the
@@ -890,7 +975,7 @@ fn kept_open_from_the_start() {
         l.fetch_add(1, SeqCst);
         n.load(SeqCst)
     });
-    let t = s.tunnel(TunnelOptions { at_start: true, reach: Some(reach), ..s.options() });
+    let t = s.tunnel(TunnelOptions { at_start: true, reach: Some(reach), answers: Some(Arc::new(|_| Some(true))), ..s.options() });
     let off = json!({ "state": "off", "message": "", "url": null });
     Module::start(&t);
     // no internet: looked for now and then, and nobody is told

@@ -534,6 +534,12 @@ fn the_link_that_adds_pictures() {
     assert_eq!(st.posts("/api/pictures/link").len(), 0, "not before the tab is opened");
     act(&mut c, Message::Frame(FrameMsg::View(View::Images)));
     assert_eq!((code(&c), st.posts("/api/pictures/link").len()), (json!(""), 1));
+    // Cloudflare takes its time: the one for this network until then
+    if let Ok(mut n) = now.lock() {
+        n["message"] = json!("Cloudflare is slow to open new links right now. It can take some minutes. The code comes by itself.");
+    }
+    event(&mut c, "tunnel", json!({ "state": "starting", "message": "" }));
+    assert_eq!(code(&c), json!("http://192.168.1.20:5050/add"));
     // it opened: told by the server's event, asked for without opening it again
     is("on", "https://quiet-river.trycloudflare.com/add#abc", "http://192.168.1.20:5050/add");
     event(&mut c, "tunnel", json!({ "state": "on", "message": "" }));

@@ -54,13 +54,15 @@ pub(crate) struct Listening {
     proxied: Arc<Mutex<HashMap<u16, SocketAddr>>>,
 }
 
-/// `lanAddresses()`: this computer's addresses on its networks (IPv4, not its own, not a link-local 169.254 one)
+/// `lanAddresses()`: this computer's addresses on its networks (IPv4, not its own, not a link-local 169.254 one). First the
+/// one it is on the internet with, where the phones are, too: VMware, WSL and the like have others, which no phone can reach.
 pub fn lan_addresses() -> Vec<String> {
     let Ok(list) = if_addrs::get_if_addrs() else { return Vec::new() };
-    list.into_iter().filter(|i| !i.is_loopback()).filter_map(|i| match i.ip() {
-        IpAddr::V4(a) if !a.is_link_local() && !a.is_loopback() => Some(a.to_string()),
-        _ => None,
-    }).collect()
+    let mut l: Vec<IpAddr> = list.into_iter().map(|i| i.ip()).filter(|a| matches!(a, IpAddr::V4(v4) if !v4.is_link_local() && !v4.is_loopback())).collect();
+    // (nothing is sent: only which way it would go)
+    let out = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((Ipv4Addr::new(1, 1, 1, 1), 53)).and_then(|_| s.local_addr()));
+    l.sort_by_key(|a| !out.as_ref().is_ok_and(|o| o.ip() == *a));
+    l.iter().map(IpAddr::to_string).collect()
 }
 
 /// the most a call over the tunnel says without the right code

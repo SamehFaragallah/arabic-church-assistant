@@ -64,6 +64,8 @@ fn turned_copy(h: &image::Handle, by: u8) -> image::Handle {
 fn turn_of(i: &Value) -> u8 {
     i.get("turn").and_then(Value::as_u64).map_or(0, |t| (t % 4) as u8)
 }
+/// how what the tunnel says while Cloudflare takes its time begins (aca_net::tunnel::SLOW)
+pub(crate) const SLOW: &str = "Cloudflare is slow";
 /// the link that opens the page adding pictures from a phone (/api/pictures/link)
 pub(crate) struct PhoneAdd {
     state: String,
@@ -75,13 +77,17 @@ pub(crate) struct PhoneAdd {
     shown: Option<f64>,
 }
 impl PhoneAdd {
-    /// the address in the QR code: none while the tunnel is being opened
+    /// the address in the QR code: none while the tunnel is being opened; when that takes long, the one on this network until then
     fn code(&self) -> &str {
         match self.state.as_str() {
             "on" => &self.url,
             "error" => &self.lan,
+            _ if self.slow() => &self.lan,
             _ => "",
         }
+    }
+    fn slow(&self) -> bool {
+        self.state == "starting" && self.message.starts_with(SLOW)
     }
 }
 
@@ -750,12 +756,14 @@ impl Console {
                     "error" if p.lan.is_empty() => "This PC is not on a network, so a phone cannot reach it. Connect it to the church Wi-Fi.",
                     "error" => "There is no link over the internet just now. This one works on the church Wi-Fi.",
                     _ if p.message.starts_with("Getting cloudflared") => p.message.as_str(),
+                    _ if p.slow() && p.lan.is_empty() => p.message.as_str(),
+                    _ if p.slow() => "Cloudflare is slow to open new links right now. Until it has, this code works on the church Wi-Fi.",
                     _ => "Making a temporary link. It can take half a minute…",
                 };
                 let mut said = column![words(t("Add pictures from your phone"), 13.0, 700, th::TEXT).width(Length::Fill), note(where_)].spacing(4).width(Length::Fill);
                 // (24 Dec 2026, the user: "a button in the images tab that lets me show everyone the QR code to add images". Theirs
                 // offers their own photos only)
-                if !p.code().is_empty() {
+                if !p.code().is_empty() && !p.slow() {
                     let up = self.scr.link_on.as_ref().is_some_and(|l| s(l, "kind") == "pictures");
                     let (label, does, kind, m) = if up {
                         ("Take the code off the screen", "The screen is cleared", Btn::GhostOn, Message::Screen(crate::ScreenMsg::Clear))

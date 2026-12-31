@@ -114,10 +114,11 @@ fn whether_it_leads_here() {
     assert_eq!(led("http://quiet-river.trycloudflare.com/early", at), Some(false));
     let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
     assert_eq!(led("http://quiet-river.trycloudflare.com/up", gone), None);
-    // the zone's servers cannot be asked: as this computer finds the name (here: at a place where nobody answers), asked for once
+    // the zone's servers cannot be asked: at the zone's own place, as this computer finds it (here: where nobody answers). The new
+    // name is asked of nobody: whoever is asked for it too early remembers that it is not there
     static LOOKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let leads = answers("http://127.0.0.1:9/dns-query", "trycloudflare.com", |n| {
-        assert_eq!(n, "a.trycloudflare.com");
+        assert_eq!(n, "trycloudflare.com");
         (LOOKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0).then(|| "127.0.0.9".parse().unwrap())
     });
     assert_eq!((leads("a.trycloudflare.com"), leads("a.trycloudflare.com")), (None, None));
@@ -160,9 +161,10 @@ fn on_the_internet() {
         println!("{s}: both asked in {:.0?}", t.elapsed());
         assert!(place(s, "api.trycloudflare.com", Duration::from_secs(2)).is_some());
     }
-    // (a page of Cloudflare's own at that name; and a name with nothing behind it is not asked for)
-    let leads = answers(PUBLIC, "trycloudflare.com", |_| None);
-    assert_eq!((leads("api.trycloudflare.com"), leads(&nobody)), (Some(true), None));
+    // (a page of Cloudflare's own at that name; and one with nothing behind it: Cloudflare's entry says so)
+    let leads = answers(PUBLIC, "trycloudflare.com", found_here);
+    assert_eq!((leads("api.trycloudflare.com"), leads(&nobody)), (Some(true), Some(false)));
     // (where only this computer's own way of finding names is left)
-    assert_eq!(answers("http://127.0.0.1:9/dns-query", "trycloudflare.com", found_here)("api.trycloudflare.com"), Some(true));
+    let leads = answers("http://127.0.0.1:9/dns-query", "trycloudflare.com", found_here);
+    assert_eq!((leads("api.trycloudflare.com"), leads(&nobody)), (Some(true), Some(false)));
 }
